@@ -349,17 +349,26 @@ local localization = qLocalization.new({
 		rt_enable = "Enable",
 		rt_gear_extra = "Extra",
 		rt_debug = "Debug log",
+		rt_close_logs = "Close log streams",
+		rt_close_logs_tip = "Sends debug_log_close for every player slot. Works only if an admin log window is open.",
 		rt_target = "Target",
 		rt_target_all = "All players",
 		rt_steal = "Steal to stash",
 		rt_steal_tip = "Moves the target's items into your custom stash. Stand in your fountain.",
+		rt_to_inventory = "Steal to inventory",
+		rt_to_inventory_tip = "Steals the target's items and moves them into your free inventory slots. Extras stay in the stash.",
 		rt_sweep = "Steal and sell",
 		rt_sweep_tip = "Steals the target's items, then sells them. Keep two inventory slots free.",
+		rt_stash_move = "Stash to inventory",
+		rt_stash_move_tip = "Moves stolen stash entries into free inventory slots.",
 		rt_sell_stash = "Sell stash",
 		rt_sell_tip = "Sells everything in your custom stash. Stand in your fountain.",
 		rt_auto = "Auto sweep",
 		rt_gear_auto = "Auto sweep",
-		rt_auto_sell = "Sell stolen",
+		rt_auto_mode = "Mode",
+		rt_mode_stash = "To stash",
+		rt_mode_inventory = "To inventory",
+		rt_mode_sell = "Steal and sell",
 		rt_interval = "Interval",
 		rt_key = "Hotkey",
 		rt_bind_name = "Steal to stash",
@@ -370,17 +379,26 @@ local localization = qLocalization.new({
 		rt_enable = "Включить",
 		rt_gear_extra = "Дополнительно",
 		rt_debug = "Лог отладки",
+		rt_close_logs = "Закрыть потоки логов",
+		rt_close_logs_tip = "Шлёт debug_log_close для всех слотов игроков. Работает, только если у админа открыто окно лога.",
 		rt_target = "Цель",
 		rt_target_all = "Все игроки",
 		rt_steal = "Забрать в stash",
 		rt_steal_tip = "Переносит предметы цели в твой custom-stash. Нужно стоять в фонтане.",
+		rt_to_inventory = "Забрать в инвентарь",
+		rt_to_inventory_tip = "Забирает предметы цели и переносит в свободные слоты инвентаря. Лишнее остаётся в stash.",
 		rt_sweep = "Забрать и продать",
 		rt_sweep_tip = "Забирает предметы цели и продаёт их. Держи два свободных слота инвентаря.",
+		rt_stash_move = "Stash в инвентарь",
+		rt_stash_move_tip = "Переносит украденное из stash в свободные слоты инвентаря.",
 		rt_sell_stash = "Продать stash",
 		rt_sell_tip = "Продаёт всё из твоего custom-stash. Нужно стоять в фонтане.",
 		rt_auto = "Авто-сбор",
 		rt_gear_auto = "Авто-сбор",
-		rt_auto_sell = "Продавать украденное",
+		rt_auto_mode = "Режим",
+		rt_mode_stash = "В stash",
+		rt_mode_inventory = "В инвентарь",
+		rt_mode_sell = "Забрать и продать",
 		rt_interval = "Интервал",
 		rt_key = "Клавиша",
 		rt_bind_name = "Забрать в stash",
@@ -392,6 +410,7 @@ local L = localization.Get
 
 local K = {
 	TARGET_REFRESH = 1.0,
+	AUTO_MODES = { "stash", "inventory", "sell" },
 }
 
 local ui = {}
@@ -470,8 +489,8 @@ local function selected_target_id()
 	return entry and entry.id or -1
 end
 
-local function steal_js(target_id, sell)
-	local sell_flag = sell and "true" or "false"
+local function steal_js(target_id, mode)
+	local mode_literal = string.format("%q", mode or "stash")
 	return [==[
 (function () {
 	var me = Players.GetLocalPlayer();
@@ -483,12 +502,13 @@ local function steal_js(target_id, sell)
 		return;
 	}
 	var target = ]==] .. tostring(target_id) .. [==[;
-	var sell = ]==] .. sell_flag .. [==[;
-	var slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16];
+	var mode = ]==] .. mode_literal .. [==[;
+	var slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 	var stash = CustomNetTables.GetTableValue("players", "player_" + me + "_bonus_stash_items") || {};
 	var cursor = 0;
 	var jobs = [];
 	var sent = [];
+	var free = [];
 	function next_slot() {
 		for (;;) {
 			var name = "SLOT_" + cursor;
@@ -502,6 +522,22 @@ local function steal_js(target_id, sell)
 		data.PlayerID = me;
 		data.security_key = key;
 		GameEvents.SendCustomGameEventToServer(name, data);
+	}
+	function find_free_slots() {
+		for (var s = 0; s < 9; s += 1) {
+			var item = -1;
+			try {
+				item = Entities.GetItemInSlot(hero, s);
+			} catch (e) {
+				item = -1;
+			}
+			if (!(typeof item === "number" && item > 0)) {
+				free.push(s);
+			}
+		}
+	}
+	if (mode === "inventory") {
+		find_free_slots();
 	}
 	for (var pid = 0; pid < 24; pid += 1) {
 		if (pid === me || (target >= 0 && pid !== target)) {
@@ -518,7 +554,7 @@ local function steal_js(target_id, sell)
 			} catch (e) {
 				ent = -1;
 			}
-			if (typeof ent === "number" && ent > 0 && ent !== hero) {
+			if (typeof ent === "number" && ent > 0) {
 				var item_name = "";
 				try {
 					item_name = Abilities.GetAbilityName(ent);
@@ -534,19 +570,31 @@ local function steal_js(target_id, sell)
 		return;
 	}
 	jobs.forEach(function (job, index) {
-		$.Schedule(index * 0.15, function () {
+		$.Schedule(index * 0.2, function () {
 			var slot = next_slot();
 			stash[slot] = { item: job.ent };
 			send("items_move_to_custom_stash", { item: job.ent, slot: slot });
 			sent.push(job.ent);
 			$.Msg("[Ratten Abuse] steal " + job.name + " ent=" + job.ent + " from pid=" + job.pid + " slot=" + slot);
+			if (mode !== "inventory") {
+				return;
+			}
+			var dest = free.shift();
+			if (dest === undefined) {
+				$.Msg("[Ratten Abuse] no free inventory slot for ent=" + job.ent + ", stays in stash");
+				return;
+			}
+			$.Schedule(0.15, function () {
+				send("items_move_from_custom_stash", { item: job.ent, slot: dest });
+				$.Msg("[Ratten Abuse] move ent=" + job.ent + " to inventory slot " + dest);
+			});
 		});
 	});
-	if (!sell) {
-		$.Msg("[Ratten Abuse] scheduled " + jobs.length + " steal(s)");
+	if (mode !== "sell") {
+		$.Msg("[Ratten Abuse] scheduled " + jobs.length + " steal(s), mode=" + mode);
 		return;
 	}
-	$.Schedule(jobs.length * 0.15 + 0.6, function () {
+	$.Schedule(jobs.length * 0.2 + 0.6, function () {
 		sent.forEach(function (ent, index) {
 			$.Schedule(index * 0.1, function () {
 				send("items_sell_from_custom_stash", { item: ent });
@@ -588,6 +636,66 @@ local sell_stash_js = [==[
 })();
 ]==]
 
+local stash_move_js = [==[
+(function () {
+	var me = Players.GetLocalPlayer();
+	var runtime = GameEvents.uiSecurityRuntime;
+	var key = runtime && runtime.securityKey;
+	var hero = Players.GetPlayerHeroEntityIndex(me);
+	if (!key || !(hero > 0)) {
+		$.Msg("[Ratten Abuse] not ready: security key or hero is missing");
+		return;
+	}
+	var stash = CustomNetTables.GetTableValue("players", "player_" + me + "_bonus_stash_items") || {};
+	var entries = [];
+	Object.keys(stash).forEach(function (slot) {
+		var info = stash[slot];
+		if (!info || typeof info.item !== "number") {
+			return;
+		}
+		entries.push(info.item);
+	});
+	var free = [];
+	for (var s = 0; s < 9; s += 1) {
+		var item = -1;
+		try {
+			item = Entities.GetItemInSlot(hero, s);
+		} catch (e) {
+			item = -1;
+		}
+		if (!(typeof item === "number" && item > 0)) {
+			free.push(s);
+		}
+	}
+	var count = 0;
+	entries.forEach(function (ent) {
+		var dest = free.shift();
+		if (dest === undefined) {
+			return;
+		}
+		$.Schedule(count * 0.15, function () {
+			GameEvents.SendCustomGameEventToServer("items_move_from_custom_stash", {
+				PlayerID: me,
+				security_key: key,
+				item: ent,
+				slot: dest,
+			});
+		});
+		count += 1;
+	});
+	$.Msg("[Ratten Abuse] moving " + count + " stash item(s) to inventory");
+})();
+]==]
+
+local close_logs_js = [==[
+(function () {
+	for (var pid = 0; pid < 24; pid += 1) {
+		GameEvents.SendCustomGameEventToServer("debug_log_close", { PlayerID: pid });
+	}
+	$.Msg("[Ratten Abuse] debug_log_close sent for 24 player slot(s)");
+})();
+]==]
+
 local function run_script(code)
 	if not Engine.RunScript(code) then
 		log("RunScript returned false")
@@ -600,23 +708,34 @@ local function action_ready()
 	return ui.enable and ui.enable:Get() and Engine.IsInGame()
 end
 
-local function action_steal()
+local function run_steal(mode)
 	if not action_ready() then
 		return
 	end
 	local target_id = selected_target_id()
-	if run_script(steal_js(target_id, false)) then
-		log("steal sent target=" .. tostring(target_id))
+	if run_script(steal_js(target_id, mode)) then
+		log("steal sent mode=" .. mode .. " target=" .. tostring(target_id))
 	end
 end
 
+local function action_steal()
+	run_steal("stash")
+end
+
+local function action_to_inventory()
+	run_steal("inventory")
+end
+
 local function action_sweep()
+	run_steal("sell")
+end
+
+local function action_stash_move()
 	if not action_ready() then
 		return
 	end
-	local target_id = selected_target_id()
-	if run_script(steal_js(target_id, true)) then
-		log("sweep sent target=" .. tostring(target_id))
+	if run_script(stash_move_js) then
+		log("stash move sent")
 	end
 end
 
@@ -629,15 +748,25 @@ local function action_sell_stash()
 	end
 end
 
+local function action_close_logs()
+	if not action_ready() then
+		return
+	end
+	if run_script(close_logs_js) then
+		log("log streams close sent")
+	end
+end
+
 local function auto_tick()
 	local now = GameRules.GetGameTime()
 	if now < state.next_auto then
 		return
 	end
 	state.next_auto = now + ui.interval:Get()
+	local mode = K.AUTO_MODES[ui.auto_mode:Get() + 1] or "stash"
 	local target_id = selected_target_id()
-	if run_script(steal_js(target_id, ui.auto_sell:Get())) then
-		log("auto sweep target=" .. tostring(target_id))
+	if run_script(steal_js(target_id, mode)) then
+		log("auto sweep mode=" .. mode .. " target=" .. tostring(target_id))
 	end
 end
 
@@ -652,6 +781,9 @@ do
 	ui.enable = actions:Switch("rt_enable", false, "\u{f011}")
 	local gear = ui.enable:Gear("rt_gear_extra")
 	ui.debug = gear:Switch("rt_debug", false, "\u{f188}")
+	ui.close_logs = gear:Button("rt_close_logs", action_close_logs)
+	ui.close_logs:Icon("\u{f070}")
+	ui.close_logs:ToolTip("rt_close_logs_tip")
 
 	ui.target = actions:Combo("rt_target", { "rt_target_all" }, 0)
 	ui.target:Icon("\u{f05b}")
@@ -660,9 +792,17 @@ do
 	ui.steal:Icon("\u{f0c1}")
 	ui.steal:ToolTip("rt_steal_tip")
 
+	ui.to_inventory = actions:Button("rt_to_inventory", action_to_inventory)
+	ui.to_inventory:Icon("\u{f0c1}")
+	ui.to_inventory:ToolTip("rt_to_inventory_tip")
+
 	ui.sweep = actions:Button("rt_sweep", action_sweep)
 	ui.sweep:Icon("\u{f155}")
 	ui.sweep:ToolTip("rt_sweep_tip")
+
+	ui.stash_move = actions:Button("rt_stash_move", action_stash_move)
+	ui.stash_move:Icon("\u{f0c1}")
+	ui.stash_move:ToolTip("rt_stash_move_tip")
 
 	ui.sell_stash = actions:Button("rt_sell_stash", action_sell_stash)
 	ui.sell_stash:Icon("\u{f09c}")
@@ -670,7 +810,8 @@ do
 
 	ui.auto = control:Switch("rt_auto", false, "\u{f021}")
 	local auto_gear = ui.auto:Gear("rt_gear_auto")
-	ui.auto_sell = auto_gear:Switch("rt_auto_sell", false, "\u{f155}")
+	ui.auto_mode = auto_gear:Combo("rt_auto_mode", { "rt_mode_stash", "rt_mode_inventory", "rt_mode_sell" }, 0)
+	ui.auto_mode:Icon("\u{f0c1}")
 	ui.interval = auto_gear:Slider("rt_interval", 3, 30, 5, "%d s")
 	ui.interval:Icon("\u{f017}")
 
@@ -692,12 +833,15 @@ local function refresh_disabled()
 	local active = enabled and Engine.IsInGame()
 	local auto = enabled and ui.auto:Get()
 	ui.debug:Disabled(not enabled)
+	ui.close_logs:Disabled(not active)
 	ui.target:Disabled(not active)
 	ui.steal:Disabled(not active)
+	ui.to_inventory:Disabled(not active)
 	ui.sweep:Disabled(not active)
+	ui.stash_move:Disabled(not active)
 	ui.sell_stash:Disabled(not active)
 	ui.auto:Disabled(not enabled)
-	ui.auto_sell:Disabled(not auto)
+	ui.auto_mode:Disabled(not auto)
 	ui.interval:Disabled(not auto)
 	ui.key:Disabled(not enabled)
 end
