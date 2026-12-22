@@ -451,7 +451,7 @@ local function refresh_targets()
 		previous_id = state.targets[previous_index].id
 	end
 	state.targets = targets
-	local items = { L("rt_target_all") }
+	local items = { "rt_target_all" }
 	local selected = 0
 	for index, entry in ipairs(targets) do
 		items[#items + 1] = "#" .. entry.id .. " " .. entry.name
@@ -736,7 +736,7 @@ function script.OnGameEnd()
 	state.last_targets = -1000
 	state.next_auto = 0
 	if ui.target then
-		ui.target:Update({ L("rt_target_all") }, 0)
+		ui.target:Update({ "rt_target_all" }, 0)
 	end
 	refresh_disabled()
 end
