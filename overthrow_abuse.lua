@@ -1,6 +1,6 @@
 --[[
      ~ Overthrow Abuse
-     ~ exploits client-trusted PlayerID in Overthrow 3.0 custom events
+     ~ inventory count and custom event trust abuse for Overthrow 3.0
      ~ author: Hanagumori
 ]]
 
@@ -344,19 +344,42 @@ end)()
 
 local localization = qLocalization.new({
 	en = {
-		ota_group_vote = "Kick and control",
-		ota_group_tools = "Cosmetics and intel",
+		ota_group_shop = "Shop and consumables",
+		ota_group_intel = "Intel and cosmetics",
 		ota_enable = "Enable",
+		ota_shop_preset = "Shop pack",
+		ota_preset_pack = "0-cost: full pack",
+		ota_preset_conqueror = "0-cost: Conqueror x9900",
+		ota_preset_crystals = "0-cost: Power Crystal x100",
+		ota_preset_charms = "0-cost: Early Bird x50",
+		ota_preset_trinkets = "0-cost: Lucky Trinket x100",
+		ota_preset_bp = "0-cost: BP Tier 2 + Trial",
+		ota_preset_treasure = "Cheap Treasure 3 x0.001",
+		ota_buy_preset = "Buy pack",
+		ota_tip_preset = "The game server computes price as count * item price. Reward items without a price cost 0, fractional counts cut the price.",
+		ota_item_name = "Item name",
+		ota_item_count = "Count",
+		ota_buy_custom = "Buy custom",
+		ota_consume_item = "Consumable",
+		ota_consume_sub = "BP Trial Consumable (2000 currency)",
+		ota_consume_lagresse = "Legendary Lagresse (RARE for all)",
+		ota_consume_benefaction = "Breathtaking Benefaction (EPIC for all)",
+		ota_consume_gg = "GG Token",
+		ota_consume_treasure3 = "Treasure 3",
+		ota_consume_treasure_cw = "Treasure Chat Wheel DC",
+		ota_consume_treasure1 = "Treasure 1",
+		ota_buy_consume = "Buy consumable x0.001",
+		ota_consume_burst = "Events per click",
+		ota_consume = "Consume by 0.000001",
+		ota_tip_consume = "Needs at least one item in inventory. A fractional spent_count keeps the item and triggers the full consume effect if the backend accepts it. For BP Trial Consumable click once, wait for the trial, then spam.",
 		ota_target = "Target",
 		ota_target_none = "No players",
-		ota_kick = "Start kick vote",
-		ota_tip_kick = "Requires 60 seconds of match time. Disabled on ot3_gardens_duo and ot3_necropolis_ffa.",
-		ota_abort = "Abort current vote",
-		ota_clear_help = "Clear disable help",
-		ota_tip_clear_help = "Clears the target's protection against your Toss, Dismember, Force Staff and other disable-help abilities.",
-		ota_reroll_count = "Rerolls to burn",
-		ota_reroll = "Burn target's rerolls",
-		ota_rank = "Hero rank",
+		ota_modifier = "Modifier",
+		ota_mod_bh = "Bounty Hunter Track",
+		ota_mod_sb = "Spirit Breaker Charge",
+		ota_ping = "Leak ping",
+		ota_tip_ping = "Reveals remaining Track or Charge of Darkness time to your team if the target has the modifier.",
+		ota_rank = "Own rank",
 		ota_rank_bronze = "Bronze",
 		ota_rank_silver = "Silver",
 		ota_rank_gold = "Gold",
@@ -364,48 +387,57 @@ local localization = qLocalization.new({
 		ota_rank_master = "Master",
 		ota_rank_grandmaster = "Grandmaster",
 		ota_rank_apply = "Apply rank",
-		ota_modifier = "Ping modifier",
-		ota_mod_bh = "Bounty Hunter Track",
-		ota_mod_sb = "Spirit Breaker Charge",
-		ota_ping = "Leak ping",
-		ota_tip_ping = "Reveals remaining Track or Charge of Darkness time to your team if the target has the modifier.",
 		ota_guild = "Recolor guild tags",
 		ota_tip_guild = "The server accepts colors only from the first client in the match.",
-		ota_key_kick = "Kick hotkey",
-		ota_bind_kick = "Overthrow Abuse: kick vote",
 		ota_gear_extra = "Extra",
 		ota_debug = "Debug log",
 	},
 	ru = {
-		ota_group_vote = "Голосование и влияние",
-		ota_group_tools = "Косметика и разведка",
+		ota_group_shop = "Магазин и расходники",
+		ota_group_intel = "Разведка и косметика",
 		ota_enable = "Включить",
+		ota_shop_preset = "Набор покупок",
+		ota_preset_pack = "0-цена: полный набор",
+		ota_preset_conqueror = "0-цена: Conqueror x9900",
+		ota_preset_crystals = "0-цена: Power Crystal x100",
+		ota_preset_charms = "0-цена: Early Bird x50",
+		ota_preset_trinkets = "0-цена: Lucky Trinket x100",
+		ota_preset_bp = "0-цена: BP Tier 2 + Trial",
+		ota_preset_treasure = "Дешёвый Treasure 3 x0.001",
+		ota_buy_preset = "Купить набор",
+		ota_tip_preset = "Сервер считает цену как count * цена предмета. Наградные предметы без цены стоят 0, дробный count уменьшает цену.",
+		ota_item_name = "Предмет",
+		ota_item_count = "Количество",
+		ota_buy_custom = "Купить вручную",
+		ota_consume_item = "Расходник",
+		ota_consume_sub = "BP Trial Consumable (2000 валюты)",
+		ota_consume_lagresse = "Legendary Lagresse (RARE всем)",
+		ota_consume_benefaction = "Breathtaking Benefaction (EPIC всем)",
+		ota_consume_gg = "GG Token",
+		ota_consume_treasure3 = "Treasure 3",
+		ota_consume_treasure_cw = "Treasure Chat Wheel DC",
+		ota_consume_treasure1 = "Treasure 1",
+		ota_buy_consume = "Купить расходник x0.001",
+		ota_consume_burst = "Событий за клик",
+		ota_consume = "Использовать по 0.000001",
+		ota_tip_consume = "Нужен хотя бы один предмет в инвентаре. Дробный spent_count оставляет предмет и запускает полный эффект, если бэкенд его принимает. Для BP Trial Consumable: сначала 1 клик, дождаться триала, потом спам.",
 		ota_target = "Цель",
 		ota_target_none = "Нет игроков",
-		ota_kick = "Запустить голосование",
-		ota_tip_kick = "Требует 60 секунд с начала матча. На ot3_gardens_duo и ot3_necropolis_ffa голосование отключено сервером.",
-		ota_abort = "Сорвать текущее голосование",
-		ota_clear_help = "Снять disable help с цели",
-		ota_tip_clear_help = "Снимает защиту цели от ваших Toss, Dismember, Force Staff и других способностей из списка disable help.",
-		ota_reroll_count = "Сколько рероллов сжечь",
-		ota_reroll = "Сжечь рероллы цели",
-		ota_rank = "Ранг героя",
+		ota_modifier = "Модификатор",
+		ota_mod_bh = "Bounty Hunter Track",
+		ota_mod_sb = "Spirit Breaker Charge",
+		ota_ping = "Пинг с утечкой",
+		ota_tip_ping = "Показывает команде остаток Track или Charge of Darkness, если модификатор есть на цели.",
+		ota_rank = "Свой ранг",
 		ota_rank_bronze = "Бронза",
 		ota_rank_silver = "Серебро",
 		ota_rank_gold = "Золото",
 		ota_rank_platinum = "Платина",
 		ota_rank_master = "Мастер",
 		ota_rank_grandmaster = "Грандмастер",
-		ota_rank_apply = "Выдать ранг",
-		ota_modifier = "Модификатор для пинга",
-		ota_mod_bh = "Bounty Hunter Track",
-		ota_mod_sb = "Spirit Breaker Charge",
-		ota_ping = "Пинг с утечкой",
-		ota_tip_ping = "Показывает команде остаток Track или Charge of Darkness, если модификатор есть на цели.",
+		ota_rank_apply = "Выдать себе ранг",
 		ota_guild = "Перекрасить теги гильдий",
 		ota_tip_guild = "Сервер принимает цвета только от первого клиента за матч.",
-		ota_key_kick = "Клавиша голосования",
-		ota_bind_kick = "Overthrow Abuse: голосование",
 		ota_gear_extra = "Дополнительно",
 		ota_debug = "Лог отладки",
 	},
@@ -415,13 +447,50 @@ local UI = localization.WrapLibrary(Menu)
 local L = localization.Get
 
 local K = {
+	CONSUME_AMOUNT = 0.000001,
+	FRACTIONAL_BUY_COUNT = 0.001,
 	REFRESH_INTERVAL = 1.0,
-	KICK_REASON = "feeding",
-	REPORT_PLAYER_IDS = { 0, 1, 2, 3, 4, 5 },
-	GUILD_COLOR = "#ffd700ff",
 	PING_MODIFIERS = {
 		"modifier_bounty_hunter_track",
 		"modifier_spirit_breaker_charge_of_darkness_target",
+	},
+	CONSUME_ITEMS = {
+		"bp_sub_tier_2_consumable",
+		"bp_legendary_lagresse",
+		"bp_breathtaking_benefaction",
+		"bp_gg_token",
+		"treasure_3",
+		"treasure_chat_wheel_dc",
+		"treasure_1",
+	},
+	SHOP_PRESETS = {
+		{
+			{ "battle_pass_tier_2", 1 },
+			{ "bp_power_crystal", 100 },
+			{ "bp_early_bird_charm", 50 },
+			{ "bp_conqueror_presence", 9900 },
+			{ "bp_lucky_trinket_epic", 100 },
+			{ "bp_sub_tier_2_consumable", 1 },
+		},
+		{
+			{ "bp_conqueror_presence", 9900 },
+		},
+		{
+			{ "bp_power_crystal", 100 },
+		},
+		{
+			{ "bp_early_bird_charm", 50 },
+		},
+		{
+			{ "bp_lucky_trinket_epic", 100 },
+		},
+		{
+			{ "battle_pass_tier_2", 1 },
+			{ "bp_sub_tier_2_consumable", 1 },
+		},
+		{
+			{ "treasure_3", 0.001 },
+		},
 	},
 }
 
@@ -432,7 +501,6 @@ local state = {
 	targets = {},
 	local_id = nil,
 	last_refresh = -1000,
-	kick_serial = 0,
 }
 
 local function encode_string(value)
@@ -620,102 +688,81 @@ local function selected_entry()
 	return state.targets[ui.target:Get() + 1]
 end
 
-local function pick_initiator(target)
-	local candidates = {}
-	for _, entry in ipairs(state.targets) do
-		if entry.id ~= target.id and (target.team == nil or entry.team == target.team) then
-			candidates[#candidates + 1] = entry.id
-		end
-	end
-	if #candidates == 0 then
-		return nil
-	end
-	state.kick_serial = state.kick_serial + 1
-	return candidates[(state.kick_serial % #candidates) + 1]
-end
-
-local function action_kick()
+local function action_buy_preset()
 	if not action_ready() then
 		return
 	end
-	local target = selected_entry()
-	if not target then
-		return
-	end
-	local initiator_id = pick_initiator(target)
-	if not initiator_id then
-		return
-	end
-	local events = {
-		{ "voting_for_kick:kick_player", { PlayerID = initiator_id, target_id = target.id } },
-		{ "voting_to_kick:reason_picked", { PlayerID = initiator_id, reason = K.KICK_REASON } },
-	}
-	for _, entry in ipairs(state.targets) do
-		if entry.id ~= target.id then
-			events[#events + 1] = { "voting_to_kick:vote_yes", { PlayerID = entry.id } }
-		end
-	end
-	send_events(events)
-	log("kick vote target=" .. target.id .. " initiator=" .. initiator_id)
-end
-
-local function action_abort()
-	if not action_ready() then
+	local preset = K.SHOP_PRESETS[ui.shop_preset:Get() + 1]
+	if not preset then
 		return
 	end
 	local events = {}
-	for _, player_id in ipairs(K.REPORT_PLAYER_IDS) do
-		events[#events + 1] = { "voting_to_kick:report", { PlayerID = player_id } }
+	for _, item in ipairs(preset) do
+		events[#events + 1] = {
+			"WebInventory:purchase",
+			{ item_name = item[1], count = item[2] },
+		}
 	end
 	send_events(events)
-	log("abort reports sent")
+	log("preset bought index=" .. ui.shop_preset:Get())
 end
 
-local function action_clear_help()
+local function action_buy_custom()
 	if not action_ready() then
 		return
 	end
-	local target = selected_entry()
-	if not target or not state.local_id or target.id == state.local_id then
+	local item_name = ui.item_name:Get()
+	local count = tonumber(ui.item_count:Get())
+	if not item_name or item_name == "" or not count or count <= 0 then
 		return
 	end
-	send_event("set_disable_help", {
-		PlayerID = target.id,
-		to = state.local_id,
-		disable = 0,
+	send_event("WebInventory:purchase", { item_name = item_name, count = count })
+	log("custom purchase " .. item_name .. " x" .. tostring(count))
+end
+
+local function action_buy_consume()
+	if not action_ready() then
+		return
+	end
+	local item_name = K.CONSUME_ITEMS[ui.consume_item:Get() + 1]
+	if not item_name then
+		return
+	end
+	send_event("WebInventory:purchase", {
+		item_name = item_name,
+		count = K.FRACTIONAL_BUY_COUNT,
 	})
-	log("disable help cleared for target=" .. target.id)
+	log("consumable bought " .. item_name)
 end
 
-local function action_reroll()
+local function action_consume()
 	if not action_ready() then
 		return
 	end
-	local target = selected_entry()
-	if not target then
+	local item_name = K.CONSUME_ITEMS[ui.consume_item:Get() + 1]
+	if not item_name then
 		return
 	end
 	local events = {}
-	for _ = 1, ui.reroll_count:Get() do
-		events[#events + 1] = { "Upgrades:reroll", { PlayerID = target.id } }
+	for _ = 1, ui.consume_burst:Get() do
+		events[#events + 1] = {
+			"WebInventory:consume",
+			{
+				item_name = item_name,
+				consumed_count = K.CONSUME_AMOUNT,
+			},
+		}
 	end
 	send_events(events)
-	log("rerolls sent for target=" .. target.id)
+	log("consumed " .. item_name .. " x" .. #events)
 end
 
 local function action_rank()
 	if not action_ready() then
 		return
 	end
-	local target = selected_entry()
-	if not target then
-		return
-	end
-	send_event("custom_chat:update_hero_rank", {
-		PlayerID = target.id,
-		hero_rank = ui.rank:Get(),
-	})
-	log("hero rank sent for target=" .. target.id)
+	send_event("custom_chat:update_hero_rank", { hero_rank = ui.rank:Get() })
+	log("own hero rank sent")
 end
 
 local function action_ping()
@@ -735,7 +782,6 @@ local function action_ping()
 		return
 	end
 	send_event("PingModifeirs:ping", {
-		PlayerID = state.local_id,
 		target_entity = Entity.GetIndex(hero),
 		modifier_name = modifier_name,
 	})
@@ -748,7 +794,7 @@ local function action_guild()
 	end
 	local colors = {}
 	for player_id = 0, 24 do
-		colors[tostring(player_id)] = K.GUILD_COLOR
+		colors[tostring(player_id)] = "#ffd700ff"
 	end
 	send_event("custom_chat:update_guild_tag_colors", { colors = colors })
 	log("guild tag colors sent")
@@ -759,69 +805,84 @@ do
 	tab:Icon("\u{f0e7}")
 
 	local page = tab:Create("Main")
-	local vote_group = page:Create("ota_group_vote", Enum.GroupSide.Left)
-	local tools_group = page:Create("ota_group_tools", Enum.GroupSide.Right)
+	local shop_group = page:Create("ota_group_shop", Enum.GroupSide.Left)
+	local intel_group = page:Create("ota_group_intel", Enum.GroupSide.Right)
 
-	ui.enable = vote_group:Switch("ota_enable", false, "\u{f011}")
+	ui.enable = shop_group:Switch("ota_enable", false, "\u{f011}")
 	local gear = ui.enable:Gear("ota_gear_extra")
 	ui.debug = gear:Switch("ota_debug", false, "\u{f188}")
 
-	ui.target = vote_group:Combo("ota_target", { "ota_target_none" }, 0)
+	ui.shop_preset = shop_group:Combo("ota_shop_preset", {
+		"ota_preset_pack",
+		"ota_preset_conqueror",
+		"ota_preset_crystals",
+		"ota_preset_charms",
+		"ota_preset_trinkets",
+		"ota_preset_bp",
+		"ota_preset_treasure",
+	}, 0)
+	ui.shop_preset:Icon("\u{f0c0}")
+
+	ui.buy_preset = shop_group:Button("ota_buy_preset", action_buy_preset)
+	ui.buy_preset:Icon("\u{f07b}")
+	ui.buy_preset:ToolTip("ota_tip_preset")
+
+	ui.item_name = shop_group:Input("ota_item_name", "battle_pass_tier_2")
+	ui.item_name:Icon("\u{f0c0}")
+
+	ui.item_count = shop_group:Input("ota_item_count", "1")
+	ui.item_count:Icon("\u{f0c0}")
+
+	ui.buy_custom = shop_group:Button("ota_buy_custom", action_buy_custom)
+	ui.buy_custom:Icon("\u{f07b}")
+
+	ui.consume_item = shop_group:Combo("ota_consume_item", {
+		"ota_consume_sub",
+		"ota_consume_lagresse",
+		"ota_consume_benefaction",
+		"ota_consume_gg",
+		"ota_consume_treasure3",
+		"ota_consume_treasure_cw",
+		"ota_consume_treasure1",
+	}, 0)
+	ui.consume_item:Icon("\u{f0c0}")
+
+	ui.buy_consume = shop_group:Button("ota_buy_consume", action_buy_consume)
+	ui.buy_consume:Icon("\u{f07b}")
+
+	ui.consume_burst = shop_group:Slider("ota_consume_burst", 1, 50, 1, "%d")
+	ui.consume_burst:Icon("\u{f0c0}")
+
+	ui.consume = shop_group:Button("ota_consume", action_consume)
+	ui.consume:Icon("\u{f0e7}")
+	ui.consume:ToolTip("ota_tip_consume")
+
+	ui.target = intel_group:Combo("ota_target", { "ota_target_none" }, 0)
 	ui.target:Icon("\u{f0c0}")
 
-	ui.kick = vote_group:Button("ota_kick", action_kick)
-	ui.kick:Icon("\u{f1ce}")
-	ui.kick:ToolTip("ota_tip_kick")
+	ui.modifier = intel_group:Combo("ota_modifier", { "ota_mod_bh", "ota_mod_sb" }, 0)
+	ui.modifier:Icon("\u{f1ce}")
 
-	ui.key_kick = vote_group:Bind("ota_key_kick", Enum.ButtonCode.KEY_NONE, "\u{f11c}")
+	ui.ping = intel_group:Button("ota_ping", action_ping)
+	ui.ping:Icon("\u{f05a}")
+	ui.ping:ToolTip("ota_tip_ping")
 
-	ui.abort = vote_group:Button("ota_abort", action_abort)
-	ui.abort:Icon("\u{f00d}")
-
-	ui.clear_help = vote_group:Button("ota_clear_help", action_clear_help)
-	ui.clear_help:Icon("\u{f0f3}")
-	ui.clear_help:ToolTip("ota_tip_clear_help")
-
-	ui.reroll_count = vote_group:Slider("ota_reroll_count", 1, 10, 5, "%d")
-	ui.reroll_count:Icon("\u{f021}")
-
-	ui.reroll = vote_group:Button("ota_reroll", action_reroll)
-	ui.reroll:Icon("\u{f021}")
-
-	ui.rank = tools_group:Combo("ota_rank", {
+	ui.rank = intel_group:Combo("ota_rank", {
 		"ota_rank_bronze",
 		"ota_rank_silver",
 		"ota_rank_gold",
 		"ota_rank_platinum",
 		"ota_rank_master",
 		"ota_rank_grandmaster",
-	}, 0)
+	}, 5)
 	ui.rank:Icon("\u{f091}")
 
-	ui.rank_button = tools_group:Button("ota_rank_apply", action_rank)
+	ui.rank_button = intel_group:Button("ota_rank_apply", action_rank)
 	ui.rank_button:Icon("\u{f091}")
 
-	ui.modifier = tools_group:Combo("ota_modifier", { "ota_mod_bh", "ota_mod_sb" }, 0)
-	ui.modifier:Icon("\u{f1ce}")
-
-	ui.ping = tools_group:Button("ota_ping", action_ping)
-	ui.ping:Icon("\u{f05a}")
-	ui.ping:ToolTip("ota_tip_ping")
-
-	ui.guild = tools_group:Button("ota_guild", action_guild)
+	ui.guild = intel_group:Button("ota_guild", action_guild)
 	ui.guild:Icon("\u{f043}")
 	ui.guild:ToolTip("ota_tip_guild")
-end
-
-local function refresh_bind_name()
-	ui.key_kick:Properties(L("ota_bind_kick"))
-end
-
-refresh_bind_name()
-
-local language = Menu.Find("SettingsHidden", "", "", "", "Main", "Language")
-if language then
-	language:SetCallback(refresh_bind_name)
 end
 
 refresh_disabled = function()
@@ -829,17 +890,20 @@ refresh_disabled = function()
 	local active = on and Engine.IsInGame()
 	local has_target = active and #state.targets > 0
 	ui.debug:Disabled(not on)
+	ui.shop_preset:Disabled(not active)
+	ui.buy_preset:Disabled(not active)
+	ui.item_name:Disabled(not active)
+	ui.item_count:Disabled(not active)
+	ui.buy_custom:Disabled(not active)
+	ui.consume_item:Disabled(not active)
+	ui.buy_consume:Disabled(not active)
+	ui.consume_burst:Disabled(not active)
+	ui.consume:Disabled(not active)
 	ui.target:Disabled(not active)
-	ui.kick:Disabled(not has_target)
-	ui.key_kick:Disabled(not has_target)
-	ui.abort:Disabled(not active)
-	ui.clear_help:Disabled(not has_target)
-	ui.reroll_count:Disabled(not has_target)
-	ui.reroll:Disabled(not has_target)
-	ui.rank:Disabled(not has_target)
-	ui.rank_button:Disabled(not has_target)
 	ui.modifier:Disabled(not has_target)
 	ui.ping:Disabled(not has_target)
+	ui.rank:Disabled(not active)
+	ui.rank_button:Disabled(not active)
 	ui.guild:Disabled(not active)
 end
 
@@ -863,15 +927,11 @@ function script.OnUpdate()
 		state.last_refresh = now
 		refresh_targets()
 	end
-	if ui.key_kick:IsPressed() and not Input.IsInputCaptured() then
-		action_kick()
-	end
 end
 
 function script.OnGameEnd()
 	state.targets = {}
 	state.last_refresh = -K.REFRESH_INTERVAL
-	state.kick_serial = 0
 	if ui.target then
 		ui.target:Update({ L("ota_target_none") }, 0)
 	end
