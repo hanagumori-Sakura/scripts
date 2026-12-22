@@ -355,7 +355,9 @@ local localization = qLocalization.new({
 		ota_preset_trinkets = "0-cost: Lucky Trinket x100",
 		ota_preset_bp = "0-cost: BP Tier 2 + Trial",
 		ota_preset_treasure = "Cheap Treasure 3 x0.001",
+		ota_preset_consume_pack = "Consumables x0.001 (pack)",
 		ota_buy_preset = "Buy pack",
+		ota_inventory_check = "Log inventory counts",
 		ota_tip_preset = "The game server computes price as count * item price. Reward items without a price cost 0, fractional counts cut the price.",
 		ota_item_name = "Item name",
 		ota_item_count = "Count",
@@ -404,7 +406,9 @@ local localization = qLocalization.new({
 		ota_preset_trinkets = "0-цена: Lucky Trinket x100",
 		ota_preset_bp = "0-цена: BP Tier 2 + Trial",
 		ota_preset_treasure = "Дешёвый Treasure 3 x0.001",
+		ota_preset_consume_pack = "Расходники x0.001 (набор)",
 		ota_buy_preset = "Купить набор",
+		ota_inventory_check = "Показать инвентарь в лог",
 		ota_tip_preset = "Сервер считает цену как count * цена предмета. Наградные предметы без цены стоят 0, дробный count уменьшает цену.",
 		ota_item_name = "Предмет",
 		ota_item_count = "Количество",
@@ -463,6 +467,21 @@ local K = {
 		"treasure_chat_wheel_dc",
 		"treasure_1",
 	},
+	WATCH_ITEMS = {
+		"battle_pass_tier_2",
+		"bp_power_crystal",
+		"bp_early_bird_charm",
+		"bp_conqueror_presence",
+		"bp_lucky_trinket_epic",
+		"bp_sub_tier_2_consumable",
+		"bp_legendary_lagresse",
+		"bp_breathtaking_benefaction",
+		"bp_gg_token",
+		"treasure_1",
+		"treasure_2",
+		"treasure_3",
+		"treasure_chat_wheel_dc",
+	},
 	SHOP_PRESETS = {
 		{
 			{ "battle_pass_tier_2", 1 },
@@ -490,6 +509,14 @@ local K = {
 		},
 		{
 			{ "treasure_3", 0.001 },
+		},
+		{
+			{ "treasure_3", 0.001 },
+			{ "treasure_chat_wheel_dc", 0.001 },
+			{ "bp_legendary_lagresse", 0.001 },
+			{ "bp_breathtaking_benefaction", 0.001 },
+			{ "bp_gg_token", 0.001 },
+			{ "bp_sub_tier_2_consumable", 0.001 },
 		},
 	},
 }
@@ -573,6 +600,19 @@ end
 
 local function send_event(name, payload)
 	return send_events({ { name, payload } })
+end
+
+local function schedule_inventory_report(names, delay)
+	local encoded = {}
+	for index = 1, #names do
+		encoded[index] = encode_string(names[index])
+	end
+	local js = string.format(
+		'$.Schedule(%s,function(){if(!GameUI||!GameUI.Inventory||!GameUI.Inventory.GetItemCount){$.Msg("[Overthrow Abuse] inventory API unavailable");return;}var n=[%s];var p=[];for(var i=0;i<n.length;i++){p.push(n[i]+"="+GameUI.Inventory.GetItemCount(n[i]));}$.Msg("[Overthrow Abuse] inventory: "+p.join(", "));});',
+		tostring(delay),
+		table.concat(encoded, ",")
+	)
+	Engine.RunScript(js)
 end
 
 local function make_entry(player)
@@ -697,13 +737,16 @@ local function action_buy_preset()
 		return
 	end
 	local events = {}
+	local names = {}
 	for _, item in ipairs(preset) do
+		names[#names + 1] = item[1]
 		events[#events + 1] = {
 			"WebInventory:purchase",
 			{ item_name = item[1], count = item[2] },
 		}
 	end
 	send_events(events)
+	schedule_inventory_report(names, 2)
 	log("preset bought index=" .. ui.shop_preset:Get())
 end
 
@@ -717,6 +760,7 @@ local function action_buy_custom()
 		return
 	end
 	send_event("WebInventory:purchase", { item_name = item_name, count = count })
+	schedule_inventory_report({ item_name }, 2)
 	log("custom purchase " .. item_name .. " x" .. tostring(count))
 end
 
@@ -732,7 +776,16 @@ local function action_buy_consume()
 		item_name = item_name,
 		count = K.FRACTIONAL_BUY_COUNT,
 	})
+	schedule_inventory_report({ item_name }, 2)
 	log("consumable bought " .. item_name)
+end
+
+local function action_inventory()
+	if not action_ready() then
+		return
+	end
+	schedule_inventory_report(K.WATCH_ITEMS, 0)
+	log("inventory report requested")
 end
 
 local function action_consume()
@@ -754,6 +807,7 @@ local function action_consume()
 		}
 	end
 	send_events(events)
+	schedule_inventory_report({ item_name }, 2)
 	log("consumed " .. item_name .. " x" .. #events)
 end
 
@@ -820,12 +874,16 @@ do
 		"ota_preset_trinkets",
 		"ota_preset_bp",
 		"ota_preset_treasure",
+		"ota_preset_consume_pack",
 	}, 0)
 	ui.shop_preset:Icon("\u{f0c0}")
 
 	ui.buy_preset = shop_group:Button("ota_buy_preset", action_buy_preset)
 	ui.buy_preset:Icon("\u{f07b}")
 	ui.buy_preset:ToolTip("ota_tip_preset")
+
+	ui.inventory_check = shop_group:Button("ota_inventory_check", action_inventory)
+	ui.inventory_check:Icon("\u{f06e}")
 
 	ui.item_name = shop_group:Input("ota_item_name", "battle_pass_tier_2")
 	ui.item_name:Icon("\u{f0c0}")
@@ -892,6 +950,7 @@ refresh_disabled = function()
 	ui.debug:Disabled(not on)
 	ui.shop_preset:Disabled(not active)
 	ui.buy_preset:Disabled(not active)
+	ui.inventory_check:Disabled(not active)
 	ui.item_name:Disabled(not active)
 	ui.item_count:Disabled(not active)
 	ui.buy_custom:Disabled(not active)
