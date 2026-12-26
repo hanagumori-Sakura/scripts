@@ -379,8 +379,6 @@ local localization = qLocalization.new({
 		di_mode_auto = "Auto (hover)",
 		di_mode_compact = "Always compact",
 		di_mode_expanded = "Always expanded",
-		di_track_toast = "Track change toast",
-		di_track_toast_tip = "Briefly expands the pill with Artist - Title when a new track starts.",
 		di_lyrics = "Synced lyrics",
 		di_gear_lyrics = "Lyrics settings",
 		di_lyrics_separate = "Separate lyrics card",
@@ -469,8 +467,6 @@ local localization = qLocalization.new({
 		di_mode_auto = "Авто (наведение)",
 		di_mode_compact = "Всегда компактный",
 		di_mode_expanded = "Всегда раскрытый",
-		di_track_toast = "Анонс смены трека",
-		di_track_toast_tip = "Плавно расширяет плашку на пару секунд с текстом Артист - Название.",
 		di_lyrics = "Синхронизированный текст",
 		di_gear_lyrics = "Настройки текста",
 		di_lyrics_separate = "Отдельная карточка текста",
@@ -551,7 +547,7 @@ local K = {
 	HEIGHT_TIME = 0.22,
 	COVER_FADE_TIME = 0.38,
 	LYRIC_SLIDE_TIME = 0.24,
-	TOAST_DURATION = 3.2,
+	TOAST_DURATION = 2.2,
 	VOLUME_HUD_DURATION = 2.0,
 	VOLUME_STEP = 4,
 	COLOR_SPEED = 8,
@@ -560,18 +556,12 @@ local K = {
 	EQ_SPEED = 14,
 	MARQUEE_SPEED = 32,
 	MARQUEE_PAUSE = 1.6,
-	COMPACT_H = 34,
-	COMPACT_COVER = 22,
-	COMPACT_PAD_L = 6,
-	COMPACT_PAD_R = 12,
-	COMPACT_GAP = 8,
-	COMPACT_MIN_W = 136,
-	TOAST_H = 44,
-	TOAST_COVER = 28,
-	TOAST_PAD_L = 8,
-	TOAST_PAD_R = 14,
-	TOAST_GAP = 10,
-	TOAST_MIN_W = 220,
+	COMPACT_H = 44,
+	COMPACT_COVER = 28,
+	COMPACT_PAD_L = 8,
+	COMPACT_PAD_R = 14,
+	COMPACT_GAP = 10,
+	COMPACT_MIN_W = 168,
 	EXPANDED_MIN_W = 380,
 	EXPANDED_MAX_W = 480,
 	EXPANDED_PAD = 14,
@@ -1367,7 +1357,7 @@ function bridge.poll(force)
 			state.lyric_anim_t = 1
 			state.lyrics_data = nil
 			state.next_lyrics_try = 0
-			if state.first_track_seen and ui.track_toast:Get() then
+			if state.first_track_seen then
 				state.toast_until = resp_now + K.TOAST_DURATION
 			end
 			state.first_track_seen = true
@@ -1516,8 +1506,6 @@ do
 
 	ui.display_mode = g_disp:Combo("di_display_mode", { "di_mode_auto", "di_mode_compact", "di_mode_expanded" }, 0)
 	ui.display_mode:Icon("\u{f1de}")
-	ui.track_toast = g_disp:Switch("di_track_toast", true, "\u{f0f3}")
-	ui.track_toast:ToolTip("di_track_toast_tip")
 
 	ui.lyrics = g_disp:Switch("di_lyrics", true, "\u{f036}")
 	local g_lyrics = ui.lyrics:Gear("di_gear_lyrics")
@@ -1613,7 +1601,6 @@ local function refresh_disabled()
 	ui.bind_prev:Disabled(not on)
 	ui.bind_expand:Disabled(not on)
 	ui.display_mode:Disabled(not on)
-	ui.track_toast:Disabled(not on)
 	ui.lyrics:Disabled(not on)
 	ui.lyrics_separate:Disabled(not lyr)
 	ui.lyrics_karaoke:Disabled(not sep)
@@ -2144,7 +2131,7 @@ function renderer.draw_volume_strip(x, cy, w, scale, alpha_mul, ar, ag, ab)
 	end
 end
 
-function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, display_text, is_hint, is_toast)
+function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, top_text, sub_text, is_hint)
 	local cy = py + ph / 2
 	if anim.vol_alpha > 0.02 then
 		local pad_v = 12 * scale
@@ -2153,19 +2140,18 @@ function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, dis
 	local content_a = alpha_mul * (1 - anim.vol_alpha)
 	if content_a < 0.02 then return end
 
-	local pad_l = (is_toast and K.TOAST_PAD_L or K.COMPACT_PAD_L) * scale
-	local pad_r = (is_toast and K.TOAST_PAD_R or K.COMPACT_PAD_R) * scale
-	local gap = (is_toast and K.TOAST_GAP or K.COMPACT_GAP) * scale
-	local cover_s = (is_toast and K.TOAST_COVER or K.COMPACT_COVER) * scale
-	local cover_r = is_toast and (7 * scale) or (cover_s * 0.34)
-	renderer.draw_cover(px + pad_l, cy - cover_s / 2, cover_s, cover_r, content_a, ar, ag, ab)
+	local pad_l = K.COMPACT_PAD_L * scale
+	local pad_r = K.COMPACT_PAD_R * scale
+	local gap = K.COMPACT_GAP * scale
+	local cover_s = K.COMPACT_COVER * scale
+	renderer.draw_cover(px + pad_l, cy - cover_s / 2, cover_s, 7 * scale, content_a, ar, ag, ab)
 
 	local eq_w = renderer.get_eq_width(scale)
 	local eq_x = px + pw - pad_r - eq_w
-	renderer.draw_eq(eq_x, cy, (is_toast and 16 or 13) * scale, scale, state.track and state.track.is_playing or false, content_a, ar, ag, ab)
+	renderer.draw_eq(eq_x, cy, 16 * scale, scale, state.track and state.track.is_playing or false, content_a, ar, ag, ab)
 
 	local right_edge = eq_x - gap
-	if ui.show_clock:Get() and not is_toast then
+	if ui.show_clock:Get() then
 		local clk = util.clock_string()
 		local fs_c = K.FONT_CLOCK * scale
 		local sz_c = Render.TextSize(assets.font_norm, fs_c, clk)
@@ -2173,7 +2159,7 @@ function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, dis
 		local clk_x = right_edge - sz_c.x
 		Render.Text(assets.font_norm, fs_c, clk, Vec2(clk_x, cy - sz_h / 2), Color(168, 174, 184, renderer.a(230, content_a)))
 		local div_x = clk_x - gap
-		Render.FilledRect(Vec2(div_x, cy - 6 * scale), Vec2(div_x + 1, cy + 6 * scale), Color(255, 255, 255, renderer.a(46, content_a)))
+		Render.FilledRect(Vec2(div_x, cy - 7 * scale), Vec2(div_x + 1, cy + 7 * scale), Color(255, 255, 255, renderer.a(46, content_a)))
 		right_edge = div_x - gap
 	end
 
@@ -2181,19 +2167,19 @@ function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, dis
 	local max_tw = right_edge - text_x
 	if max_tw > 14 then
 		Render.PushClip(Vec2(text_x, py), Vec2(text_x + max_tw, py + ph), true)
-		if is_toast and state.track then
+		if sub_text and sub_text ~= "" and not is_hint then
 			local fs_t = K.FONT_LYRIC_COMPACT * scale
 			local fs_a = K.FONT_TIME * scale
 			local h_t = Render.TextSize(assets.font_bold, fs_t, "Ag").y
 			local h_a = Render.TextSize(assets.font_norm, fs_a, "Ag").y
 			local top_y = cy - (h_t + 2 * scale + h_a) / 2
-			renderer.draw_marquee_text(state.marquee_toast_title, assets.font_bold, fs_t, state.track.title, text_x, top_y, max_tw, Color(250, 250, 255, renderer.a(255, content_a)), anim.dt)
-			renderer.draw_marquee_text(state.marquee_toast_artist, assets.font_norm, fs_a, state.track.artist, text_x, top_y + h_t + 2 * scale, max_tw, Color(168, 174, 184, renderer.a(235, content_a)), anim.dt)
+			renderer.draw_marquee_text(state.marquee_toast_title, assets.font_bold, fs_t, top_text, text_x, top_y, max_tw, Color(250, 250, 255, renderer.a(255, content_a)), anim.dt)
+			renderer.draw_marquee_text(state.marquee_toast_artist, assets.font_norm, fs_a, sub_text, text_x, top_y + h_t + 2 * scale, max_tw, Color(168, 174, 184, renderer.a(235, content_a)), anim.dt)
 		else
 			local fs = K.FONT_LYRIC_COMPACT * scale
 			local th = Render.TextSize(assets.font_bold, fs, "Ag").y
 			local col = is_hint and Color(165, 170, 178, renderer.a(235, content_a)) or Color(244, 244, 248, renderer.a(250, content_a))
-			renderer.draw_marquee_text(state.marquee_compact, assets.font_bold, fs, display_text, text_x, cy - th / 2, max_tw, col, anim.dt)
+			renderer.draw_marquee_text(state.marquee_compact, assets.font_bold, fs, top_text, text_x, cy - th / 2, max_tw, col, anim.dt)
 		end
 		Render.PopClip()
 	end
@@ -2717,19 +2703,21 @@ function script.OnFrame()
 	end
 
 	local eq_w = renderer.get_eq_width(scale)
-	local compact_text = ""
+	local compact_top = ""
+	local compact_sub = ""
 	local compact_is_hint = false
-	if toast_active and state.track then
-		compact_text = (state.track.artist ~= "" and (state.track.artist .. " - ") or "") .. state.track.title
-	elseif ui.lyrics:Get() and ui.lyrics_compact:Get() and (not separate_visible) and cur_lyric_text and cur_lyric_text ~= "" then
-		compact_text = cur_lyric_text
-	elseif state.track and state.track.title ~= "" then
-		compact_text = state.track.title
+	if state.track and state.track.title ~= "" then
+		compact_top = state.track.title
+		if ui.lyrics:Get() and ui.lyrics_compact:Get() and (not separate_visible) and cur_lyric_text and cur_lyric_text ~= "" then
+			compact_sub = cur_lyric_text
+		else
+			compact_sub = state.track.artist or ""
+		end
 	elseif state.conn_state == "offline" then
-		compact_text = L("di_offline_hint")
+		compact_top = L("di_offline_hint")
 		compact_is_hint = true
 	else
-		compact_text = L("di_waiting_track")
+		compact_top = L("di_waiting_track")
 		compact_is_hint = true
 	end
 
@@ -2748,15 +2736,11 @@ function script.OnFrame()
 		target_h = (K.EXPANDED_PAD * 2 + K.EXPANDED_COVER + K.EXPANDED_GAP_BAR + K.EXPANDED_BAR_ROW + K.EXPANDED_GAP_CTRL + K.PLAY_BTN) * scale
 	elseif anim.vol_alpha > 0.65 then
 		target_h = 2 * math.floor(K.COMPACT_H * scale / 2 + 0.5)
-		target_w = 216 * scale
-	elseif toast_active and state.track then
-		local tw_t = Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, state.track.title).x
-		local tw_a = Render.TextSize(assets.font_norm, K.FONT_TIME * scale, state.track.artist).x
-		local text_w = math.min(math.max(tw_t, tw_a) + 2 * scale, math.max(ui.lyric_width:Get(), 360) * scale)
-		target_h = 2 * math.floor(K.TOAST_H * scale / 2 + 0.5)
-		target_w = math.max(K.TOAST_MIN_W * scale, (K.TOAST_PAD_L + K.TOAST_COVER + K.TOAST_GAP * 2 + K.TOAST_PAD_R) * scale + text_w + eq_w)
+		target_w = 224 * scale
 	else
-		local text_w = compact_text ~= "" and math.min(Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, compact_text).x + 2 * scale, ui.lyric_width:Get() * scale) or 0
+		local tw_top = compact_top ~= "" and Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, compact_top).x or 0
+		local tw_sub = (compact_sub ~= "" and not compact_is_hint) and Render.TextSize(assets.font_norm, K.FONT_TIME * scale, compact_sub).x or 0
+		local text_w = math.min(math.max(tw_top, tw_sub) + 2 * scale, ui.lyric_width:Get() * scale)
 		target_h = 2 * math.floor(K.COMPACT_H * scale / 2 + 0.5)
 		target_w = math.max(K.COMPACT_MIN_W * scale, (K.COMPACT_PAD_L + K.COMPACT_COVER + K.COMPACT_GAP * 2 + K.COMPACT_PAD_R) * scale + text_w + clock_extra + eq_w)
 	end
@@ -2802,7 +2786,7 @@ function script.OnFrame()
 		renderer.draw_expanded(px, py, pw, ph, scale, content_a, ar, ag, ab, mx, my)
 	else
 		local content_a = anim.alpha * util.clamp((0.5 - anim.expand) * 2, 0, 1)
-		renderer.draw_compact(px, py, pw, ph, scale, content_a, ar, ag, ab, compact_text, compact_is_hint, toast_active)
+		renderer.draw_compact(px, py, pw, ph, scale, content_a, ar, ag, ab, compact_top, compact_sub, compact_is_hint)
 	end
 	Render.PopClip()
 
