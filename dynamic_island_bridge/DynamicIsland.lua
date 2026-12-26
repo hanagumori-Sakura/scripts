@@ -1968,35 +1968,56 @@ function renderer.draw_audio_waves(px, py, pw, ph, radius, scale, alpha_mul, ar,
 		local straight_v = math.max(0, ph - 2 * radius)
 		local perim = 2 * straight_h + 2 * straight_v + 2 * math.pi * radius
 		if perim > 20 then
+			local layers = is_lyrics and math.min(count, 3) or util.clamp(count, 2, 5)
 			local segs = 96
 			local ds = perim / segs
-			local prev_x, prev_y = nil, nil
-			local first_x, first_y = nil, nil
-			for i = 0, segs do
-				local s_pos = i * ds
-				local t = i / segs
-				local b_pos = (t * 8) % 8
-				local bi1 = math.floor(b_pos) + 1
-				local bi2 = (bi1 % 8) + 1
-				local bf = b_pos - math.floor(b_pos)
-				local bv = anim.bands[bi1] * (1 - bf) + anim.bands[bi2] * bf
-				local ripple = math.sin(t * math.pi * 12 + state.wave_phase * 4.5) * 0.35 + 0.65
-				local out_d = gap_out + (bv * 8.5 * ripple + bass * 2.5) * intensity * scale
-				local bx, by, nx, ny = renderer.rounded_rect_point(px, py, pw, ph, radius, s_pos)
-				local ox = bx + nx * out_d
-				local oy = by + ny * out_d
-				if i == 0 then
-					first_x, first_y = ox, oy
-				else
-					local rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, i, segs, state.wave_phase, bv)
-					local a_seg = renderer.a(145 + math.min(1, bv) * 105, base_vis)
-					Render.Line(Vec2(prev_x, prev_y), Vec2(ox, oy), Color(rr, rg, rb, a_seg), base_thick * (0.75 + math.min(1, bv) * 0.5))
+			for l = 1, layers do
+				local dir = (l % 2 == 0) and -1 or 1
+				local freq = 6 + (l - 1) * 2
+				local phase = state.wave_phase * (3.4 + l * 0.65) * dir + l * 1.35
+				local band_shift = (l - 1) * 2
+				local layer_gap = gap_out + (l - 1) * (4.5 + bass * 2.0) * scale
+				local layer_a = math.max(0.28, 1.0 - (l - 1) * 0.18)
+				local layer_t = math.max(0.55, 1.0 - (l - 1) * 0.11)
+				local layer_amp = (8.5 - (l - 1) * 0.9) * intensity * scale
+				local layer_vis = base_vis * layer_a
+				local prev_x, prev_y = nil, nil
+				local first_x, first_y = nil, nil
+				local r_use, g_use, b_use = renderer.wave_color(col_mode, ar, ag, ab, l, layers, state.wave_phase, bass)
+
+				for i = 0, segs do
+					local s_pos = i * ds
+					local t = i / segs
+					local b_pos = (t * 8 + band_shift) % 8
+					local bi1 = math.floor(b_pos) + 1
+					local bi2 = (bi1 % 8) + 1
+					local bf = b_pos - math.floor(b_pos)
+					local bv = anim.bands[bi1] * (1 - bf) + anim.bands[bi2] * bf
+					local ripple = math.sin(t * math.pi * 2 * freq + phase) * 0.42 + 0.58
+					local out_d = layer_gap + (bv * layer_amp * ripple + bass * (2.6 - l * 0.25) * intensity * scale)
+					local bx, by, nx, ny = renderer.rounded_rect_point(px, py, pw, ph, radius, s_pos)
+					local ox = bx + nx * out_d
+					local oy = by + ny * out_d
+					if i == 0 then
+						first_x, first_y = ox, oy
+					else
+						local rr, rg, rb = r_use, g_use, b_use
+						if col_mode == 3 or col_mode == 4 then
+							rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, i + l * 16, segs, state.wave_phase * dir, bv)
+						end
+						local a_seg = renderer.a(140 + math.min(1, bv) * 110, layer_vis)
+						if a_seg > 3 then
+							Render.Line(Vec2(prev_x, prev_y), Vec2(ox, oy), Color(rr, rg, rb, a_seg), base_thick * layer_t * (0.72 + math.min(1, bv) * 0.48))
+						end
+					end
+					prev_x, prev_y = ox, oy
 				end
-				prev_x, prev_y = ox, oy
-			end
-			if first_x and prev_x then
-				local rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, segs, segs, state.wave_phase, bass)
-				Render.Line(Vec2(prev_x, prev_y), Vec2(first_x, first_y), Color(rr, rg, rb, renderer.a(175, base_vis)), base_thick * 0.85)
+				if first_x and prev_x then
+					local a_close = renderer.a(165, layer_vis)
+					if a_close > 3 then
+						Render.Line(Vec2(prev_x, prev_y), Vec2(first_x, first_y), Color(r_use, g_use, b_use, a_close), base_thick * layer_t * 0.8)
+					end
+				end
 			end
 		end
 	end
