@@ -1598,8 +1598,6 @@ end
 function renderer.draw_cover(x, y, side, rounding, alpha_mul, ar, ag, ab)
 	local pa = Vec2(x, y)
 	local sz = Vec2(side, side)
-	local cx, cy = x + side / 2, y + side / 2
-	Render.CircleGradient(Vec2(cx, cy), side * 0.88, Color(ar, ag, ab, 0), Color(ar, ag, ab, renderer.a(54, alpha_mul)))
 
 	local fade_e = util.ease_out_cubic(state.cover_fade_t)
 	local cur_h = ui.cover_art:Get() and state.cover_handle or nil
@@ -1666,17 +1664,11 @@ function renderer.draw_glass_card(pa, pb, radius, alpha_mul, ar, ag, ab, highlig
 	if ui.blur:Get() then
 		Render.Blur(pa, pb, alpha_mul * 0.9, alpha_mul, radius, K.ROUND_ALL)
 	end
-	Render.FilledRect(pa, pb, Color(K.BASE_BG_R, K.BASE_BG_G, K.BASE_BG_B, util.clamp(math.floor(bg_alpha + 0.5), 0, 255)), radius, K.ROUND_ALL)
-	Render.Gradient(
-		pa,
-		pb,
-		Color(ar, ag, ab, renderer.a(24, alpha_mul)),
-		Color(ar, ag, ab, renderer.a(6, alpha_mul)),
-		Color(0, 0, 0, 0),
-		Color(ar, ag, ab, renderer.a(14, alpha_mul)),
-		radius,
-		K.ROUND_ALL
-	)
+	local tint = 0.05
+	local bg_r = math.floor(K.BASE_BG_R + (ar - K.BASE_BG_R) * tint + 0.5)
+	local bg_g = math.floor(K.BASE_BG_G + (ag - K.BASE_BG_G) * tint + 0.5)
+	local bg_b = math.floor(K.BASE_BG_B + (ab - K.BASE_BG_B) * tint + 0.5)
+	Render.FilledRect(pa, pb, Color(bg_r, bg_g, bg_b, util.clamp(math.floor(bg_alpha + 0.5), 0, 255)), radius, K.ROUND_ALL)
 	local rim_col = highlight_rim and Color(ar, ag, ab, renderer.a(160, alpha_mul)) or Color(255, 255, 255, renderer.a(28, alpha_mul))
 	Render.Rect(pa, pb, rim_col, radius, K.ROUND_ALL, 1)
 end
