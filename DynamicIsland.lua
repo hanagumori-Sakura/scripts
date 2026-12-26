@@ -507,17 +507,33 @@ local K = {
 	MARQUEE_PAUSE = 1.6,
 	COMPACT_H = 34,
 	COMPACT_COVER = 22,
-	COMPACT_MIN_W = 132,
+	COMPACT_PAD_L = 6,
+	COMPACT_PAD_R = 12,
+	COMPACT_GAP = 8,
+	COMPACT_MIN_W = 136,
+	TOAST_H = 44,
+	TOAST_COVER = 28,
+	TOAST_PAD_L = 8,
+	TOAST_PAD_R = 14,
+	TOAST_GAP = 10,
+	TOAST_MIN_W = 220,
 	EXPANDED_MIN_W = 380,
 	EXPANDED_MAX_W = 480,
-	EXPANDED_PAD_X = 14,
-	EXPANDED_PAD_Y = 12,
-	EXPANDED_COVER = 48,
+	EXPANDED_PAD = 14,
+	EXPANDED_COVER = 50,
+	EXPANDED_COVER_R = 10,
 	EXPANDED_RADIUS = 24,
+	EXPANDED_GAP_BAR = 14,
+	EXPANDED_BAR_ROW = 14,
+	EXPANDED_GAP_CTRL = 12,
+	EXPANDED_HDR_GAP = 10,
+	EXPANDED_LYR_BTN = 24,
 	LYRICS_PANEL_RADIUS = 18,
 	LYRICS_PANEL_GAP = 10,
-	LYRICS_PANEL_PAD_X = 14,
+	LYRICS_PANEL_PAD_X = 16,
 	LYRICS_PANEL_PAD_Y = 12,
+	LYRICS_ACTIVE_GAP = 6,
+	LYRICS_PILL_PAD_X = 14,
 	PROGRESS_H = 4,
 	CONTROL_BTN = 28,
 	PLAY_BTN = 34,
@@ -605,6 +621,8 @@ local state = {
 	marquee_title = { text = "", offset = 0, timer = 0, dir = 1 },
 	marquee_artist = { text = "", offset = 0, timer = 0, dir = 1 },
 	marquee_compact = { text = "", offset = 0, timer = 0, dir = 1 },
+	marquee_toast_title = { text = "", offset = 0, timer = 0, dir = 1 },
+	marquee_toast_artist = { text = "", offset = 0, timer = 0, dir = 1 },
 }
 
 local anim = {
@@ -1257,6 +1275,8 @@ function bridge.poll(force)
 			state.marquee_title.offset, state.marquee_title.timer, state.marquee_title.dir = 0, 0, 1
 			state.marquee_artist.offset, state.marquee_artist.timer, state.marquee_artist.dir = 0, 0, 1
 			state.marquee_compact.offset, state.marquee_compact.timer, state.marquee_compact.dir = 0, 0, 1
+			state.marquee_toast_title.offset, state.marquee_toast_title.timer, state.marquee_toast_title.dir = 0, 0, 1
+			state.marquee_toast_artist.offset, state.marquee_toast_artist.timer, state.marquee_toast_artist.dir = 0, 0, 1
 			state.active_lyric_idx = 0
 			state.prev_lyric_idx = 0
 			state.lyric_anim_t = 1
@@ -1673,23 +1693,23 @@ function renderer.draw_glass_card(pa, pb, radius, alpha_mul, ar, ag, ab, highlig
 	Render.Rect(pa, pb, rim_col, radius, K.ROUND_ALL, 1)
 end
 
-function renderer.draw_volume_strip(px, py, pw, ph, scale, alpha_mul, ar, ag, ab)
+function renderer.draw_volume_strip(x, cy, w, scale, alpha_mul, ar, ag, ab)
 	local icon_s = 14 * scale
-	local pad_x = 12 * scale
-	local cy = py + ph / 2
 	local icon_h = (state.muted or state.volume == 0) and assets.svg.mute or assets.svg.vol
 	if icon_h and icon_h > 0 then
-		Render.Image(icon_h, Vec2(px + pad_x, cy - icon_s / 2), Vec2(icon_s, icon_s), Color(ar, ag, ab, renderer.a(245, alpha_mul)))
+		Render.Image(icon_h, Vec2(x, cy - icon_s / 2), Vec2(icon_s, icon_s), Color(ar, ag, ab, renderer.a(245, alpha_mul)))
 	end
 	local pct_text = string.format("%d%%", math.floor(util.clamp(state.muted and 0 or state.volume, 0, 100) + 0.5))
 	local fs = K.FONT_CLOCK * scale
-	local sz = Render.TextSize(assets.font_bold, fs, "100%")
-	Render.Text(assets.font_bold, fs, pct_text, Vec2(px + pw - pad_x - Render.TextSize(assets.font_bold, fs, pct_text).x, cy - sz.y / 2), Color(244, 244, 248, renderer.a(245, alpha_mul)))
+	local sz_max = Render.TextSize(assets.font_bold, fs, "100%")
+	local sz_cur = Render.TextSize(assets.font_bold, fs, pct_text)
+	Render.Text(assets.font_bold, fs, pct_text, Vec2(x + w - sz_cur.x, cy - sz_max.y / 2), Color(244, 244, 248, renderer.a(245, alpha_mul)))
 
-	local bar_x = px + pad_x + icon_s + 9 * scale
-	local bar_w = math.max(40, pw - pad_x * 2 - icon_s - sz.x - 18 * scale)
-	local bar_h = 5 * scale
-	Render.FilledRect(Vec2(bar_x, cy - bar_h / 2), Vec2(bar_x + bar_w, cy + bar_h / 2), Color(255, 255, 255, renderer.a(48, alpha_mul)), bar_h / 2, K.ROUND_ALL)
+	local gap = 9 * scale
+	local bar_x = x + icon_s + gap
+	local bar_w = math.max(36, w - icon_s - sz_max.x - gap * 2)
+	local bar_h = 4 * scale
+	Render.FilledRect(Vec2(bar_x, cy - bar_h / 2), Vec2(bar_x + bar_w, cy + bar_h / 2), Color(255, 255, 255, renderer.a(44, alpha_mul)), bar_h / 2, K.ROUND_ALL)
 	local fill = util.clamp(anim.vol_fill / 100, 0, 1)
 	if fill > 0.01 then
 		local fw = math.max(bar_h, bar_w * fill)
@@ -1698,47 +1718,54 @@ function renderer.draw_volume_strip(px, py, pw, ph, scale, alpha_mul, ar, ag, ab
 end
 
 function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, display_text, is_hint, is_toast)
-	if anim.vol_alpha > 0.65 then
-		renderer.draw_volume_strip(px, py, pw, ph, scale, alpha_mul * anim.vol_alpha, ar, ag, ab)
-		return
-	end
-	local pad_x = (is_toast and 8 or 6) * scale
-	local cover_s = (is_toast and 28 or K.COMPACT_COVER) * scale
 	local cy = py + ph / 2
-	renderer.draw_cover(px + pad_x, cy - cover_s / 2, cover_s, cover_s * 0.34, alpha_mul, ar, ag, ab)
+	if anim.vol_alpha > 0.02 then
+		local pad_v = 12 * scale
+		renderer.draw_volume_strip(px + pad_v, cy, pw - pad_v * 2, scale, alpha_mul * anim.vol_alpha, ar, ag, ab)
+	end
+	local content_a = alpha_mul * (1 - anim.vol_alpha)
+	if content_a < 0.02 then return end
+
+	local pad_l = (is_toast and K.TOAST_PAD_L or K.COMPACT_PAD_L) * scale
+	local pad_r = (is_toast and K.TOAST_PAD_R or K.COMPACT_PAD_R) * scale
+	local gap = (is_toast and K.TOAST_GAP or K.COMPACT_GAP) * scale
+	local cover_s = (is_toast and K.TOAST_COVER or K.COMPACT_COVER) * scale
+	local cover_r = is_toast and (7 * scale) or (cover_s * 0.34)
+	renderer.draw_cover(px + pad_l, cy - cover_s / 2, cover_s, cover_r, content_a, ar, ag, ab)
 
 	local eq_w = renderer.get_eq_width(scale)
-	local eq_x = px + pw - pad_x - 4 * scale - eq_w
-	renderer.draw_eq(eq_x, cy, (is_toast and 15 or 13) * scale, scale, state.track and state.track.is_playing or false, alpha_mul, ar, ag, ab)
+	local eq_x = px + pw - pad_r - eq_w
+	renderer.draw_eq(eq_x, cy, (is_toast and 16 or 13) * scale, scale, state.track and state.track.is_playing or false, content_a, ar, ag, ab)
 
-	local right_edge = eq_x - 8 * scale
+	local right_edge = eq_x - gap
 	if ui.show_clock:Get() and not is_toast then
 		local clk = util.clock_string()
 		local fs_c = K.FONT_CLOCK * scale
 		local sz_c = Render.TextSize(assets.font_norm, fs_c, clk)
+		local sz_h = Render.TextSize(assets.font_norm, fs_c, "00:00").y
 		local clk_x = right_edge - sz_c.x
-		Render.Text(assets.font_norm, fs_c, clk, Vec2(clk_x, cy - sz_c.y / 2), Color(168, 174, 184, renderer.a(230, alpha_mul)))
-		local div_x = clk_x - 7 * scale
-		Render.FilledRect(Vec2(div_x, cy - 6 * scale), Vec2(div_x + 1, cy + 6 * scale), Color(255, 255, 255, renderer.a(46, alpha_mul)))
-		right_edge = div_x - 7 * scale
+		Render.Text(assets.font_norm, fs_c, clk, Vec2(clk_x, cy - sz_h / 2), Color(168, 174, 184, renderer.a(230, content_a)))
+		local div_x = clk_x - gap
+		Render.FilledRect(Vec2(div_x, cy - 6 * scale), Vec2(div_x + 1, cy + 6 * scale), Color(255, 255, 255, renderer.a(46, content_a)))
+		right_edge = div_x - gap
 	end
 
-	local text_x = px + pad_x + cover_s + 9 * scale
+	local text_x = px + pad_l + cover_s + gap
 	local max_tw = right_edge - text_x
 	if max_tw > 14 then
 		Render.PushClip(Vec2(text_x, py), Vec2(text_x + max_tw, py + ph), true)
 		if is_toast and state.track then
 			local fs_t = K.FONT_LYRIC_COMPACT * scale
-			local fs_a = 10 * scale
-			local th_t = Render.TextSize(assets.font_bold, fs_t, state.track.title).y
-			local th_a = Render.TextSize(assets.font_norm, fs_a, state.track.artist).y
-			local top_y = cy - (th_t + 1 * scale + th_a) / 2
-			renderer.draw_marquee_text(state.marquee_title, assets.font_bold, fs_t, state.track.title, text_x, top_y, max_tw, Color(250, 250, 255, renderer.a(255, alpha_mul)), anim.dt)
-			renderer.draw_marquee_text(state.marquee_artist, assets.font_norm, fs_a, state.track.artist, text_x, top_y + th_t + 1 * scale, max_tw, Color(168, 174, 184, renderer.a(235, alpha_mul)), anim.dt)
+			local fs_a = K.FONT_TIME * scale
+			local h_t = Render.TextSize(assets.font_bold, fs_t, "Ag").y
+			local h_a = Render.TextSize(assets.font_norm, fs_a, "Ag").y
+			local top_y = cy - (h_t + 2 * scale + h_a) / 2
+			renderer.draw_marquee_text(state.marquee_toast_title, assets.font_bold, fs_t, state.track.title, text_x, top_y, max_tw, Color(250, 250, 255, renderer.a(255, content_a)), anim.dt)
+			renderer.draw_marquee_text(state.marquee_toast_artist, assets.font_norm, fs_a, state.track.artist, text_x, top_y + h_t + 2 * scale, max_tw, Color(168, 174, 184, renderer.a(235, content_a)), anim.dt)
 		else
 			local fs = K.FONT_LYRIC_COMPACT * scale
-			local th = Render.TextSize(assets.font_bold, fs, display_text).y
-			local col = is_hint and Color(165, 170, 178, renderer.a(235, alpha_mul)) or Color(244, 244, 248, renderer.a(250, alpha_mul))
+			local th = Render.TextSize(assets.font_bold, fs, "Ag").y
+			local col = is_hint and Color(165, 170, 178, renderer.a(235, content_a)) or Color(244, 244, 248, renderer.a(250, content_a))
 			renderer.draw_marquee_text(state.marquee_compact, assets.font_bold, fs, display_text, text_x, cy - th / 2, max_tw, col, anim.dt)
 		end
 		Render.PopClip()
@@ -1746,44 +1773,44 @@ function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, dis
 end
 
 function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx, my)
-	local pad_x = K.EXPANDED_PAD_X * scale
-	local pad_y = K.EXPANDED_PAD_Y * scale
+	local pad = K.EXPANDED_PAD * scale
 	local cover_s = K.EXPANDED_COVER * scale
+	local hdr_cy = py + pad + cover_s / 2
 	local tr = state.track
 
-	renderer.draw_cover(px + pad_x, py + pad_y, cover_s, 11 * scale, alpha_mul, ar, ag, ab)
+	renderer.draw_cover(px + pad, py + pad, cover_s, K.EXPANDED_COVER_R * scale, alpha_mul, ar, ag, ab)
 
 	local eq_w = renderer.get_eq_width(scale)
-	local eq_x = px + pw - pad_x - eq_w
-	local lyric_btn_s = 22 * scale
-	local lyric_btn_x = eq_x - 8 * scale - lyric_btn_s
-	local lyric_btn_y = py + pad_y + (cover_s - lyric_btn_s) / 2
+	local eq_x = px + pw - pad - eq_w
+	local lyr_btn_s = K.EXPANDED_LYR_BTN * scale
+	local lyr_btn_x = eq_x - K.EXPANDED_HDR_GAP * scale - lyr_btn_s
+	local lyr_btn_y = hdr_cy - lyr_btn_s / 2
 	local has_lyric_toggle = ui.lyrics:Get() and ui.lyrics_separate:Get()
 
-	renderer.draw_eq(eq_x, py + pad_y + cover_s / 2, 16 * scale, scale, tr and tr.is_playing or false, alpha_mul, ar, ag, ab)
+	renderer.draw_eq(eq_x, hdr_cy, 16 * scale, scale, tr and tr.is_playing or false, alpha_mul, ar, ag, ab)
 
 	if has_lyric_toggle then
-		local hov_lyr = renderer.register_hit("lyrics", lyric_btn_x, lyric_btn_y, lyric_btn_s, lyric_btn_s, mx, my)
+		local hov_lyr = renderer.register_hit("lyrics", lyr_btn_x, lyr_btn_y, lyr_btn_s, lyr_btn_s, mx, my)
 		if hov_lyr or state.lyrics_open then
 			Render.FilledRect(
-				Vec2(lyric_btn_x, lyric_btn_y),
-				Vec2(lyric_btn_x + lyric_btn_s, lyric_btn_y + lyric_btn_s),
+				Vec2(lyr_btn_x, lyr_btn_y),
+				Vec2(lyr_btn_x + lyr_btn_s, lyr_btn_y + lyr_btn_s),
 				Color(ar, ag, ab, renderer.a(hov_lyr and 54 or 28, alpha_mul)),
-				6 * scale,
+				7 * scale,
 				K.ROUND_ALL
 			)
 		end
 		local lyr_svg = assets.svg.lyrics
 		if lyr_svg and lyr_svg > 0 then
 			local icon_s = 13 * scale
-			local off = (lyric_btn_s - icon_s) / 2
+			local off = (lyr_btn_s - icon_s) / 2
 			local tint = state.lyrics_open and Color(ar, ag, ab, renderer.a(255, alpha_mul)) or Color(190, 195, 202, renderer.a(210, alpha_mul))
-			Render.Image(lyr_svg, Vec2(lyric_btn_x + off, lyric_btn_y + off), Vec2(icon_s, icon_s), tint)
+			Render.Image(lyr_svg, Vec2(lyr_btn_x + off, lyr_btn_y + off), Vec2(icon_s, icon_s), tint)
 		end
 	end
 
-	local info_x = px + pad_x + cover_s + 12 * scale
-	local info_right = (has_lyric_toggle and lyric_btn_x or eq_x) - 10 * scale
+	local info_x = px + pad + cover_s + 12 * scale
+	local info_right = (has_lyric_toggle and lyr_btn_x or eq_x) - K.EXPANDED_HDR_GAP * scale
 	local info_w = math.max(30, info_right - info_x)
 
 	local title = tr and tr.title or (state.conn_state == "offline" and L("di_offline_hint") or L("di_waiting_track"))
@@ -1795,16 +1822,18 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 
 	local fs_title = K.FONT_TITLE * scale
 	local fs_sub = K.FONT_SUB * scale
-	local h_title = Render.TextSize(assets.font_bold, fs_title, title).y
-	local h_sub = Render.TextSize(assets.font_norm, fs_sub, sub_text).y
-	local info_y = py + pad_y + (cover_s - (h_title + 4 * scale + h_sub)) / 2
+	local h_title = Render.TextSize(assets.font_bold, fs_title, "Ag").y
+	local h_sub = Render.TextSize(assets.font_norm, fs_sub, "Ag").y
+	local stack_gap = 3 * scale
+	local info_y = hdr_cy - (h_title + stack_gap + h_sub) / 2
 
-	Render.PushClip(Vec2(info_x, py + pad_y), Vec2(info_x + info_w, py + pad_y + cover_s), true)
+	Render.PushClip(Vec2(info_x, py + pad), Vec2(info_x + info_w, py + pad + cover_s), true)
 	renderer.draw_marquee_text(state.marquee_title, assets.font_bold, fs_title, title, info_x, info_y, info_w, Color(248, 248, 252, renderer.a(255, alpha_mul)), anim.dt)
-	renderer.draw_marquee_text(state.marquee_artist, assets.font_norm, fs_sub, sub_text, info_x, info_y + h_title + 4 * scale, info_w, Color(160, 165, 174, renderer.a(235, alpha_mul)), anim.dt)
+	renderer.draw_marquee_text(state.marquee_artist, assets.font_norm, fs_sub, sub_text, info_x, info_y + h_title + stack_gap, info_w, Color(160, 165, 174, renderer.a(235, alpha_mul)), anim.dt)
 	Render.PopClip()
 
-	local cur_y = py + pad_y + cover_s + 11 * scale
+	local bar_row_y = py + pad + cover_s + K.EXPANDED_GAP_BAR * scale
+	local bar_cy = bar_row_y + (K.EXPANDED_BAR_ROW * scale) / 2
 	local progress_ms = bridge.current_progress_ms()
 	local duration_ms = tr and tr.duration_ms or 1
 	local frac = tr and util.clamp(progress_ms / duration_ms, 0, 1) or 0
@@ -1821,13 +1850,13 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 	end
 	local sz_l = Render.TextSize(assets.font_norm, fs_time, "0:00")
 	local sz_r = Render.TextSize(assets.font_norm, fs_time, state.show_remaining and "-0:00" or "0:00")
-	local bar_x = px + pad_x + sz_l.x + 8 * scale
-	local bar_w = math.max(40, pw - pad_x * 2 - sz_l.x - sz_r.x - 16 * scale)
+	local bar_gap = 9 * scale
+	local bar_x = px + pad + sz_l.x + bar_gap
+	local bar_w = math.max(40, pw - pad * 2 - sz_l.x - sz_r.x - bar_gap * 2)
 	local bar_h = K.PROGRESS_H * scale
-	local bar_cy = cur_y + 7 * scale
 
-	Render.Text(assets.font_norm, fs_time, t_left, Vec2(px + pad_x, bar_cy - sz_l.y / 2), Color(160, 165, 174, renderer.a(225, alpha_mul)))
-	local r_tx = px + pw - pad_x - sz_r.x
+	Render.Text(assets.font_norm, fs_time, t_left, Vec2(px + pad, bar_cy - sz_l.y / 2), Color(160, 165, 174, renderer.a(225, alpha_mul)))
+	local r_tx = px + pw - pad - sz_r.x
 	local hov_time = tr and renderer.register_hit("time_mode", r_tx - 3 * scale, bar_cy - 8 * scale, sz_r.x + 6 * scale, 16 * scale, mx, my) or false
 	Render.Text(assets.font_norm, fs_time, t_right, Vec2(r_tx, bar_cy - sz_r.y / 2), hov_time and Color(240, 242, 248, renderer.a(255, alpha_mul)) or Color(160, 165, 174, renderer.a(225, alpha_mul)))
 
@@ -1843,22 +1872,15 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 		end
 	end
 
-	local btn_cy = bar_cy + 14 * scale + (K.PLAY_BTN * scale) / 2
+	local btn_cy = bar_row_y + K.EXPANDED_BAR_ROW * scale + K.EXPANDED_GAP_CTRL * scale + (K.PLAY_BTN * scale) / 2
 	local center_x = px + pw / 2
 	local gap_btn = 18 * scale
 	local side_s = K.CONTROL_BTN * scale
 	local play_s = K.PLAY_BTN * scale
 
-	if anim.vol_alpha > 0.05 then
-		local va = alpha_mul * anim.vol_alpha
-		local vh = 20 * scale
-		local vx = px + pad_x
-		local vw = pw - pad_x * 2
-		local vy = py + ph - 9 * scale - vh
-		Render.FilledRect(Vec2(vx, vy), Vec2(vx + vw, vy + vh), Color(14, 14, 18, renderer.a(232, va)), vh / 2, K.ROUND_ALL)
-		Render.Rect(Vec2(vx, vy), Vec2(vx + vw, vy + vh), Color(255, 255, 255, renderer.a(30, va)), vh / 2, K.ROUND_ALL, 1)
-		renderer.draw_volume_strip(vx, vy, vw, vh, scale * 0.9, va, ar, ag, ab)
-	else
+	local btn_a = alpha_mul * (1 - anim.vol_alpha)
+	if btn_a > 0.02 then
+		local can_hit = anim.vol_alpha < 0.5
 		local btns = {
 			{ kind = "prev", svg = "prev", cx = center_x - play_s / 2 - gap_btn - side_s / 2, s = side_s, icon = 18 * scale },
 			{ kind = "toggle", svg = (tr and tr.is_playing) and "pause" or "play", cx = center_x, s = play_s, icon = 20 * scale },
@@ -1866,17 +1888,21 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 		}
 		for i = 1, 3 do
 			local b = btns[i]
-			local hov = renderer.register_hit(b.kind, b.cx - b.s / 2, btn_cy - b.s / 2, b.s, b.s, mx, my)
+			local hov = can_hit and renderer.register_hit(b.kind, b.cx - b.s / 2, btn_cy - b.s / 2, b.s, b.s, mx, my) or false
 			if hov then
-				Render.FilledCircle(Vec2(b.cx, btn_cy), b.s / 2, Color(255, 255, 255, renderer.a(34, alpha_mul)))
+				Render.FilledCircle(Vec2(b.cx, btn_cy), b.s / 2, Color(255, 255, 255, renderer.a(34, btn_a)))
 			elseif b.kind == "toggle" then
-				Render.FilledCircle(Vec2(b.cx, btn_cy), b.s / 2, Color(255, 255, 255, renderer.a(18, alpha_mul)))
+				Render.FilledCircle(Vec2(b.cx, btn_cy), b.s / 2, Color(255, 255, 255, renderer.a(18, btn_a)))
 			end
 			local h = assets.svg[b.svg]
 			if h and h > 0 then
-				Render.Image(h, Vec2(b.cx - b.icon / 2, btn_cy - b.icon / 2), Vec2(b.icon, b.icon), Color(255, 255, 255, renderer.a(hov and 255 or 232, alpha_mul)))
+				Render.Image(h, Vec2(b.cx - b.icon / 2, btn_cy - b.icon / 2), Vec2(b.icon, b.icon), Color(255, 255, 255, renderer.a(hov and 255 or 232, btn_a)))
 			end
 		end
+	end
+
+	if anim.vol_alpha > 0.02 then
+		renderer.draw_volume_strip(px + pad, btn_cy, pw - pad * 2, scale, alpha_mul * anim.vol_alpha, ar, ag, ab)
 	end
 end
 
@@ -1889,17 +1915,17 @@ function renderer.draw_karaoke_lines(wrapped, panel_x, panel_w, text_top, line_h
 		total_w = total_w + w
 	end
 	local filled_w = total_w * util.clamp(progress, 0, 1)
+	local sz_h = Render.TextSize(assets.font_bold, fs, "Ag").y
 	local acc = 0
 	for i = 1, #wrapped do
 		local wl = wrapped[i]
 		local w = widths[i]
-		local sz = Render.TextSize(assets.font_bold, fs, wl)
-		local lx = panel_x + (panel_w - w) / 2 + 3 * (fs / K.FONT_LYRIC_ACTIVE)
-		local ly = text_top + (i - 1) * line_h + (line_h - sz.y) / 2 + slide_px
+		local lx = panel_x + (panel_w - w) / 2
+		local ly = text_top + (i - 1) * line_h + (line_h - sz_h) / 2 + slide_px
 		Render.Text(assets.font_bold, fs, wl, Vec2(lx, ly), Color(235, 238, 246, renderer.a(116, alpha_mul)))
 		local local_fill = util.clamp(filled_w - acc, 0, w)
 		if local_fill > 1 then
-			Render.PushClip(Vec2(lx, ly - 2), Vec2(lx + local_fill, ly + sz.y + 4), true)
+			Render.PushClip(Vec2(lx, ly - 2), Vec2(lx + local_fill, ly + sz_h + 4), true)
 			Render.Text(assets.font_bold, fs, wl, Vec2(lx, ly), Color(255, 255, 255, renderer.a(255, alpha_mul)))
 			Render.PopClip()
 		end
@@ -1926,22 +1952,22 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	local alpha_mul = anim.lyr_alpha
 	local pad_x = K.LYRICS_PANEL_PAD_X * scale
 	local pad_y = K.LYRICS_PANEL_PAD_Y * scale
+	local active_gap = K.LYRICS_ACTIVE_GAP * scale
+	local pill_pad_x = K.LYRICS_PILL_PAD_X * scale
 	local min_panel_w = math.max(ui.lyrics_width:Get() * scale, island_pw)
 	local panel_w = math.floor(util.clamp(min_panel_w, 240 * scale, screen.x - 16) + 0.5)
-	local inner_w = panel_w - pad_x * 2 - 14 * scale
+	local inner_w = panel_w - pad_x * 2 - pill_pad_x * 2
 
 	local vis = util.clamp(ui.lyrics_lines:Get(), 1, 5)
 	local center_slot = math.floor((vis - 1) / 2)
 	local fs_active = K.FONT_LYRIC_ACTIVE * scale
 	local fs_dim = K.FONT_LYRIC_DIM * scale
 	local active_line_h = Render.TextSize(assets.font_bold, fs_active, "Ag").y + 4 * scale
-	local dim_row_h = Render.TextSize(assets.font_norm, fs_dim, "Ag").y + 9 * scale
+	local dim_sz_h = Render.TextSize(assets.font_norm, fs_dim, "Ag").y
+	local dim_row_h = dim_sz_h + 6 * scale
 
 	local rows = {}
-	local total_h = pad_y * 2
-	if not has_lines then
-		total_h = total_h + active_line_h + 6 * scale
-	else
+	if has_lines then
 		for slot = 0, vis - 1 do
 			local rel = slot - center_slot
 			local li = active_idx + rel
@@ -1950,14 +1976,24 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 			local txt = entry and entry.text or ""
 			if is_cur and txt ~= "" then
 				local wrapped = util.wrap_text(assets.font_bold, fs_active, txt, inner_w, 2)
-				local block_h = #wrapped * active_line_h + 10 * scale
+				local block_h = #wrapped * active_line_h + 12 * scale
 				rows[#rows + 1] = { is_cur = true, rel = rel, li = li, time = entry.time, wrapped = wrapped, h = block_h }
-				total_h = total_h + block_h + 4 * scale
-			else
-				local clamped_txt = txt ~= "" and util.utf8_truncate(assets.font_norm, fs_dim, txt, inner_w + 8 * scale) or ""
+			elseif txt ~= "" then
+				local clamped_txt = util.utf8_truncate(assets.font_norm, fs_dim, txt, inner_w + pill_pad_x)
 				rows[#rows + 1] = { is_cur = false, rel = rel, li = li, time = entry and entry.time or nil, text = clamped_txt, h = dim_row_h }
-				total_h = total_h + dim_row_h
 			end
+		end
+	end
+
+	local total_h = pad_y * 2
+	if not has_lines or #rows == 0 then
+		total_h = total_h + active_line_h + 8 * scale
+	else
+		for i = 1, #rows do
+			local r = rows[i]
+			if r.is_cur and i > 1 then total_h = total_h + active_gap end
+			total_h = total_h + r.h
+			if r.is_cur and i < #rows then total_h = total_h + active_gap end
 		end
 	end
 
@@ -1991,19 +2027,19 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	local radius = math.min(ph / 2, K.LYRICS_PANEL_RADIUS * scale)
 	renderer.draw_glass_card(Vec2(px, py), Vec2(px + panel_w, py + ph), radius, alpha_mul, ar, ag, ab, state.drag_target == "lyrics")
 
-	Render.PushClip(Vec2(px + 4 * scale, py + 2 * scale), Vec2(px + panel_w - 4 * scale, py + ph - 2 * scale), true)
+	Render.PushClip(Vec2(px + 4 * scale, py + 4 * scale), Vec2(px + panel_w - 4 * scale, py + ph - 4 * scale), true)
 
-	if not has_lines then
+	if not has_lines or #rows == 0 then
 		local msg = loading and L("di_lyrics_loading") or L("di_lyrics_none")
 		local sz = Render.TextSize(assets.font_norm, fs_dim, msg)
-		Render.Text(assets.font_norm, fs_dim, msg, Vec2(px + (panel_w - sz.x) / 2, py + (ph - sz.y) / 2), Color(165, 170, 180, renderer.a(220, alpha_mul)))
+		Render.Text(assets.font_norm, fs_dim, msg, Vec2(px + (panel_w - sz.x) / 2, py + (ph - dim_sz_h) / 2), Color(165, 170, 180, renderer.a(220, alpha_mul)))
 		Render.PopClip()
 		return
 	end
 
 	local slide_e = util.ease_out_cubic(state.lyric_anim_t)
 	local delta_idx = state.active_lyric_idx - state.prev_lyric_idx
-	local slide_px = math.abs(delta_idx) <= 2 and ((1 - slide_e) * delta_idx * dim_row_h * 0.65) or 0
+	local slide_px = math.abs(delta_idx) <= 2 and ((1 - slide_e) * delta_idx * dim_row_h * 0.55) or 0
 
 	local karaoke_prog = 1
 	if ui.lyrics_karaoke:Get() and active_idx >= 1 and lines[active_idx] then
@@ -2016,10 +2052,12 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	local cy = py + pad_y
 	for i = 1, #rows do
 		local r = rows[i]
-		local row_x = px + pad_x - 2 * scale
-		local row_w = panel_w - pad_x * 2 + 4 * scale
+		if r.is_cur and i > 1 then cy = cy + active_gap end
+
+		local row_x = px + pad_x
+		local row_w = panel_w - pad_x * 2
 		local is_hov = false
-		if r.time ~= nil and r.text ~= "" and not util.alt_down() and not Input.IsInputCaptured() then
+		if r.time ~= nil and not util.alt_down() and not Input.IsInputCaptured() then
 			is_hov = mx >= row_x and mx <= row_x + row_w and my >= cy and my <= cy + r.h
 			if is_hov then
 				state.hover_lyric_idx = r.li
@@ -2029,38 +2067,38 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 		end
 
 		if r.is_cur then
-			local hl_y = cy
+			local hl_y = cy + slide_px * 0.4
 			local bar_alpha = 235 * (0.45 + 0.55 * slide_e)
-			Render.FilledRect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 44 or 30, alpha_mul)), 9 * scale, K.ROUND_ALL)
+			Render.FilledRect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 42 or 26, alpha_mul)), 9 * scale, K.ROUND_ALL)
+			Render.Rect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 64 or 38, alpha_mul)), 9 * scale, K.ROUND_ALL, 1)
 			local bar_w = math.max(2, math.floor(3 * scale + 0.5))
-			Render.FilledRect(Vec2(row_x + 4 * scale, hl_y + 7 * scale), Vec2(row_x + 4 * scale + bar_w, hl_y + r.h - 7 * scale), Color(ar, ag, ab, renderer.a(bar_alpha, alpha_mul)), bar_w / 2, K.ROUND_ALL)
+			Render.FilledRect(Vec2(row_x + 5 * scale, hl_y + 7 * scale), Vec2(row_x + 5 * scale + bar_w, hl_y + r.h - 7 * scale), Color(ar, ag, ab, renderer.a(bar_alpha, alpha_mul)), bar_w / 2, K.ROUND_ALL)
 
-			local text_top = hl_y + 5 * scale
+			local text_top = hl_y + 6 * scale
 			if ui.lyrics_karaoke:Get() and ldata and ldata.status == "synced" then
-				renderer.draw_karaoke_lines(r.wrapped, px, panel_w, text_top, active_line_h, fs_active, alpha_mul, karaoke_prog, slide_px * 0.4)
+				renderer.draw_karaoke_lines(r.wrapped, px, panel_w, text_top, active_line_h, fs_active, alpha_mul, karaoke_prog, 0)
 			else
+				local sz_h = Render.TextSize(assets.font_bold, fs_active, "Ag").y
 				for wi = 1, #r.wrapped do
 					local wl = r.wrapped[wi]
-					local sz = Render.TextSize(assets.font_bold, fs_active, wl)
-					local lx = px + (panel_w - sz.x) / 2 + 3 * scale
-					local ly = text_top + (wi - 1) * active_line_h + (active_line_h - sz.y) / 2 + slide_px * 0.4
+					local w = Render.TextSize(assets.font_bold, fs_active, wl).x
+					local lx = px + (panel_w - w) / 2
+					local ly = text_top + (wi - 1) * active_line_h + (active_line_h - sz_h) / 2
 					Render.Text(assets.font_bold, fs_active, wl, Vec2(lx, ly), Color(252, 252, 255, renderer.a(255, alpha_mul)))
 				end
 			end
-			cy = cy + r.h + 4 * scale
+			cy = cy + r.h
+			if i < #rows then cy = cy + active_gap end
 		else
-			if r.text ~= "" then
-				if is_hov then
-					Render.FilledRect(Vec2(row_x, cy + 1 * scale), Vec2(row_x + row_w, cy + r.h - 1 * scale), Color(255, 255, 255, renderer.a(18, alpha_mul)), 7 * scale, K.ROUND_ALL)
-				end
-				local dist = math.abs(r.rel)
-				local line_a = is_hov and 245 or math.max(76, 175 - dist * 46)
-				local col = is_hov and Color(244, 246, 252, renderer.a(line_a, alpha_mul)) or Color(178, 182, 192, renderer.a(line_a, alpha_mul))
-				local sz = Render.TextSize(assets.font_norm, fs_dim, r.text)
-				local lx = px + (panel_w - sz.x) / 2
-				local ly = cy + (r.h - sz.y) / 2 + slide_px * 0.4
-				Render.Text(assets.font_norm, fs_dim, r.text, Vec2(lx, ly), col)
+			local ry = cy + slide_px * 0.4
+			if is_hov then
+				Render.FilledRect(Vec2(row_x, ry), Vec2(row_x + row_w, ry + r.h), Color(255, 255, 255, renderer.a(18, alpha_mul)), 7 * scale, K.ROUND_ALL)
 			end
+			local dist = math.abs(r.rel)
+			local line_a = is_hov and 245 or math.max(82, 178 - dist * 46)
+			local col = is_hov and Color(244, 246, 252, renderer.a(line_a, alpha_mul)) or Color(178, 182, 192, renderer.a(line_a, alpha_mul))
+			local w = Render.TextSize(assets.font_norm, fs_dim, r.text).x
+			Render.Text(assets.font_norm, fs_dim, r.text, Vec2(px + (panel_w - w) / 2, ry + (r.h - dim_sz_h) / 2), col)
 			cy = cy + r.h
 		end
 	end
@@ -2155,7 +2193,7 @@ function script.OnFrame()
 
 	local clock_extra = 0
 	if ui.show_clock:Get() then
-		clock_extra = Render.TextSize(assets.font_norm, K.FONT_CLOCK * scale, "00:00").x + 15 * scale
+		clock_extra = Render.TextSize(assets.font_norm, K.FONT_CLOCK * scale, "00:00").x + K.COMPACT_GAP * 2 * scale + 1
 	end
 
 	local eq_w = renderer.get_eq_width(scale)
@@ -2183,23 +2221,24 @@ function script.OnFrame()
 		local need_title_w = Render.TextSize(assets.font_bold, K.FONT_TITLE * scale, title).x
 		local need_sub_w = Render.TextSize(assets.font_norm, K.FONT_SUB * scale, sub_text).x
 		local has_lyr_btn = ui.lyrics:Get() and ui.lyrics_separate:Get()
-		local right_chrome = eq_w + (has_lyr_btn and (30 * scale) or 0) + 12 * scale
-		local auto_w = K.EXPANDED_PAD_X * 2 * scale + K.EXPANDED_COVER * scale + 12 * scale + math.max(need_title_w, need_sub_w) + right_chrome + 8 * scale
+		local hdr_gap = K.EXPANDED_HDR_GAP * scale
+		local right_chrome = eq_w + (has_lyr_btn and (K.EXPANDED_LYR_BTN * scale + hdr_gap) or 0) + hdr_gap
+		local auto_w = K.EXPANDED_PAD * 2 * scale + K.EXPANDED_COVER * scale + 12 * scale + math.max(need_title_w, need_sub_w) + right_chrome + 2 * scale
 		target_w = util.clamp(auto_w, K.EXPANDED_MIN_W * scale, K.EXPANDED_MAX_W * scale)
-		target_h = (K.EXPANDED_PAD_Y * 2 + K.EXPANDED_COVER + 11 + 14 + 14 + K.PLAY_BTN + 2) * scale
+		target_h = (K.EXPANDED_PAD * 2 + K.EXPANDED_COVER + K.EXPANDED_GAP_BAR + K.EXPANDED_BAR_ROW + K.EXPANDED_GAP_CTRL + K.PLAY_BTN) * scale
 	elseif anim.vol_alpha > 0.65 then
 		target_h = 2 * math.floor(K.COMPACT_H * scale / 2 + 0.5)
-		target_w = 210 * scale
+		target_w = 216 * scale
 	elseif toast_active and state.track then
 		local tw_t = Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, state.track.title).x
-		local tw_a = Render.TextSize(assets.font_norm, 10 * scale, state.track.artist).x
-		local text_w = math.min(math.max(tw_t, tw_a) + 16 * scale, math.max(ui.lyric_width:Get(), 360) * scale)
-		target_h = 2 * math.floor(44 * scale / 2 + 0.5)
-		target_w = math.max(220 * scale, 8 * scale + 28 * scale + 9 * scale + text_w + eq_w + 16 * scale)
+		local tw_a = Render.TextSize(assets.font_norm, K.FONT_TIME * scale, state.track.artist).x
+		local text_w = math.min(math.max(tw_t, tw_a) + 2 * scale, math.max(ui.lyric_width:Get(), 360) * scale)
+		target_h = 2 * math.floor(K.TOAST_H * scale / 2 + 0.5)
+		target_w = math.max(K.TOAST_MIN_W * scale, (K.TOAST_PAD_L + K.TOAST_COVER + K.TOAST_GAP * 2 + K.TOAST_PAD_R) * scale + text_w + eq_w)
 	else
-		local text_w = compact_text ~= "" and math.min(Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, compact_text).x + 14 * scale, ui.lyric_width:Get() * scale) or 0
+		local text_w = compact_text ~= "" and math.min(Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, compact_text).x + 2 * scale, ui.lyric_width:Get() * scale) or 0
 		target_h = 2 * math.floor(K.COMPACT_H * scale / 2 + 0.5)
-		target_w = math.max(K.COMPACT_MIN_W * scale, 6 * scale + K.COMPACT_COVER * scale + 8 * scale + text_w + clock_extra + eq_w + 14 * scale)
+		target_w = math.max(K.COMPACT_MIN_W * scale, (K.COMPACT_PAD_L + K.COMPACT_COVER + K.COMPACT_GAP * 2 + K.COMPACT_PAD_R) * scale + text_w + clock_extra + eq_w)
 	end
 	target_w = 2 * math.floor(target_w / 2 + 0.5)
 	target_h = 2 * math.floor(target_h / 2 + 0.5)
