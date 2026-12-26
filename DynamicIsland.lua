@@ -531,6 +531,7 @@ local K = {
 	BASE_BG_R = 10,
 	BASE_BG_G = 10,
 	BASE_BG_B = 13,
+	IMAGES_DIR = Engine.GetCheatDirectory():gsub("[\\/]+$", "") .. "\\images",
 }
 
 local SVG = {
@@ -553,6 +554,7 @@ local state = {
 	control_busy = false,
 	next_poll_at = 0,
 	next_lyrics_try = 0,
+	next_config_at = 0,
 	backoff_until = 0,
 	sync_at = 0,
 	first_track_seen = false,
@@ -1142,6 +1144,28 @@ function bridge.current_progress_ms()
 	return util.clamp((tr.progress_ms or 0) + elapsed, 0, dur)
 end
 
+function bridge.sync_assets_dir(remote_dir, now)
+	local target = K.IMAGES_DIR
+	if type(target) ~= "string" or target == "" then return end
+	local norm_r = tostring(remote_dir or ""):gsub("[\\/]+$", ""):gsub("/", "\\"):lower()
+	local norm_t = target:gsub("[\\/]+$", ""):gsub("/", "\\"):lower()
+	if norm_r == norm_t then return end
+	if now < state.next_config_at then return end
+	state.next_config_at = now + 2.0
+	local url = bridge.base_url() .. "/config?assets=" .. util.url_encode(target)
+	HTTP.Request("POST", url, {
+		headers = { ["Content-Length"] = "0" },
+		data = "",
+		timeout = 2,
+	}, function(res)
+		if tonumber(res and res.code) == 200 then
+			state.cover_tag = nil
+			state.next_poll_at = chronos.nanotime() + 0.15
+			log("assets dir synced: " .. target)
+		end
+	end)
+end
+
 function bridge.poll(force)
 	local now = chronos.nanotime()
 	if state.poll_busy then return end
@@ -1174,6 +1198,7 @@ function bridge.poll(force)
 
 		state.last_err_logged = nil
 		state.backoff_until = 0
+		bridge.sync_assets_dir(data.assets_dir, resp_now)
 
 		if resp_now >= state.volume_hud_until then
 			local vol = tonumber(data.volume)
