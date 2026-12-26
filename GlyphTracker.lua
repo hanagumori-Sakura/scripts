@@ -1,4 +1,10 @@
 --[[
+     ~ Glyph Tracker
+     ~ Tracks which teammate used your team's glyph of fortification
+     ~ author: Hanagumori
+]]
+
+--[[
      ~ qLocalization
      ~ automatic localization wrapper for Lua menu interfaces
 
@@ -387,30 +393,50 @@ local ui, script = {}, {}
 local state = {}
 local K = {
 	GLYPH = Enum.DotaChatMessage.CHAT_MESSAGE_GLYPH_USED,
+	BUYBACK = Enum.DotaChatMessage.CHAT_MESSAGE_BUYBACK,
+	ITEM_PURCHASE = Enum.DotaChatMessage.CHAT_MESSAGE_ITEM_PURCHASE,
+	RUNE_PICKUP = Enum.DotaChatMessage.CHAT_MESSAGE_RUNE_PICKUP,
 	ORDER = Enum.UnitOrder.DOTA_UNIT_ORDER_GLYPH,
 	RADIANT = Enum.TeamNum.TEAM_RADIANT,
 	DIRE = Enum.TeamNum.TEAM_DIRE,
 	CHAT_MESSAGE = 466,
 	ORDER_MESSAGE = 547,
+	MOD_GLYPH = "modifier_fountain_glyph",
 	SELF_WINDOW = 0.75,
 	SETTLE = 0.15,
+	DEDUP = 2.0,
 	CMD_BEFORE = 0.35,
 	CMD_AFTER = 0.15,
-	CMD_KEEP = 2.0,
+	CMD_KEEP = 2.5,
+	CMD_OFFSET_MIN = -0.5,
+	CMD_OFFSET_MAX = 0.5,
+	ACTIVITY_WINDOW = 0.28,
+	ACTIVITY_KEEP = 2.5,
+	APM_WINDOW = 4.0,
+	TURN_DELTA = 18.0,
+	CD_START_MIN = 0.5,
 	NET_KEEP = 1.5,
 	CD_JUMP = 10.0,
 	CMD_LIMIT = 96,
+	BUSY_LIMIT = 128,
+	CMD_HIST_LIMIT = 64,
 	NET_LIMIT = 64,
+	ABILITY_SLOTS = 15,
+	ITEM_SLOTS = 16,
 	PROBE_DELAY = 30,
 	LIMIT = 8,
 	SHIELD = "\u{f3ed}",
 }
 
 local function reset()
-	state.history, state.images, state.orders, state.errors = {}, {}, {}, {}
+	state.history, state.images, state.orders = {}, {}, {}
 	state.cmd_prev, state.cmd_events, state.cmd_buf, state.net_recent = {}, {}, {}, {}
-	state.last, state.pending, state.self_time, state.unresolved, state.error = nil, nil, nil, nil, nil
-	state.last_cd, state.last_cmd_tick, state.last_chat_raw = nil, nil, nil
+	state.busy_events, state.hero_state, state.cd_prev = {}, {}, {}
+	state.cmd_history, state.cmd_last_time, state.self_cmd_events = {}, {}, {}
+	state.last, state.pending, state.self_time, state.unresolved = nil, nil, nil, nil
+	state.self_order, state.self_cmd_prev, state.self_cmd_buf = nil, nil, {}
+	state.cmd_offset, state.cmd_tick_offset, state.cmd_verified = nil, nil, nil
+	state.last_cd, state.last_cmd_tick, state.last_chat_raw, state.last_mod_glyph = nil, nil, nil, nil
 	state.chat, state.packets, state.decoded = 0, 0, 0
 	state.net_seen = false
 	state.probe_at, state.started, state.probed = nil, false, false
@@ -426,14 +452,13 @@ do
 	ui.enable = main:Switch("gt_enable", true, "\u{f011}")
 	ui.enable:ToolTip("gt_enable_tip")
 	local extra = ui.enable:Gear("gt_gear_extra")
-	ui.debug = extra:Switch("gt_debug", true, "\u{f188}")
+	ui.debug = extra:Switch("gt_debug", false, "\u{f188}")
 	ui.debug:ToolTip("gt_debug_tip")
 	ui.cmd_fallback = main:Switch("gt_cmd_fallback", true, "\u{f0ae}")
 	ui.cmd_fallback:ToolTip("gt_cmd_fallback_tip")
 	ui.estimate = main:Switch("gt_estimate", false, "\u{f017}")
 	ui.estimate:ToolTip("gt_estimate_tip")
 	ui.key = main:Bind("gt_key", Enum.ButtonCode.KEY_NONE, "\u{f11c}")
-	ui.key:Properties(L("gt_bind_name"))
 	ui.key:ToolTip("gt_key_tip")
 	ui.notify = display:Switch("gt_notify", true, "\u{f0f3}")
 	ui.notify:ToolTip("gt_notify_tip")
@@ -450,6 +475,14 @@ do
 	ui.show_unknown:ToolTip("gt_show_unknown_tip")
 	ui.duration = display:Slider("gt_duration", 2, 15, 6, "%d")
 	ui.duration:Icon("\u{f017}")
+
+	local function refresh_bind_name()
+		ui.key:Properties(L("gt_bind_name"))
+	end
+
+	refresh_bind_name()
+	local language_widget = Menu.Find("SettingsHidden", "", "", "", "Main", "Language")
+	if language_widget then language_widget:SetCallback(refresh_bind_name) end
 
 	local function refresh()
 		local off = not ui.enable:Get()
@@ -476,9 +509,9 @@ local function log(text)
 end
 
 do
-	local ok_pb, pb = pcall(require, "protobuf")
-	local ok_json, json = pcall(require, "assets.JSON")
-	if ok_pb and ok_json and type(pb) == "table" and type(json) == "table"
+	local pb = require("protobuf")
+	local json = require("assets.JSON")
+	if type(pb) == "table" and type(json) == "table"
 		and type(pb.decodeToJSONfromObject) == "function" and type(json.decode) == "function" then
 		state.protobuf, state.json = pb, json
 	end
@@ -486,7 +519,7 @@ end
 
 function script.OnScriptsLoaded()
 	if ui.enable:Get() then
-		log("loaded v5 live_cmd_fallback decoder=" .. tostring(state.protobuf ~= nil))
+		log("loaded v6 live_silent_cmd decoder=" .. tostring(state.protobuf ~= nil))
 	end
 end
 
@@ -504,11 +537,8 @@ local function local_side()
 	if team == K.RADIANT or team == K.DIRE then return team, id end
 end
 
-local function report_error(kind, err)
-	if state.errors[kind] == nil then
-		state.errors[kind] = true
-		log(kind .. " error " .. tostring(err))
-	end
+local function angle_diff(a, b)
+	return ((a - b + 180) % 360) - 180
 end
 
 local function identify(entry, player)
@@ -546,6 +576,20 @@ local function find_teammate(player_id, team, me)
 	end
 end
 
+local function resolve_player_from_entity(ent)
+	if not ent then return end
+	if Entity.IsPlayer(ent) then return ent end
+	if not Entity.IsNPC(ent) then return end
+	local owner = Entity.RecursiveGetOwner(ent)
+	if owner and Entity.IsPlayer(owner) then return owner end
+	if not Entity.IsHero(ent) then return end
+	local id = Hero.GetPlayerID(ent)
+	if not id or id < 0 then return end
+	for _, player in ipairs(Players.GetAll()) do
+		if Player.GetPlayerID(player) == id then return player end
+	end
+end
+
 local function team_glyph_cd(team)
 	return team == K.RADIANT and GameRules.GetGoodGlyphCD() or GameRules.GetBadGlyphCD()
 end
@@ -555,13 +599,25 @@ local function push_history(entry)
 	if #state.history > K.LIMIT then table.remove(state.history) end
 end
 
+local function record_activity(id, reason, now, tick)
+	if not id or id < 0 then return end
+	table.insert(state.busy_events, { id = id, reason = reason, time = now, tick = tick })
+	if #state.busy_events > K.BUSY_LIMIT then table.remove(state.busy_events, 1) end
+	local cutoff = now - K.ACTIVITY_KEEP
+	while #state.busy_events > 0 and state.busy_events[1].time < cutoff do
+		table.remove(state.busy_events, 1)
+	end
+end
+
 local function note_order(player, source)
 	local team, me = local_side()
 	if not team then return end
 	local now = GameRules.GetGameTime()
+	local tick = GlobalVars.GetServerTick()
 	local id = player and Player.GetPlayerID(player) or -1
 	if id == me then
 		state.self_time = now
+		state.self_order = { time = now, tick = tick }
 		return
 	end
 	if id < 0 then
@@ -574,7 +630,6 @@ local function note_order(player, source)
 		return
 	end
 	if Entity.GetTeamNum(hero) ~= team then return end
-	local tick = GlobalVars.GetServerTick()
 	table.insert(state.orders, { id = id, time = now, tick = tick, source = source, team = team })
 	if #state.orders > 32 then table.remove(state.orders, 1) end
 	log(string.format("t=%.3f ALLY_ORDER source=%s player=%d tick=%s", now, source, id, tostring(tick)))
@@ -582,24 +637,35 @@ end
 
 function script.OnPrepareUnitOrders(data)
 	if data.order == K.ORDER and ui.enable:Get() then
-		local ok, err = pcall(note_order, data.player, "prepare")
-		if not ok then report_error("PREPARE", err) end
+		note_order(data.player, "prepare")
 	end
 	return true
 end
 
 local function receive_order(object)
-	if not state.protobuf or not state.json then return end
-	local data = state.json:decode(state.protobuf.decodeToJSONfromObject(object))
-	if type(data) ~= "table" then error("missing order data") end
+	if not state.protobuf or not state.json or not object then return end
+	local raw_json = state.protobuf.decodeToJSONfromObject(object)
+	if type(raw_json) ~= "string" or raw_json == "" then return end
+	local data = state.json:decode(raw_json)
+	if type(data) ~= "table" then return end
 	local order = tonumber(data.order_type or data.orderType)
 	if not order then return end
 	state.decoded = state.decoded + 1
 	if order ~= K.ORDER then return end
-	local index = tonumber(data.entindex)
+	local index = tonumber(data.entindex or data.entIndex)
 	local controller = index and index > 0 and Entity.Get(index)
-	if controller and Entity.IsPlayer(controller) then
-		note_order(controller, "547")
+	local player = resolve_player_from_entity(controller)
+	if not player and type(data.units) == "table" then
+		for _, unit_index in ipairs(data.units) do
+			local unit_ent = tonumber(unit_index)
+			if unit_ent and unit_ent > 0 then
+				player = resolve_player_from_entity(Entity.Get(unit_ent))
+				if player then break end
+			end
+		end
+	end
+	if player then
+		note_order(player, "547")
 	else
 		state.unresolved = GameRules.GetGameTime()
 		log("UNRESOLVED controller=" .. tostring(index))
@@ -619,8 +685,7 @@ function script.OnPostReceivedNetMessage(msg)
 		state.chat = state.chat + 1
 	elseif msg.message_id == K.ORDER_MESSAGE then
 		state.packets = state.packets + 1
-		local ok, err = pcall(receive_order, msg.msg_object)
-		if not ok then report_error("DECODE", err) end
+		receive_order(msg.msg_object)
 	end
 	return true
 end
@@ -629,24 +694,171 @@ local function glyph_event(team, trigger, raw)
 	local my_team, me = local_side()
 	if not my_team or team ~= my_team then return end
 	local now, tick = GameRules.GetGameTime(), GlobalVars.GetServerTick()
-	if state.last and now >= state.last and now - state.last < K.SETTLE then return end
+	if state.last and now >= state.last and now - state.last < K.DEDUP then
+		if trigger == "chat" and state.pending and not state.pending.chat_raw then
+			state.pending.chat_raw = raw
+		end
+		return
+	end
 	state.last = now
 	state.last_chat_raw = raw
 	local t = math.floor(GameRules.GetDOTATime(false, true))
 	state.pending = {
 		time = now, tick = tick, team = team, me = me, trigger = trigger or "chat",
+		chat_raw = trigger == "chat" and raw or nil,
 		clock = string.format("%s%02d:%02d", t < 0 and "-" or "", math.abs(t) // 60, math.abs(t) % 60),
 	}
 end
 
+function script.OnModifierCreate(entity, modifier)
+	if not ui.enable:Get() or not entity or not modifier then return end
+	if Modifier.GetName(modifier) ~= K.MOD_GLYPH then return end
+	local team = local_side()
+	if not team or Entity.GetTeamNum(entity) ~= team then return end
+	local now = GameRules.GetGameTime()
+	if state.last_mod_glyph and now >= state.last_mod_glyph and now - state.last_mod_glyph < K.DEDUP then return end
+	state.last_mod_glyph = now
+	local caster = Modifier.GetCaster(modifier)
+	local caster_player = resolve_player_from_entity(caster)
+	local caster_name = caster and Entity.GetClassName(caster) or "nil"
+	local ability = Modifier.GetAbility(modifier)
+	local ability_name = ability and Ability.GetName(ability) or "nil"
+	log(string.format("t=%.3f MOD_GLYPH parent=%s caster=%s player=%s ability=%s",
+		now, tostring(Entity.GetClassName(entity)), caster_name,
+		caster_player and tostring(Player.GetPlayerID(caster_player)) or "nil", ability_name))
+	if caster_player then
+		note_order(caster_player, "mod")
+	end
+	glyph_event(team, "modifier", string.format("mod=%s caster=%s ability=%s", K.MOD_GLYPH, caster_name, ability_name))
+end
+
+local function is_noisy_sequence(seq)
+	if type(seq) ~= "string" or seq == "" then return true end
+	local s = seq:lower()
+	if s:find("attack", 1, true) or s:find("cast", 1, true) or s:find("ability", 1, true)
+		or s:find("channel", 1, true) or s:find("taunt", 1, true) then
+		return false
+	end
+	if s:find("idle", 1, true) or s:find("flinch", 1, true) or s:find("stun", 1, true)
+		or s:find("run", 1, true) or s:find("walk", 1, true) or s:find("injured", 1, true) then
+		return true
+	end
+	return false
+end
+
+local function note_unit_activity(unit, reason, seq, castpoint)
+	if not ui.enable:Get() or (not ui.cmd_fallback:Get() and not ui.debug:Get()) then return end
+	if not unit or not Entity.IsHero(unit) then return end
+	local team, me = local_side()
+	if not team or Entity.GetTeamNum(unit) ~= team then return end
+	local id = Hero.GetPlayerID(unit)
+	if id < 0 or id == me then return end
+	if (not castpoint or castpoint <= 0) and is_noisy_sequence(seq) then return end
+	record_activity(id, reason, GameRules.GetGameTime(), GlobalVars.GetServerTick())
+end
+
+function script.OnUnitAnimation(data)
+	note_unit_activity(data.unit, "anim", data.sequenceName, data.castpoint)
+end
+
+function script.OnUnitAddGesture(data)
+	note_unit_activity(data.npc, "gesture", data.sequenceName, 0)
+end
+
 function script.OnChatEvent(data)
-	if data.type == K.GLYPH and ui.enable:Get() then
+	if not ui.enable:Get() then return end
+	if data.type == K.GLYPH then
 		local raw = string.format("t=%s v=%s,%s,%s p=%s,%s,%s,%s,%s,%s",
 			tostring(data.type), tostring(data.value), tostring(data.value2), tostring(data.value3),
 			tostring(data.playerid_1), tostring(data.playerid_2), tostring(data.playerid_3),
 			tostring(data.playerid_4), tostring(data.playerid_5), tostring(data.playerid_6))
-		local ok, err = pcall(glyph_event, data.playerid_1, "chat", raw)
-		if not ok then report_error("EVENT", err) end
+		glyph_event(data.playerid_1, "chat", raw)
+		return
+	end
+	if not ui.cmd_fallback:Get() and not ui.debug:Get() then return end
+	if data.type == K.BUYBACK or data.type == K.ITEM_PURCHASE or data.type == K.RUNE_PICKUP then
+		local team, me = local_side()
+		if not team then return end
+		if find_teammate(data.playerid_1, team, me) then
+			record_activity(data.playerid_1, "chat_" .. tostring(data.type), GameRules.GetGameTime(), GlobalVars.GetServerTick())
+		end
+	end
+end
+
+local function sample_cooldowns(id, hero, now, tick)
+	local cache = state.cd_prev[id]
+	if not cache then
+		cache = {}
+		state.cd_prev[id] = cache
+	end
+	for slot = 0, K.ABILITY_SLOTS do
+		local ability = NPC.GetAbilityByIndex(hero, slot)
+		if ability then
+			local key = "a" .. tostring(slot)
+			local cd = Ability.GetCooldown(ability) or 0
+			local prev = cache[key]
+			if prev ~= nil and prev <= 0 and cd >= K.CD_START_MIN then
+				record_activity(id, "cd_ability", now, tick)
+			end
+			cache[key] = cd
+		end
+	end
+	for slot = 0, K.ITEM_SLOTS do
+		local item = NPC.GetItemByIndex(hero, slot)
+		local key = "i" .. tostring(slot)
+		if item then
+			local cd = Ability.GetCooldown(item) or 0
+			local prev = cache[key]
+			if prev ~= nil and prev <= 0 and cd >= K.CD_START_MIN then
+				record_activity(id, "cd_item", now, tick)
+			end
+			cache[key] = cd
+		else
+			cache[key] = nil
+		end
+	end
+end
+
+local function sample_hero_state(id, hero, now, tick)
+	local alive = Entity.IsAlive(hero)
+	local prev = state.hero_state[id]
+	local running = alive and NPC.IsRunning(hero) or false
+	local attacking = alive and NPC.IsAttacking(hero) or false
+	local channelling = alive and NPC.IsChannellingAbility(hero) or false
+	local _, yaw = Entity.GetRotationPYR(hero)
+	if prev and prev.alive and alive then
+		if running and not prev.running then record_activity(id, "run", now, tick) end
+		if attacking and not prev.attacking then record_activity(id, "attack", now, tick) end
+		if channelling and not prev.channelling then record_activity(id, "channel", now, tick) end
+		if yaw and prev.yaw and math.abs(angle_diff(yaw, prev.yaw)) >= K.TURN_DELTA then
+			record_activity(id, "turn", now, tick)
+		end
+	end
+	state.hero_state[id] = {
+		alive = alive,
+		running = running,
+		attacking = attacking,
+		channelling = channelling,
+		yaw = yaw,
+	}
+	if alive then sample_cooldowns(id, hero, now, tick) end
+	return alive
+end
+
+local function sample_self_commands(now, tick)
+	local me_player = Players.GetLocal()
+	if not me_player then return end
+	local td = Player.GetTeamPlayer(me_player, state.self_cmd_buf)
+	local cur = type(td) == "table" and tonumber(td.commands_issued)
+	if not cur then return end
+	if state.self_cmd_prev ~= nil and cur > state.self_cmd_prev then
+		table.insert(state.self_cmd_events, { delta = cur - state.self_cmd_prev, time = now, tick = tick })
+		if #state.self_cmd_events > 32 then table.remove(state.self_cmd_events, 1) end
+	end
+	state.self_cmd_prev = cur
+	local cutoff = now - K.CMD_KEEP
+	while #state.self_cmd_events > 0 and state.self_cmd_events[1].time < cutoff do
+		table.remove(state.self_cmd_events, 1)
 	end
 end
 
@@ -663,17 +875,50 @@ local function sample_commands()
 	if not ui.cmd_fallback:Get() and not ui.debug:Get() then return end
 	if tick and tick > 0 and tick == state.last_cmd_tick then return end
 	state.last_cmd_tick = tick
+	sample_self_commands(now, tick)
 	for _, player in ipairs(Players.GetAll()) do
 		local id = Player.GetPlayerID(player)
 		if id >= 0 and id ~= me then
 			local hero = Player.GetAssignedHero(player)
 			if hero and Entity.GetTeamNum(hero) == team then
+				local alive = sample_hero_state(id, hero, now, tick)
 				local td = Player.GetTeamPlayer(player, state.cmd_buf)
-				local cur = td and tonumber(td.commands_issued)
+				local cur = type(td) == "table" and tonumber(td.commands_issued)
+				local prev_state = state.hero_state[id]
+				if prev_state then
+					local sel_idx = type(td) == "table" and td.override_selection_entity
+						and Entity.GetIndex(td.override_selection_entity) or nil
+					if prev_state.sel_idx and sel_idx and prev_state.sel_idx ~= sel_idx then
+						record_activity(id, "select", now, tick)
+					end
+					prev_state.sel_idx = sel_idx
+				end
 				if cur then
 					local prev = state.cmd_prev[id]
 					if prev ~= nil and cur > prev then
-						table.insert(state.cmd_events, { id = id, delta = cur - prev, time = now, tick = tick })
+						local hist = state.cmd_history[id]
+						if not hist then
+							hist = {}
+							state.cmd_history[id] = hist
+						end
+						local apm_cut = now - K.APM_WINDOW
+						while #hist > 0 and hist[1] < apm_cut do
+							table.remove(hist, 1)
+						end
+						local last_time = state.cmd_last_time[id]
+						local idle_for = last_time and (now - last_time) or nil
+						table.insert(hist, now)
+						if #hist > K.CMD_HIST_LIMIT then table.remove(hist, 1) end
+						state.cmd_last_time[id] = now
+						table.insert(state.cmd_events, {
+							id = id,
+							delta = cur - prev,
+							time = now,
+							tick = tick,
+							idle_for = idle_for,
+							apm_recent = #hist,
+							alive = alive,
+						})
 						if #state.cmd_events > K.CMD_LIMIT then table.remove(state.cmd_events, 1) end
 					end
 					state.cmd_prev[id] = cur
@@ -687,56 +932,148 @@ local function sample_commands()
 	end
 end
 
+local function calibrate_self(entry)
+	local ref = state.self_order
+	local best, best_dt
+	for _, ev in ipairs(state.self_cmd_events) do
+		local dt = ev.time - entry.time
+		if dt >= -0.5 and dt <= 0.25 then
+			local order_ok = not ref or (ev.time >= ref.time - 0.1 and ev.time <= ref.time + 0.75)
+			if order_ok and (not best_dt or math.abs(dt) < best_dt) then
+				best = ev
+				best_dt = math.abs(dt)
+			end
+		end
+	end
+	if not best then
+		log(string.format("t=%.3f SELF_CALIBRATE verified=false self_events=%d", entry.time, #state.self_cmd_events))
+		return
+	end
+	local offset = math.max(K.CMD_OFFSET_MIN, math.min(K.CMD_OFFSET_MAX, best.time - entry.time))
+	state.cmd_offset = state.cmd_offset and (state.cmd_offset * 0.5 + offset * 0.5) or offset
+	if entry.tick and entry.tick > 0 and best.tick and best.tick > 0 then
+		local tdiff = math.max(-12, math.min(12, best.tick - entry.tick))
+		state.cmd_tick_offset = state.cmd_tick_offset and math.floor(state.cmd_tick_offset * 0.5 + tdiff * 0.5 + 0.5) or tdiff
+	end
+	state.cmd_verified = true
+	log(string.format("t=%.3f SELF_CALIBRATE verified=true dt=%.3f offset=%.3f tick_offset=%s delta=%d",
+		entry.time, best.time - entry.time, state.cmd_offset, tostring(state.cmd_tick_offset), best.delta))
+end
+
 local function status()
-	return string.format("net=%s chat466=%d orders547=%d decoded=%d decoder=%s",
-		tostring(state.net_seen), state.chat, state.packets, state.decoded, tostring(state.protobuf ~= nil))
+	return string.format("net=%s chat466=%d orders547=%d decoded=%d decoder=%s cmd_cal=%s",
+		tostring(state.net_seen), state.chat, state.packets, state.decoded,
+		tostring(state.protobuf ~= nil), tostring(state.cmd_verified == true))
+end
+
+local function find_busy_reason(id, ev_time)
+	local closest_dt, reason
+	for _, act in ipairs(state.busy_events) do
+		if act.id == id then
+			local dt = math.abs(act.time - ev_time)
+			if dt <= K.ACTIVITY_WINDOW and (not closest_dt or dt < closest_dt) then
+				closest_dt = dt
+				reason = act.reason
+			end
+		end
+	end
+	return reason
 end
 
 local function match_commands(entry)
+	local target_time = entry.time + (state.cmd_offset or 0)
+	local target_tick = (entry.tick and entry.tick > 0 and state.cmd_tick_offset)
+		and (entry.tick + state.cmd_tick_offset) or entry.tick
 	local by_id = {}
 	for _, ev in ipairs(state.cmd_events) do
-		local dt = entry.time - ev.time
+		local dt = target_time - ev.time
 		if dt >= -K.CMD_AFTER and dt <= K.CMD_BEFORE then
 			local gap
-			if entry.tick and entry.tick > 0 and ev.tick and ev.tick > 0 then
-				gap = math.abs(ev.tick - entry.tick)
+			if target_tick and target_tick > 0 and ev.tick and ev.tick > 0 then
+				gap = math.abs(ev.tick - target_tick)
 			end
+			local busy_reason = find_busy_reason(ev.id, ev.time)
 			local rec = by_id[ev.id]
 			if not rec then
-				by_id[ev.id] = { id = ev.id, delta = ev.delta, dt = dt, gap = gap }
+				by_id[ev.id] = {
+					id = ev.id,
+					delta = ev.delta,
+					dt = dt,
+					gap = gap,
+					idle_for = ev.idle_for,
+					apm_recent = ev.apm_recent or 1,
+					alive = ev.alive,
+					busy_reason = busy_reason,
+				}
 			else
 				rec.delta = rec.delta + ev.delta
 				if math.abs(dt) < math.abs(rec.dt) then rec.dt = dt end
 				if gap and (not rec.gap or gap < rec.gap) then rec.gap = gap end
+				if ev.idle_for and (not rec.idle_for or ev.idle_for > rec.idle_for) then
+					rec.idle_for = ev.idle_for
+				end
+				if ev.apm_recent and ev.apm_recent > rec.apm_recent then rec.apm_recent = ev.apm_recent end
+				if busy_reason and not rec.busy_reason then rec.busy_reason = busy_reason end
 			end
 		end
 	end
-	local exact_tick, all = {}, {}
+	local all, silent = {}, {}
 	for _, rec in pairs(by_id) do
+		rec.silent = rec.busy_reason == nil
+		local score = 0
+		if rec.silent then score = score + 45 end
+		if rec.gap == 0 then score = score + 25
+		elseif rec.gap == 1 then score = score + 14
+		elseif rec.gap and rec.gap <= 2 then score = score + 6 end
+		if rec.delta == 1 then score = score + 15
+		elseif rec.delta == 2 then score = score + 4
+		elseif rec.delta >= 4 then score = score - 8 end
+		if rec.alive == false then score = score + 12 end
+		if rec.idle_for then
+			if rec.idle_for >= 1.5 then score = score + 18
+			elseif rec.idle_for >= 0.7 then score = score + 10
+			elseif rec.idle_for >= 0.3 then score = score + 4 end
+		end
+		score = score - math.min(18, (rec.apm_recent or 0) * 1.5)
+		score = score - math.min(15, math.abs(rec.dt) * 25)
+		rec.score = score
 		table.insert(all, rec)
-		if rec.gap == 0 then table.insert(exact_tick, rec) end
+		if rec.silent then table.insert(silent, rec) end
 	end
-	local chosen = #exact_tick > 0 and exact_tick or all
-	table.sort(chosen, function(a, b)
+	local function cmp(a, b)
+		if a.score ~= b.score then return a.score > b.score end
 		return math.abs(a.dt) < math.abs(b.dt)
-	end)
-	return chosen
+	end
+	table.sort(all, cmp)
+	table.sort(silent, cmp)
+	return all, silent
 end
 
-local function log_glyph_diag(entry)
+local function log_glyph_diag(entry, candidates)
 	if not ui.debug:Get() then return end
-	if state.last_chat_raw then
-		log(string.format("t=%.3f GLYPH_RAW %s", entry.time, state.last_chat_raw))
+	local raw = entry.chat_raw or state.last_chat_raw
+	if raw then
+		log(string.format("t=%.3f GLYPH_RAW %s", entry.time, raw))
 	end
 	local cmd_parts = {}
 	for _, ev in ipairs(state.cmd_events) do
 		local dt = entry.time - ev.time
 		if dt >= -K.CMD_AFTER and dt <= 1.5 then
 			local gap = (entry.tick and entry.tick > 0 and ev.tick and ev.tick > 0) and tostring(ev.tick - entry.tick) or "?"
-			table.insert(cmd_parts, string.format("p%d:+%d(dt=%.2f,g=%s)", ev.id, ev.delta, dt, gap))
+			local busy = find_busy_reason(ev.id, ev.time) or "silent"
+			table.insert(cmd_parts, string.format("p%d:+%d(dt=%.2f,g=%s,%s)", ev.id, ev.delta, dt, gap, busy))
 		end
 	end
 	log("CMD_WINDOW " .. (#cmd_parts > 0 and table.concat(cmd_parts, " ") or "none"))
+	if candidates and #candidates > 0 then
+		local parts = {}
+		for _, rec in ipairs(candidates) do
+			table.insert(parts, string.format("p%d(sc=%.1f,sil=%s,d=%d,g=%s,dt=%.2f,dead=%s,idle=%.2f,apm=%d,why=%s)",
+				rec.id, rec.score, tostring(rec.silent), rec.delta, tostring(rec.gap or "?"), rec.dt,
+				tostring(rec.alive == false), rec.idle_for or -1, rec.apm_recent or 0, rec.busy_reason or "-"))
+		end
+		log("CMD_MATCH " .. table.concat(parts, " "))
+	end
 	local counts, ids = {}, {}
 	for _, pkt in ipairs(state.net_recent) do
 		local dt = entry.time - pkt.time
@@ -760,7 +1097,7 @@ end
 local function finish(entry)
 	local team, me = local_side()
 	if team ~= entry.team or me ~= entry.me then return end
-	local author, source, conflict, closest
+	local author, source, conflict, closest, matched_time
 	local mine = state.self_time and math.abs(entry.time - state.self_time) <= K.SELF_WINDOW
 	local unresolved = state.unresolved and math.abs(entry.time - state.unresolved) <= K.SETTLE
 	for _, order in ipairs(state.orders) do
@@ -772,17 +1109,23 @@ local function finish(entry)
 			if entry.tick and entry.tick > 0 and order.tick and order.tick > 0 then
 				local gap = math.abs(order.tick - entry.tick)
 				if not closest or gap < closest then
-					closest, source = gap, order.source
+					closest, source, matched_time = gap, order.source, order.time
 				end
+			elseif not matched_time or math.abs(dt) < math.abs(entry.time - matched_time) then
+				source, matched_time = order.source, order.time
 			end
 		end
 	end
 	state.orders, state.self_time, state.unresolved = {}, nil, nil
 	local result
 	local max_gap = ui.estimate:Get() and 1 or 0
+	local tick_ok = closest ~= nil and closest <= max_gap
+	local time_ok = closest == nil and matched_time ~= nil and math.abs(entry.time - matched_time) <= K.SETTLE
 	if mine then
+		calibrate_self(entry)
+		state.self_order = nil
 		result = "self"
-	elseif not unresolved and not conflict and author and closest and closest <= max_gap then
+	elseif not unresolved and not conflict and author and (tick_ok or time_ok) then
 		local player = find_teammate(author, team, me)
 		if player then
 			identify(entry, player)
@@ -790,7 +1133,7 @@ local function finish(entry)
 				entry.exact = true
 				entry.source = source
 				push_history(entry)
-				result = closest == 0 and "matched" or "adjacent_tick"
+				result = (closest == 0 or time_ok) and "matched" or "adjacent_tick"
 			else
 				result = "missing_player"
 			end
@@ -804,41 +1147,56 @@ local function finish(entry)
 		else result = "tick_mismatch" end
 	end
 
+	local candidates, silent
 	if result ~= "self" and result ~= "matched" and result ~= "adjacent_tick" and ui.cmd_fallback:Get() then
-		local candidates = match_commands(entry)
+		candidates, silent = match_commands(entry)
+		local pick
 		if #candidates == 1 then
-			local rec = candidates[1]
-			local player = find_teammate(rec.id, team, me)
+			pick = candidates[1]
+			source = "cmd"
+			result = pick.gap == 0 and "cmd_exact_tick" or "cmd_window"
+		elseif #silent == 1 then
+			pick = silent[1]
+			source = "cmd_silent"
+			result = "cmd_silent"
+		end
+		if pick then
+			local player = find_teammate(pick.id, team, me)
 			if player then
 				identify(entry, player)
 				if entry.name then
-					author, source, closest = rec.id, "cmd", rec.gap
+					author, closest = pick.id, pick.gap
 					entry.probable = true
-					entry.source = "cmd"
+					entry.source = source
 					entry.name = "~ " .. entry.name
 					push_history(entry)
-					result = rec.gap == 0 and "cmd_exact_tick" or "cmd_window"
+				else
+					result = "missing_player"
 				end
+			else
+				result = "missing_player"
 			end
 		elseif #candidates > 1 then
+			local list = #silent >= 2 and silent or candidates
 			local names = {}
-			for i = 1, math.min(#candidates, 4) do
-				local player = find_teammate(candidates[i].id, team, me)
+			for i = 1, math.min(#list, 4) do
+				local player = find_teammate(list[i].id, team, me)
 				if player then table.insert(names, short_hero_name(player)) end
 			end
 			if #names > 0 and ui.show_unknown:Get() then
 				entry.probable = true
-				entry.source = "cmd_multi"
+				entry.source = #silent >= 2 and "cmd_silent_multi" or "cmd_multi"
 				entry.name = L("gt_candidates") .. table.concat(names, ", ")
 				push_history(entry)
 			end
-			source, result = "cmd_multi", "cmd_conflict"
+			source = #silent >= 2 and "cmd_silent_multi" or "cmd_multi"
+			result = "cmd_conflict"
 		end
 	end
 
 	if result ~= "self" and result ~= "matched" and result ~= "adjacent_tick"
-		and result ~= "cmd_exact_tick" and result ~= "cmd_window" and result ~= "cmd_conflict"
-		and ui.show_unknown:Get() then
+		and result ~= "cmd_exact_tick" and result ~= "cmd_window" and result ~= "cmd_silent"
+		and result ~= "cmd_conflict" and ui.show_unknown:Get() then
 		entry.unknown = true
 		entry.source = result
 		entry.name = L("gt_unknown")
@@ -848,19 +1206,18 @@ local function finish(entry)
 	log(string.format("t=%.3f ALLY_GLYPH clock=%s trigger=%s team=%d tick=%s result=%s player=%s source=%s gap=%s %s",
 		entry.time, entry.clock, tostring(entry.trigger), team, tostring(entry.tick), result,
 		tostring(author or "-"), tostring(source or "-"), tostring(closest or "-"), status()))
-	log_glyph_diag(entry)
+	log_glyph_diag(entry, candidates)
 	state.last_chat_raw = nil
 end
 
 function script.OnUpdate()
 	if not ui.enable:Get() then return end
-	local ok_cmd, err_cmd = pcall(sample_commands)
-	if not ok_cmd then report_error("CMD_SAMPLE", err_cmd) end
+	sample_commands()
 	if not state.probed and ui.debug:Get() then
 		local now = GameRules.GetGameTime()
 		if not state.probe_at or now >= state.probe_at then
-			local ok, team = pcall(local_side)
-			if ok and team then
+			local team = local_side()
+			if team then
 				if state.started then
 					log(string.format("t=%.3f PROBE team=%d %s", now, team, status()))
 					state.probed = true
@@ -870,7 +1227,6 @@ function script.OnUpdate()
 					state.probe_at = now + K.PROBE_DELAY
 				end
 			else
-				if not ok then report_error("PROBE", team) end
 				state.started = false
 				state.probe_at = now + 1
 			end
@@ -885,8 +1241,7 @@ function script.OnUpdate()
 		state.orders = {}
 		return
 	end
-	local ok, err = pcall(finish, entry)
-	if not ok then report_error("FINISH", err) end
+	finish(entry)
 end
 
 function script.OnGameEnd()
@@ -952,10 +1307,8 @@ do
 		local detail_color = (entry and entry.unknown)
 			and Color(168, 174, 182, alpha(255))
 			or Color(198, 202, 209, alpha(255))
-		local ok, err = pcall(Render.Text, normal, 12 * scale, detail, Vec2(sep + 1 + 8 * scale, cy - ds.y / 2),
-			detail_color)
+		Render.Text(normal, 12 * scale, detail, Vec2(sep + 1 + 8 * scale, cy - ds.y / 2), detail_color)
 		Render.PopClip()
-		if not ok then error(err) end
 	end
 
 	local function draw()
@@ -992,11 +1345,7 @@ do
 
 	function script.OnDraw()
 		if not ui.enable:Get() then return end
-		local ok, err = pcall(draw)
-		if not ok and err ~= state.error then
-			state.error = err
-			log("draw error " .. tostring(err))
-		end
+		draw()
 	end
 end
 
