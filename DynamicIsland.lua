@@ -403,6 +403,15 @@ local localization = qLocalization.new({
 		di_cover_accent_tip = "Uses dominant color sent by bridge.\nUses picked color as fallback.",
 		di_accent_color = "Fallback accent",
 		di_show_clock = "Show clock",
+		di_audio_wave = "Bass lines",
+		di_audio_wave_tip = "Floating accent lines around the island that pulse to real system audio bass.",
+		di_gear_wave = "Visualizer settings",
+		di_wave_style = "Style",
+		di_wave_orbit = "Orbit lines",
+		di_wave_bars = "Side bars",
+		di_wave_both = "Orbit + bars",
+		di_wave_intensity = "Bass punch",
+		di_wave_opacity = "Line opacity",
 		di_hide_idle = "Hide when idle",
 		di_blur = "Background blur",
 		di_gear_look = "Appearance",
@@ -466,6 +475,15 @@ local localization = qLocalization.new({
 		di_cover_accent_tip = "Берёт доминантный цвет от моста.\nПри неудаче используется выбранный цвет.",
 		di_accent_color = "Запасной цвет",
 		di_show_clock = "Показывать время",
+		di_audio_wave = "Линии под басс",
+		di_audio_wave_tip = "Плавующие линии вокруг острова, которые пульсируют под реальный басс.",
+		di_gear_wave = "Настройки визуалайзера",
+		di_wave_style = "Стиль",
+		di_wave_orbit = "Орбитальные линии",
+		di_wave_bars = "Боковые полосы",
+		di_wave_both = "Орбита + полосы",
+		di_wave_intensity = "Сила басса",
+		di_wave_opacity = "Яркость линий",
 		di_hide_idle = "Скрывать в простое",
 		di_blur = "Размытие фона",
 		di_gear_look = "Оформление",
@@ -618,6 +636,13 @@ local state = {
 	clock_sec = -1,
 	clock_text = "00:00",
 	eq_phase = 0,
+	audio_ok = false,
+	audio_busy = false,
+	next_audio_at = 0,
+	audio_bass = 0,
+	audio_energy = 0,
+	audio_bands = { 0, 0, 0, 0, 0, 0, 0, 0 },
+	wave_phase = 0,
 	show_remaining = storage.show_remaining ~= false,
 	marquee_title = { text = "", offset = 0, timer = 0, dir = 1 },
 	marquee_artist = { text = "", offset = 0, timer = 0, dir = 1 },
@@ -628,6 +653,9 @@ local state = {
 
 local anim = {
 	w = nil,
+	bass = 0,
+	energy = 0,
+	bands = { 0, 0, 0, 0, 0, 0, 0, 0 },
 	w_from = 0,
 	w_to = 0,
 	w_t = 1,
@@ -1299,6 +1327,37 @@ function bridge.poll(force)
 	end)
 end
 
+function bridge.poll_audio()
+	if state.audio_busy or state.conn_state ~= "ok" then return end
+	if not (state.track and state.track.is_playing) then
+		state.audio_bass = 0
+		state.audio_energy = 0
+		for i = 1, 8 do state.audio_bands[i] = 0 end
+		return
+	end
+	state.audio_busy = true
+	HTTP.Request("GET", bridge.base_url() .. "/audio", { timeout = 1 }, function(res)
+		state.audio_busy = false
+		if tonumber(res and res.code) ~= 200 then
+			state.audio_ok = false
+			return
+		end
+		local data = safe_json.decode(res.response)
+		if not data or data.ok ~= true then
+			state.audio_ok = false
+			return
+		end
+		state.audio_ok = true
+		state.audio_bass = util.clamp(tonumber(data.b) or 0, 0, 1)
+		state.audio_energy = util.clamp(tonumber(data.e) or 0, 0, 1)
+		if type(data.v) == "table" then
+			for i = 1, 8 do
+				state.audio_bands[i] = util.clamp(tonumber(data.v[i]) or 0, 0, 1)
+			end
+		end
+	end)
+end
+
 function bridge.adjust_volume(delta)
 	local cur = state.volume >= 0 and state.volume or 50
 	local next_v = util.clamp(cur + delta, 0, 100)
@@ -1431,6 +1490,15 @@ do
 	ui.cover_accent:ToolTip("di_cover_accent_tip")
 	ui.accent_color = ui.cover_accent:ColorPicker("di_accent_color", Color(29, 185, 84, 255))
 	ui.show_clock = g_disp:Switch("di_show_clock", true, "\u{f017}")
+	ui.audio_wave = g_disp:Switch("di_audio_wave", true, "\u{f83e}")
+	ui.audio_wave:ToolTip("di_audio_wave_tip")
+	local g_wave = ui.audio_wave:Gear("di_gear_wave")
+	ui.wave_style = g_wave:Combo("di_wave_style", { "di_wave_orbit", "di_wave_bars", "di_wave_both" }, 0)
+	ui.wave_style:Icon("\u{f1de}")
+	ui.wave_intensity = g_wave:Slider("di_wave_intensity", 30, 200, 100, "%d%%")
+	ui.wave_intensity:Icon("\u{f0e7}")
+	ui.wave_opacity = g_wave:Slider("di_wave_opacity", 20, 100, 80, "%d%%")
+	ui.wave_opacity:Icon("\u{f043}")
 	ui.hide_idle = g_disp:Switch("di_hide_idle", true, "\u{f070}")
 
 	ui.blur = g_disp:Switch("di_blur", true, "\u{f042}")
@@ -1491,6 +1559,11 @@ local function refresh_disabled()
 	ui.cover_accent:Disabled(not on)
 	ui.accent_color:Disabled(not on)
 	ui.show_clock:Disabled(not on)
+	local wave_on = on and ui.audio_wave:Get()
+	ui.audio_wave:Disabled(not on)
+	ui.wave_style:Disabled(not wave_on)
+	ui.wave_intensity:Disabled(not wave_on)
+	ui.wave_opacity:Disabled(not wave_on)
 	ui.hide_idle:Disabled(not on)
 	ui.blur:Disabled(not on)
 	ui.scale:Disabled(not on)
@@ -1508,6 +1581,7 @@ local function refresh_disabled()
 end
 
 ui.enable:SetCallback(refresh_disabled, true)
+ui.audio_wave:SetCallback(refresh_disabled)
 ui.lyrics_separate:SetCallback(refresh_disabled)
 ui.lyrics_place:SetCallback(function()
 	storage.lyrics_custom = ui.lyrics_place:Get() == 2
@@ -1654,13 +1728,156 @@ function renderer.draw_eq(x, cy, total_h, scale, playing, alpha_mul, ar, ag, ab)
 	local gap = math.max(2, math.floor(2.2 * scale + 0.5))
 	local speeds = { 5.2, 7.1, 6.0, 8.3 }
 	local offsets = { 0.0, 1.8, 3.3, 0.9 }
+	local band_map = { 1, 3, 5, 7 }
+	local use_audio = playing and state.audio_ok and ui.audio_wave:Get()
 	for i = 1, 4 do
-		local target = playing and (0.28 + 0.72 * (0.5 + 0.5 * math.sin(state.eq_phase * speeds[i] + offsets[i]))) or 0.16
-		anim.eq[i] = util.smooth(anim.eq[i], target, K.EQ_SPEED, anim.dt)
+		local target
+		if use_audio then
+			target = 0.16 + 0.84 * anim.bands[band_map[i]]
+		elseif playing then
+			target = 0.28 + 0.72 * (0.5 + 0.5 * math.sin(state.eq_phase * speeds[i] + offsets[i]))
+		else
+			target = 0.16
+		end
+		anim.eq[i] = util.smooth(anim.eq[i], target, use_audio and 22 or K.EQ_SPEED, anim.dt)
 		local bh = math.max(bar_w, total_h * anim.eq[i])
 		local bx = x + (i - 1) * (bar_w + gap)
 		local by = cy - bh / 2
 		Render.FilledRect(Vec2(bx, by), Vec2(bx + bar_w, by + bh), Color(ar, ag, ab, renderer.a(245, alpha_mul)), bar_w / 2, K.ROUND_ALL)
+	end
+end
+
+function renderer.rounded_rect_point(x, y, w, h, r, s)
+	local rc = util.clamp(r, 0, math.min(w, h) / 2)
+	local straight_h = math.max(0, w - 2 * rc)
+	local straight_v = math.max(0, h - 2 * rc)
+	local arc = math.pi * rc * 0.5
+	local perim = 2 * straight_h + 2 * straight_v + 4 * arc
+	if perim <= 0 then return x, y, 0, -1 end
+	local d = s % perim
+	if d < 0 then d = d + perim end
+
+	if d < straight_h then
+		return x + rc + d, y, 0, -1
+	end
+	d = d - straight_h
+
+	if d < arc then
+		local ang = -math.pi * 0.5 + (d / arc) * (math.pi * 0.5)
+		local ca, sa = math.cos(ang), math.sin(ang)
+		return x + w - rc + ca * rc, y + rc + sa * rc, ca, sa
+	end
+	d = d - arc
+
+	if d < straight_v then
+		return x + w, y + rc + d, 1, 0
+	end
+	d = d - straight_v
+
+	if d < arc then
+		local ang = (d / arc) * (math.pi * 0.5)
+		local ca, sa = math.cos(ang), math.sin(ang)
+		return x + w - rc + ca * rc, y + h - rc + sa * rc, ca, sa
+	end
+	d = d - arc
+
+	if d < straight_h then
+		return x + w - rc - d, y + h, 0, 1
+	end
+	d = d - straight_h
+
+	if d < arc then
+		local ang = math.pi * 0.5 + (d / arc) * (math.pi * 0.5)
+		local ca, sa = math.cos(ang), math.sin(ang)
+		return x + rc + ca * rc, y + h - rc + sa * rc, ca, sa
+	end
+	d = d - arc
+
+	if d < straight_v then
+		return x, y + h - rc - d, -1, 0
+	end
+	d = d - straight_v
+
+	local ang = math.pi + (arc > 0 and (d / arc) * (math.pi * 0.5) or 0)
+	local ca, sa = math.cos(ang), math.sin(ang)
+	return x + rc + ca * rc, y + rc + sa * rc, ca, sa
+end
+
+function renderer.draw_audio_waves(px, py, pw, ph, radius, scale, alpha_mul, ar, ag, ab)
+	if not ui.audio_wave:Get() or not (state.track and state.track.is_playing) then return end
+	local intensity = ui.wave_intensity:Get() / 100
+	local op = ui.wave_opacity:Get() / 100
+	local bass = util.clamp(anim.bass * intensity, 0, 1.6)
+	local energy = util.clamp(anim.energy * intensity, 0, 1.4)
+	local style = ui.wave_style:Get()
+
+	local base_vis = alpha_mul * op * (0.28 + 0.72 * util.clamp(energy + bass * 0.6, 0, 1))
+	if base_vis < 0.03 then return end
+
+	if style == 0 or style == 2 then
+		local straight_h = math.max(0, pw - 2 * radius)
+		local straight_v = math.max(0, ph - 2 * radius)
+		local perim = 2 * straight_h + 2 * straight_v + 2 * math.pi * radius
+		if perim > 20 then
+			local seg_count = 4
+			local ribbon_len = math.min(perim * 0.16, (46 + bass * 38) * scale)
+			local steps = 16
+			local step_ds = ribbon_len / steps
+			local thick = (1.5 + math.min(1.6, bass * 1.4)) * scale
+			local base_out = (4.5 + bass * 6.5) * scale
+
+			for ri = 1, seg_count do
+				local band_v = anim.bands[((ri - 1) * 2) % 8 + 1] or bass
+				local start_s = state.wave_phase * (38 + (ri % 2) * 14) + ((ri - 1) / seg_count) * perim
+				local out_d = base_out + band_v * 3.0 * intensity * scale
+				local prev_x, prev_y = nil, nil
+				for st = 0, steps do
+					local t = st / steps
+					local env = math.sin(t * math.pi)
+					local swell = out_d * (0.65 + 0.35 * env)
+					local s_pos = start_s + st * step_ds
+					local bx, by, nx, ny = renderer.rounded_rect_point(px, py, pw, ph, radius, s_pos)
+					local ox = bx + nx * swell
+					local oy = by + ny * swell
+					if prev_x then
+						local a_seg = renderer.a(220 * env * (0.55 + 0.45 * math.min(1, bass)), base_vis)
+						if a_seg > 4 then
+							Render.Line(Vec2(prev_x, prev_y), Vec2(ox, oy), Color(ar, ag, ab, a_seg), thick * (0.6 + 0.4 * env))
+						end
+					end
+					prev_x, prev_y = ox, oy
+				end
+			end
+		end
+	end
+
+	if style == 1 or style == 2 then
+		local bar_count = 5
+		local bar_w = math.max(2, math.floor(2.4 * scale + 0.5))
+		local gap = math.max(2, math.floor(3.0 * scale + 0.5))
+		local total_w = bar_count * bar_w + (bar_count - 1) * gap
+		local cy = py + ph / 2
+		local max_h = math.max(12 * scale, ph * 0.58)
+		local out_x = (7 + bass * 3.5) * scale
+
+		for side = -1, 1, 2 do
+			for i = 1, bar_count do
+				local b_idx = side == -1 and (bar_count - i + 1) or i
+				local bv = util.clamp((anim.bands[b_idx] or 0) * intensity, 0, 1.2)
+				local bh = math.max(bar_w, (4 * scale) + bv * (max_h - 4 * scale))
+				local bx
+				if side == -1 then
+					bx = px - out_x - total_w + (i - 1) * (bar_w + gap)
+				else
+					bx = px + pw + out_x + (i - 1) * (bar_w + gap)
+				end
+				local by = cy - bh / 2
+				local a_bar = renderer.a(215 * (0.35 + 0.65 * math.min(1, bv)), base_vis)
+				if a_bar > 4 then
+					Render.FilledRect(Vec2(bx, by), Vec2(bx + bar_w, by + bh), Color(ar, ag, ab, a_bar), bar_w / 2, K.ROUND_ALL)
+				end
+			end
+		end
 	end
 end
 
@@ -2181,6 +2398,10 @@ function script.OnUpdateEx()
 		state.next_poll_at = now + math.max(0.2, ui.poll_interval:Get())
 		bridge.poll(false)
 	end
+	if ui.audio_wave:Get() and now >= state.next_audio_at then
+		state.next_audio_at = now + 0.048
+		bridge.poll_audio()
+	end
 end
 
 function script.OnFrame()
@@ -2193,6 +2414,15 @@ function script.OnFrame()
 	local now = chronos.nanotime()
 	if state.track and state.track.is_playing then
 		state.eq_phase = state.eq_phase + dt
+		state.wave_phase = state.wave_phase + dt * (0.85 + anim.bass * 1.45)
+	end
+	local b_tgt = (state.track and state.track.is_playing and state.audio_ok) and state.audio_bass or 0
+	local e_tgt = (state.track and state.track.is_playing and state.audio_ok) and state.audio_energy or 0
+	anim.bass = util.smooth(anim.bass, b_tgt, b_tgt > anim.bass and 26 or 10, dt)
+	anim.energy = util.smooth(anim.energy, e_tgt, e_tgt > anim.energy and 22 or 9, dt)
+	for i = 1, 8 do
+		local bt = (state.track and state.track.is_playing and state.audio_ok) and state.audio_bands[i] or 0
+		anim.bands[i] = util.smooth(anim.bands[i], bt, bt > anim.bands[i] and 24 or 10, dt)
 	end
 	if state.cover_fade_t < 1 then
 		state.cover_fade_t = math.min(1, state.cover_fade_t + dt / K.COVER_FADE_TIME)
@@ -2330,6 +2560,7 @@ function script.OnFrame()
 	local radius = math.min(ph / 2, K.EXPANDED_RADIUS * scale)
 	local pa = Vec2(px, py)
 	local pb = Vec2(px + pw, py + ph)
+	renderer.draw_audio_waves(px, py, pw, ph, radius, scale, anim.alpha, ar, ag, ab)
 	renderer.draw_glass_card(pa, pb, radius, anim.alpha, ar, ag, ab, state.drag_target == "island" or toast_active)
 
 	Render.PushClip(pa, pb, true)
