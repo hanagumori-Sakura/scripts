@@ -1289,12 +1289,19 @@ end
 local function draw_shadow(x, ground_y, width, height, lift)
 	local ratio = clamp(1.0 - lift / 160.0, 0.25, 1.0)
 	local rx = width * ratio
-	local alpha = math.floor(95 * ratio)
+	local outer_a = math.floor(42 * ratio)
+	local inner_a = math.floor(82 * ratio)
 	Render.FilledRect(
-		Vec2(x - rx, ground_y - height * 0.5),
-		Vec2(x + rx, ground_y + height * 0.5),
-		rgba(0, 0, 0, alpha),
-		height * 0.5
+		Vec2(x - rx * 1.16, ground_y - height * 0.62),
+		Vec2(x + rx * 1.16, ground_y + height * 0.62),
+		rgba(0, 0, 0, outer_a),
+		height * 0.62
+	)
+	Render.FilledRect(
+		Vec2(x - rx * 0.82, ground_y - height * 0.42),
+		Vec2(x + rx * 0.82, ground_y + height * 0.42),
+		rgba(0, 0, 0, inner_a),
+		height * 0.42
 	)
 end
 
@@ -1304,25 +1311,82 @@ local function draw_open_polyline(points, color, thickness)
 	end
 end
 
-local function draw_eyes(x, y, f, s, spacing, eye_r, color, blinking, happy, sleeping, look_x, look_y)
-	local lx = look_x * 1.4 * s
-	local ly = look_y * 0.9 * s
+local function quad_bezier(p0, p1, p2, t)
+	local it = 1.0 - t
+	return Vec2(
+		it * it * p0.x + 2.0 * it * t * p1.x + t * t * p2.x,
+		it * it * p0.y + 2.0 * it * t * p1.y + t * t * p2.y
+	)
+end
+
+local function draw_bezier_tapered(p0, p1, p2, steps, r_start, r_end, fill_c, outline_c, outline_w)
+	if outline_c and outline_w > 0.0 then
+		for i = 0, steps do
+			local t = i / steps
+			local pt = quad_bezier(p0, p1, p2, t)
+			local r = lerp(r_start, r_end, t) + outline_w
+			Render.FilledCircle(pt, r, outline_c, 0.0, 1.0, 14)
+		end
+	end
+	for i = 0, steps do
+		local t = i / steps
+		local pt = quad_bezier(p0, p1, p2, t)
+		local r = lerp(r_start, r_end, t)
+		Render.FilledCircle(pt, r, fill_c, 0.0, 1.0, 14)
+	end
+end
+
+local function draw_blush(x, y, spacing, s, r, g, b, a)
+	local rx = 2.9 * s
+	local ry = 1.8 * s
+	for side = -1, 1, 2 do
+		local bx = x + side * spacing * s
+		Render.FilledRect(Vec2(bx - rx * 1.2, y - ry * 1.2), Vec2(bx + rx * 1.2, y + ry * 1.2), rgba(r, g, b, math.floor(a * 0.42)), ry * 1.2)
+		Render.FilledRect(Vec2(bx - rx, y - ry), Vec2(bx + rx, y + ry), rgba(r, g, b, a), ry)
+	end
+end
+
+local function draw_smile_w(x, y, s, color, thickness)
+	local w = 2.0 * s
+	local h = 1.5 * s
+	draw_open_polyline({
+		Vec2(x - w, y - h * 0.15),
+		Vec2(x - w * 0.48, y + h),
+		Vec2(x, y + h * 0.15),
+		Vec2(x + w * 0.48, y + h),
+		Vec2(x + w, y - h * 0.15),
+	}, color, thickness)
+end
+
+local function draw_eyes(x, y, f, s, spacing, eye_r, color, blinking, happy, sleeping, look_x, look_y, iris_tint)
+	local lx = look_x * 1.3 * s
+	local ly = look_y * 0.85 * s
+	local stroke = math.max(1.25, 1.65 * s)
 	for side = -1, 1, 2 do
 		local ex = x + side * spacing * s + lx
 		local ey = y + ly
 		if sleeping then
-			Render.Line(Vec2(ex - 2.6 * s, ey), Vec2(ex + 2.6 * s, ey + 0.5 * s), color, math.max(1.2, 1.6 * s))
+			draw_open_polyline({
+				Vec2(ex - 2.6 * s, ey - 0.3 * s),
+				Vec2(ex, ey + 1.3 * s),
+				Vec2(ex + 2.6 * s, ey - 0.3 * s),
+			}, color, stroke)
 		elseif happy then
 			draw_open_polyline({
-				Vec2(ex - 2.8 * s, ey + 1.0 * s),
-				Vec2(ex, ey - 2.2 * s),
-				Vec2(ex + 2.8 * s, ey + 1.0 * s),
-			}, color, math.max(1.2, 1.7 * s))
+				Vec2(ex - 2.7 * s, ey + 1.2 * s),
+				Vec2(ex, ey - 1.9 * s),
+				Vec2(ex + 2.7 * s, ey + 1.2 * s),
+			}, color, stroke)
 		elseif blinking then
-			Render.Line(Vec2(ex - 2.6 * s, ey), Vec2(ex + 2.6 * s, ey), color, math.max(1.2, 1.6 * s))
+			Render.Line(Vec2(ex - 2.5 * s, ey), Vec2(ex + 2.5 * s, ey), color, stroke)
 		else
-			Render.FilledCircle(Vec2(ex, ey), eye_r * s, color, 0.0, 1.0, 16)
-			Render.FilledCircle(Vec2(ex - 0.7 * s * f, ey - 0.7 * s), math.max(0.8, eye_r * 0.36 * s), rgba(255, 255, 255, 235), 0.0, 1.0, 10)
+			local r = eye_r * s
+			Render.FilledCircle(Vec2(ex, ey), r, color, 0.0, 1.0, 18)
+			if iris_tint then
+				Render.FilledCircle(Vec2(ex, ey + r * 0.36), r * 0.56, iris_tint, 0.0, 1.0, 12)
+			end
+			Render.FilledCircle(Vec2(ex - r * 0.32 * f, ey - r * 0.32), math.max(0.9, r * 0.4), rgba(255, 255, 255, 245), 0.0, 1.0, 10)
+			Render.FilledCircle(Vec2(ex + r * 0.3 * f, ey + r * 0.32), math.max(0.6, r * 0.2), rgba(255, 255, 255, 210), 0.0, 1.0, 8)
 		end
 	end
 end
@@ -1330,11 +1394,21 @@ end
 local function draw_cat(pet, s)
 	local f = pet.facing
 	local coat = pet.coat
+	local outline_c = rgba(38, 28, 32, 205)
+	local ow = math.max(1.0, 1.35 * s)
 	local body_c = rgb_t(coat.body, 255)
+	local belly_c = rgba(
+		math.min(255, coat.body[1] + 22),
+		math.min(255, coat.body[2] + 20),
+		math.min(255, coat.body[3] + 18),
+		255
+	)
 	local patch_c = rgb_t(coat.patch, 255)
 	local ear_c = rgb_t(coat.ear, 255)
 	local tail_c = rgb_t(coat.tail, 255)
 	local dark_c = rgb_t(coat.dark, 255)
+	local collar_c = rgba(214, 72, 86, 255)
+	local bell_c = rgba(252, 210, 86, 255)
 
 	local sx = pet.sx
 	local sy = pet.sy
@@ -1344,95 +1418,132 @@ local function draw_cat(pet, s)
 	local sitting = pet.state == "sit"
 	local stretching = pet.state == "stretch"
 
-	local bob = moving and math.abs(math.sin(pet.anim_t * (fast and 16.0 or 10.0))) * 2.6 * s or math.sin(pet.anim_t * 2.8) * 0.7 * s
+	local bob = moving and math.abs(math.sin(pet.anim_t * (fast and 15.0 or 9.5))) * 2.4 * s or math.sin(pet.anim_t * 2.7) * 0.65 * s
 	local stretch_x = stretching and 1.18 or 1.0
-	local stretch_y = stretching and 0.84 or 1.0
+	local stretch_y = stretching and 0.85 or 1.0
 	local gx = pet.x
 	local gy = pet.y - bob
 
-	local tail_freq = fast and 13.0 or 4.2
-	local tail_amp = fast and 8.0 or 5.0
-	local tail_base_x = gx - f * 12.0 * s * sx * stretch_x
-	local tail_base_y = gy - (sleeping and 6.0 or 11.0) * s * sy
+	local tail_freq = fast and 12.0 or 3.8
+	local tail_amp = fast and 7.5 or 4.8
 	local t_sway = math.sin(pet.anim_t * tail_freq) * tail_amp * s
-	draw_open_polyline({
-		Vec2(tail_base_x, tail_base_y),
-		Vec2(tail_base_x - f * 7.0 * s, tail_base_y - 7.0 * s + t_sway * 0.4),
-		Vec2(tail_base_x - f * 10.0 * s + t_sway * 0.5, tail_base_y - 16.0 * s),
-		Vec2(tail_base_x - f * 6.0 * s + t_sway, tail_base_y - 21.0 * s),
-	}, tail_c, math.max(2.6, 4.2 * s))
+	local tb_x = gx - f * 10.5 * s * sx * stretch_x
+	local tb_y = gy - (sleeping and 5.5 or 10.5) * s * sy
+	local p0 = Vec2(tb_x, tb_y)
+	local p1 = Vec2(tb_x - f * 13.0 * s, tb_y - 3.0 * s + t_sway * 0.4)
+	local p2 = Vec2(tb_x - f * 10.5 * s + t_sway, tb_y - (sleeping and 13.0 or 20.5) * s)
+	draw_bezier_tapered(p0, p1, p2, 10, 3.0 * s, 2.2 * s, tail_c, outline_c, ow * 0.85)
+	Render.FilledCircle(p2, 2.1 * s, belly_c, 0.0, 1.0, 12)
 
-	local leg_swing = moving and math.sin(pet.anim_t * (fast and 16.0 or 10.0)) * 5.0 * s or 0.0
+	local leg_swing = moving and math.sin(pet.anim_t * (fast and 15.0 or 9.5)) * 4.4 * s or 0.0
+	local paw_c = rgba(math.max(0, coat.body[1] - 18), math.max(0, coat.body[2] - 18), math.max(0, coat.body[3] - 16), 255)
 	if not sleeping then
-		Render.FilledRect(Vec2(gx - 9.0 * s + leg_swing, gy - 6.0 * s), Vec2(gx - 4.0 * s + leg_swing, gy), dark_c, 2.2 * s)
-		Render.FilledRect(Vec2(gx + 4.0 * s - leg_swing, gy - 6.0 * s), Vec2(gx + 9.0 * s - leg_swing, gy), dark_c, 2.2 * s)
+		local bx = gx - f * 7.0 * s - leg_swing
+		local fx = gx + f * 6.8 * s + leg_swing
+		Render.FilledCircle(Vec2(bx, gy - 2.6 * s), 3.3 * s + ow * 0.7, outline_c, 0.0, 1.0, 12)
+		Render.FilledCircle(Vec2(bx, gy - 2.6 * s), 3.1 * s, paw_c, 0.0, 1.0, 12)
+		Render.FilledCircle(Vec2(fx, gy - 2.6 * s), 3.3 * s + ow * 0.7, outline_c, 0.0, 1.0, 12)
+		Render.FilledCircle(Vec2(fx, gy - 2.6 * s), 3.1 * s, belly_c, 0.0, 1.0, 12)
 	end
 
-	local bw = (sitting and 11.0 or (sleeping and 14.5 or 13.0)) * s * sx * stretch_x
-	local bh = (sitting and 13.0 or (sleeping and 9.5 or 10.5)) * s * sy * stretch_y
-	local body_cy = gy - bh - (sleeping and 0.0 or 2.0 * s)
-	Render.FilledRect(Vec2(gx - bw, body_cy - bh * 0.45), Vec2(gx + bw, gy - (sleeping and 0.0 or 2.0 * s)), body_c, math.min(bw, bh) * 0.85)
-	Render.Rect(Vec2(gx - bw, body_cy - bh * 0.45), Vec2(gx + bw, gy - (sleeping and 0.0 or 2.0 * s)), rgba(28, 22, 24, 150), math.min(bw, bh) * 0.85, Enum.DrawFlags.None, math.max(1.0, 1.3 * s))
+	local bw = (sitting and 11.2 or (sleeping and 15.0 or 12.8)) * s * sx * stretch_x
+	local bh = (sitting and 13.5 or (sleeping and 9.8 or 10.6)) * s * sy * stretch_y
+	local b_top = gy - bh * 1.5 - (sleeping and 0.0 or 2.4 * s)
+	local b_bot = gy - (sleeping and 0.0 or 2.0 * s)
+	local b_rad = math.min(bw, bh) * 0.92
+	Render.FilledRect(Vec2(gx - bw - ow, b_top - ow), Vec2(gx + bw + ow, b_bot + ow), outline_c, b_rad + ow)
+	Render.FilledRect(Vec2(gx - bw, b_top), Vec2(gx + bw, b_bot), body_c, b_rad)
+	Render.FilledCircle(Vec2(gx - f * 4.5 * s, (b_top + b_bot) * 0.52 - 1.5 * s), 5.6 * s, patch_c, 0.0, 1.0, 16)
+	Render.FilledCircle(Vec2(gx + f * 3.8 * s, b_bot - 4.4 * s), 5.2 * s, belly_c, 0.0, 1.0, 14)
 
-	Render.FilledCircle(Vec2(gx - f * 5.5 * s, body_cy + 1.0 * s), 5.0 * s, patch_c, 0.0, 1.0, 16)
+	if not sleeping then
+		local fx2 = gx + f * 5.2 * s - leg_swing * 0.5
+		local bx2 = gx - f * 5.2 * s + leg_swing * 0.5
+		Render.FilledRect(Vec2(bx2 - 2.6 * s - ow * 0.7, gy - 5.2 * s - ow * 0.5), Vec2(bx2 + 2.6 * s + ow * 0.7, gy + ow * 0.6), outline_c, 2.8 * s)
+		Render.FilledRect(Vec2(bx2 - 2.5 * s, gy - 5.0 * s), Vec2(bx2 + 2.5 * s, gy), body_c, 2.5 * s)
+		Render.FilledRect(Vec2(fx2 - 2.6 * s - ow * 0.7, gy - 5.2 * s - ow * 0.5), Vec2(fx2 + 2.6 * s + ow * 0.7, gy + ow * 0.6), outline_c, 2.8 * s)
+		Render.FilledRect(Vec2(fx2 - 2.5 * s, gy - 5.0 * s), Vec2(fx2 + 2.5 * s, gy), belly_c, 2.5 * s)
+	end
 
-	local head_x = gx + f * (sleeping and 7.0 or (sitting and 2.0 or 8.5)) * s
-	local head_y = gy - (sleeping and 10.0 or (sitting and 23.0 or 19.5)) * s * sy
-	local hr = 10.0 * s
+	local head_x = gx + f * (sleeping and 6.2 or (sitting and 1.8 or 7.2)) * s
+	local head_y = gy - (sleeping and 10.6 or (sitting and 22.8 or 19.6)) * s * sy
+	local hr = 10.6 * s
 
+	local ear_data = {}
 	for side = -1, 1, 2 do
-		local ex = head_x + side * 6.2 * s
-		local ey = head_y - 6.0 * s
-		local tip_x = head_x + side * 9.0 * s
-		local tip_y = head_y - 16.5 * s
+		local ex = head_x + side * 6.0 * s
+		local ey = head_y - 4.2 * s
+		local tip_x = head_x + side * 9.8 * s
+		local tip_y = head_y - 16.0 * s
+		ear_data[#ear_data + 1] = { side = side, ex = ex, ey = ey, tip_x = tip_x, tip_y = tip_y }
 		Render.FilledTriangle({
-			Vec2(ex - 4.0 * s, ey + 2.5 * s),
-			Vec2(ex + 4.0 * s, ey + 2.5 * s),
-			Vec2(tip_x, tip_y),
+			Vec2(ex - 5.4 * s, ey + 2.6 * s),
+			Vec2(ex + 5.4 * s, ey + 2.6 * s),
+			Vec2(tip_x, tip_y - ow * 1.1),
+		}, outline_c)
+	end
+	Render.FilledCircle(Vec2(head_x, head_y), hr + ow, outline_c, 0.0, 1.0, 28)
+
+	Render.FilledRect(
+		Vec2(head_x - 6.8 * s, head_y + hr * 0.62),
+		Vec2(head_x + 6.8 * s, head_y + hr * 1.08),
+		collar_c,
+		2.0 * s
+	)
+	Render.FilledCircle(Vec2(head_x + f * 1.4 * s, head_y + hr * 1.05), 2.5 * s + ow * 0.6, outline_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x + f * 1.4 * s, head_y + hr * 1.05), 2.3 * s, bell_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x + f * 1.0 * s, head_y + hr * 0.98), 0.7 * s, rgba(255, 248, 210, 240), 0.0, 1.0, 8)
+
+	Render.FilledCircle(Vec2(head_x, head_y), hr, body_c, 0.0, 1.0, 28)
+	for i = 1, #ear_data do
+		local e = ear_data[i]
+		Render.FilledTriangle({
+			Vec2(e.ex - 4.2 * s, e.ey + 2.0 * s),
+			Vec2(e.ex + 4.2 * s, e.ey + 2.0 * s),
+			Vec2(e.tip_x, e.tip_y + ow * 0.2),
 		}, body_c)
 		Render.FilledTriangle({
-			Vec2(ex - 2.0 * s, ey + 1.8 * s),
-			Vec2(ex + 2.0 * s, ey + 1.8 * s),
-			Vec2(tip_x * 0.9 + head_x * 0.1, tip_y + 3.2 * s),
+			Vec2(e.ex - 2.3 * s, e.ey + 1.2 * s),
+			Vec2(e.ex + 2.3 * s, e.ey + 1.2 * s),
+			Vec2(e.tip_x * 0.88 + head_x * 0.12, e.tip_y + 3.4 * s),
 		}, ear_c)
 	end
 
-	Render.FilledCircle(Vec2(head_x, head_y), hr, body_c, 0.0, 1.0, 24)
-	Render.Circle(Vec2(head_x, head_y), hr, rgba(28, 22, 24, 150), math.max(1.0, 1.3 * s), 0.0, 1.0, false, 24)
+	Render.FilledRect(Vec2(head_x - 1.1 * s, head_y - hr * 0.9), Vec2(head_x + 1.1 * s, head_y - hr * 0.42), patch_c, 1.0 * s)
+	Render.FilledRect(Vec2(head_x - 4.4 * s, head_y - hr * 0.78), Vec2(head_x - 2.5 * s, head_y - hr * 0.46), patch_c, 0.9 * s)
+	Render.FilledRect(Vec2(head_x + 2.5 * s, head_y - hr * 0.78), Vec2(head_x + 4.4 * s, head_y - hr * 0.46), patch_c, 0.9 * s)
 
-	Render.FilledCircle(Vec2(head_x + f * 3.8 * s, head_y + 3.0 * s), 2.4 * s, rgba(255, 160, 172, 130), 0.0, 1.0, 12)
-	Render.FilledCircle(Vec2(head_x - f * 3.8 * s, head_y + 3.0 * s), 2.4 * s, rgba(255, 160, 172, 130), 0.0, 1.0, 12)
+	draw_blush(head_x, head_y + 3.2 * s, 5.6, s, 255, 148, 168, 155)
+	draw_eyes(head_x, head_y - 0.5 * s, f, s, 4.3, 2.35, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, sleeping, pet.look_x, pet.look_y, rgba(118, 86, 70, 120))
 
-	draw_eyes(head_x, head_y - 0.6 * s, f, s, 4.1, 2.0, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, sleeping, pet.look_x, pet.look_y)
-
-	Render.FilledTriangle({
-		Vec2(head_x - 1.7 * s, head_y + 2.0 * s),
-		Vec2(head_x + 1.7 * s, head_y + 2.0 * s),
-		Vec2(head_x, head_y + 4.1 * s),
-	}, ear_c)
+	Render.FilledCircle(Vec2(head_x, head_y + 2.6 * s), 1.45 * s, ear_c, 0.0, 1.0, 10)
+	draw_smile_w(head_x, head_y + 4.1 * s, s * 0.92, dark_c, math.max(1.0, 1.2 * s))
 
 	for side = -1, 1, 2 do
 		Render.Line(
-			Vec2(head_x + side * 6.5 * s, head_y + 2.2 * s),
-			Vec2(head_x + side * 12.2 * s, head_y + 1.3 * s),
-			rgba(255, 255, 255, 190),
-			math.max(0.9, 1.0 * s)
+			Vec2(head_x + side * 7.6 * s, head_y + 2.2 * s),
+			Vec2(head_x + side * 12.2 * s, head_y + 1.5 * s),
+			rgba(255, 255, 255, 165),
+			math.max(0.8, 0.95 * s)
 		)
 		Render.Line(
-			Vec2(head_x + side * 6.5 * s, head_y + 4.0 * s),
-			Vec2(head_x + side * 11.8 * s, head_y + 4.8 * s),
-			rgba(255, 255, 255, 190),
-			math.max(0.9, 1.0 * s)
+			Vec2(head_x + side * 7.5 * s, head_y + 3.8 * s),
+			Vec2(head_x + side * 11.6 * s, head_y + 4.6 * s),
+			rgba(255, 255, 255, 165),
+			math.max(0.8, 0.95 * s)
 		)
 	end
 end
 
 local function draw_fox(pet, s)
 	local f = pet.facing
-	local orange_c = rgba(236, 122, 52, 255)
-	local dark_orange = rgba(196, 86, 30, 255)
-	local cream_c = rgba(252, 240, 224, 255)
-	local dark_c = rgba(52, 34, 28, 255)
+	local outline_c = rgba(48, 26, 20, 210)
+	local ow = math.max(1.0, 1.35 * s)
+	local orange_c = rgba(238, 124, 52, 255)
+	local shade_c = rgba(206, 94, 34, 255)
+	local cream_c = rgba(254, 244, 230, 255)
+	local ear_in_c = rgba(248, 222, 198, 255)
+	local dark_c = rgba(46, 30, 26, 255)
 
 	local sx = pet.sx
 	local sy = pet.sy
@@ -1442,189 +1553,290 @@ local function draw_fox(pet, s)
 	local sitting = pet.state == "sit"
 	local stretching = pet.state == "stretch"
 
-	local bob = moving and math.abs(math.sin(pet.anim_t * (fast and 16.0 or 10.5))) * 3.0 * s or math.sin(pet.anim_t * 3.0) * 0.7 * s
+	local bob = moving and math.abs(math.sin(pet.anim_t * (fast and 15.0 or 10.0))) * 2.8 * s or math.sin(pet.anim_t * 2.9) * 0.65 * s
 	local gx = pet.x
 	local gy = pet.y - bob
 
-	local tail_sway = math.sin(pet.anim_t * (fast and 14.0 or 5.0)) * 5.0 * s
-	local tx1 = gx - f * 12.0 * s
-	local ty1 = gy - (sleeping and 6.0 or 10.0) * s
-	local tx2 = gx - f * 22.0 * s + tail_sway * 0.5
-	local ty2 = gy - (sleeping and 11.0 or 18.0) * s + tail_sway * 0.4
-	Render.Line(Vec2(tx1, ty1), Vec2(tx2, ty2), orange_c, math.max(5.0, 9.5 * s))
-	Render.FilledCircle(Vec2(tx2, ty2), 5.2 * s, cream_c, 0.0, 1.0, 16)
-	Render.Circle(Vec2(tx2, ty2), 5.2 * s, dark_orange, math.max(0.8, 1.0 * s), 0.0, 1.0, false, 16)
+	local tail_sway = math.sin(pet.anim_t * (fast and 13.0 or 4.6)) * 4.6 * s
+	local tp0 = Vec2(gx - f * 9.5 * s, gy - (sleeping and 6.0 or 9.5) * s)
+	local tp1 = Vec2(gx - f * 22.0 * s, gy - (sleeping and 8.5 or 11.5) * s + tail_sway * 0.35)
+	local tp2 = Vec2(gx - f * 23.0 * s + tail_sway * 0.55, gy - (sleeping and 14.5 or 21.5) * s + tail_sway * 0.35)
+	draw_bezier_tapered(tp0, tp1, tp2, 10, 4.4 * s, 6.2 * s, orange_c, outline_c, ow * 0.85)
+	Render.FilledCircle(tp2, 5.4 * s, cream_c, 0.0, 1.0, 16)
+	Render.FilledTriangle({
+		Vec2(tp2.x - f * 3.8 * s, tp2.y + 3.2 * s),
+		Vec2(tp2.x + f * 3.8 * s, tp2.y + 3.2 * s),
+		Vec2(tp2.x - f * 2.0 * s + tail_sway * 0.2, tp2.y - 8.2 * s),
+	}, cream_c)
 
-	local leg_swing = moving and math.sin(pet.anim_t * (fast and 16.0 or 10.5)) * 5.5 * s or 0.0
+	local leg_swing = moving and math.sin(pet.anim_t * (fast and 15.0 or 10.0)) * 5.0 * s or 0.0
 	if not sleeping then
-		Render.FilledRect(Vec2(gx - 9.5 * s + leg_swing, gy - 6.5 * s), Vec2(gx - 4.5 * s + leg_swing, gy), dark_c, 2.2 * s)
-		Render.FilledRect(Vec2(gx + 4.5 * s - leg_swing, gy - 6.5 * s), Vec2(gx + 9.5 * s - leg_swing, gy), dark_c, 2.2 * s)
+		local bx = gx - f * 7.2 * s - leg_swing
+		local fx = gx + f * 7.2 * s + leg_swing
+		Render.FilledRect(Vec2(bx - 2.6 * s - ow * 0.6, gy - 6.6 * s - ow * 0.5), Vec2(bx + 2.6 * s + ow * 0.6, gy + ow * 0.6), outline_c, 2.8 * s)
+		Render.FilledRect(Vec2(bx - 2.4 * s, gy - 6.4 * s), Vec2(bx + 2.4 * s, gy), dark_c, 2.4 * s)
+		Render.FilledRect(Vec2(fx - 2.6 * s - ow * 0.6, gy - 6.6 * s - ow * 0.5), Vec2(fx + 2.6 * s + ow * 0.6, gy + ow * 0.6), outline_c, 2.8 * s)
+		Render.FilledRect(Vec2(fx - 2.4 * s, gy - 6.4 * s), Vec2(fx + 2.4 * s, gy), dark_c, 2.4 * s)
 	end
 
 	local stretch_x = stretching and 1.2 or 1.0
-	local bw = (sitting and 11.0 or 13.0) * s * sx * stretch_x
-	local bh = (sitting and 13.0 or (sleeping and 9.5 or 10.5)) * s * sy
-	Render.FilledRect(Vec2(gx - bw, gy - bh * 1.4), Vec2(gx + bw, gy - (sleeping and 0.0 or 2.0 * s)), orange_c, bh * 0.72)
-	Render.FilledCircle(Vec2(gx + f * 3.0 * s, gy - 6.8 * s), 6.2 * s, cream_c, 0.0, 1.0, 16)
+	local bw = (sitting and 11.4 or (sleeping and 15.0 or 13.0)) * s * sx * stretch_x
+	local bh = (sitting and 13.2 or (sleeping and 9.8 or 10.5)) * s * sy
+	local b_top = gy - bh * 1.48 - (sleeping and 0.0 or 2.2 * s)
+	local b_bot = gy - (sleeping and 0.0 or 2.0 * s)
+	local b_rad = math.min(bw, bh) * 0.88
+	Render.FilledRect(Vec2(gx - bw - ow, b_top - ow), Vec2(gx + bw + ow, b_bot + ow), outline_c, b_rad + ow)
+	Render.FilledRect(Vec2(gx - bw, b_top), Vec2(gx + bw, b_bot), orange_c, b_rad)
+	Render.FilledRect(Vec2(gx - bw * 0.86, b_top + 1.0 * s), Vec2(gx + bw * 0.86, b_top + bh * 0.45), shade_c, b_rad * 0.6)
+	Render.FilledCircle(Vec2(gx + f * 5.2 * s, b_bot - 6.2 * s), 6.2 * s, cream_c, 0.0, 1.0, 16)
 
-	local head_x = gx + f * (sleeping and 7.5 or (sitting and 2.5 or 9.0)) * s
-	local head_y = gy - (sleeping and 10.5 or (sitting and 23.0 or 19.5)) * s * sy
-	local hr = 10.2 * s
+	local head_x = gx + f * (sleeping and 6.4 or (sitting and 2.2 or 7.6)) * s
+	local head_y = gy - (sleeping and 10.8 or (sitting and 23.0 or 19.6)) * s * sy
+	local hr = 10.6 * s
 
+	local ears = {}
 	for side = -1, 1, 2 do
 		local ex = head_x + side * 6.0 * s
-		local ey = head_y - 6.0 * s
-		local tip_x = head_x + side * 9.5 * s
-		local tip_y = head_y - 18.0 * s
+		local ey = head_y - 4.4 * s
+		local tip_x = head_x + side * 10.2 * s
+		local tip_y = head_y - 18.2 * s
+		ears[#ears + 1] = { ex = ex, ey = ey, tip_x = tip_x, tip_y = tip_y }
 		Render.FilledTriangle({
-			Vec2(ex - 4.4 * s, ey + 2.5 * s),
-			Vec2(ex + 4.4 * s, ey + 2.5 * s),
-			Vec2(tip_x, tip_y),
-		}, orange_c)
+			Vec2(ex - 5.6 * s, ey + 2.8 * s),
+			Vec2(ex + 5.6 * s, ey + 2.8 * s),
+			Vec2(tip_x, tip_y - ow * 1.1),
+		}, outline_c)
+	end
+	Render.FilledCircle(Vec2(head_x, head_y), hr + ow, outline_c, 0.0, 1.0, 28)
+	for side = -1, 1, 2 do
+		Render.FilledCircle(Vec2(head_x + side * 8.2 * s, head_y + 2.8 * s), 5.2 * s + ow, outline_c, 0.0, 1.0, 14)
+	end
+
+	Render.FilledCircle(Vec2(head_x, head_y), hr, orange_c, 0.0, 1.0, 28)
+	for i = 1, #ears do
+		local e = ears[i]
+		local b_left = Vec2(e.ex - 4.4 * s, e.ey + 2.2 * s)
+		local b_right = Vec2(e.ex + 4.4 * s, e.ey + 2.2 * s)
+		local tip = Vec2(e.tip_x, e.tip_y + ow * 0.2)
+		Render.FilledTriangle({ b_left, b_right, tip }, orange_c)
 		Render.FilledTriangle({
-			Vec2(ex - 2.0 * s, ey + 1.8 * s),
-			Vec2(ex + 2.0 * s, ey + 1.8 * s),
-			Vec2(tip_x, tip_y + 3.2 * s),
+			Vec2(e.ex - 2.3 * s, e.ey + 1.4 * s),
+			Vec2(e.ex + 2.3 * s, e.ey + 1.4 * s),
+			Vec2(lerp(e.ex, e.tip_x, 0.72), lerp(e.ey, e.tip_y, 0.72)),
+		}, ear_in_c)
+		Render.FilledTriangle({
+			Vec2(lerp(b_left.x, tip.x, 0.64), lerp(b_left.y, tip.y, 0.64)),
+			Vec2(lerp(b_right.x, tip.x, 0.64), lerp(b_right.y, tip.y, 0.64)),
+			tip,
 		}, dark_c)
 	end
 
-	Render.FilledCircle(Vec2(head_x, head_y), hr, orange_c, 0.0, 1.0, 24)
-	Render.FilledTriangle({
-		Vec2(head_x - hr * 0.96, head_y + 1.8 * s),
-		Vec2(head_x + hr * 0.96, head_y + 1.8 * s),
-		Vec2(head_x, head_y + hr * 0.95),
-	}, cream_c)
-	Render.Circle(Vec2(head_x, head_y), hr, dark_orange, math.max(1.0, 1.3 * s), 0.0, 1.0, false, 24)
+	for side = -1, 1, 2 do
+		Render.FilledCircle(Vec2(head_x + side * 8.2 * s, head_y + 2.8 * s), 5.0 * s, cream_c, 0.0, 1.0, 14)
+	end
+	Render.FilledCircle(Vec2(head_x, head_y + 4.4 * s), 6.2 * s, cream_c, 0.0, 1.0, 18)
 
-	draw_eyes(head_x, head_y - 1.2 * s, f, s, 4.2, 2.0, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, sleeping, pet.look_x, pet.look_y)
-	Render.FilledCircle(Vec2(head_x, head_y + 4.4 * s), 2.1 * s, dark_c, 0.0, 1.0, 12)
+	draw_blush(head_x, head_y + 3.0 * s, 5.8, s, 255, 138, 128, 120)
+	draw_eyes(head_x, head_y - 0.9 * s, f, s, 4.4, 2.35, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, sleeping, pet.look_x, pet.look_y, rgba(168, 92, 42, 135))
+
+	Render.FilledCircle(Vec2(head_x, head_y + 3.2 * s), 2.1 * s, dark_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x - 0.6 * s, head_y + 2.6 * s), 0.7 * s, rgba(255, 255, 255, 200), 0.0, 1.0, 8)
+	draw_smile_w(head_x, head_y + 5.1 * s, s * 0.85, dark_c, math.max(1.0, 1.15 * s))
 end
 
 local function draw_slime(pet, s)
 	local tr, tg, tb = get_theme_rgb()
-	local body_c = rgba(tr, tg, tb, 215)
-	local core_c = rgba(math.min(255, tr + 40), math.min(255, tg + 40), math.min(255, tb + 40), 175)
-	local rim_c = rgba(math.max(0, tr - 48), math.max(0, tg - 48), math.max(0, tb - 48), 235)
-	local dark_c = rgba(26, 36, 48, 245)
+	local rim_c = rgba(math.max(0, tr - 78), math.max(0, tg - 78), math.max(0, tb - 68), 235)
+	local body_c = rgba(tr, tg, tb, 212)
+	local deep_c = rgba(math.max(0, tr - 32), math.max(0, tg - 32), math.max(0, tb - 24), 190)
+	local glow_c = rgba(math.min(255, tr + 62), math.min(255, tg + 62), math.min(255, tb + 62), 165)
+	local dark_c = rgba(24, 30, 44, 248)
 
-	local wobble = math.sin(pet.anim_t * 6.5) * 0.06
+	local wobble = math.sin(pet.anim_t * 6.0) * 0.055
 	local moving = pet.state == "walk" or pet.state == "run" or pet.state == "zoomies" or pet.state == "chase_cursor"
 	if moving then
-		wobble = math.sin(pet.anim_t * 13.0) * 0.14
+		wobble = math.sin(pet.anim_t * 12.5) * 0.12
 	end
 	local sx = pet.sx + wobble
 	local sy = pet.sy - wobble
 	local gx = pet.x
 	local gy = pet.y
 	local rw = 16.5 * s * sx
-	local rh = 13.5 * s * sy
+	local rh = 13.8 * s * sy
+	local ow = math.max(1.1, 1.55 * s)
 
-	Render.FilledCircle(Vec2(gx, gy - rh * 0.72), rw * 0.92, body_c, 180.0, 0.5, 24)
-	Render.FilledRect(Vec2(gx - rw * 0.92, gy - rh * 0.76), Vec2(gx + rw * 0.92, gy), body_c, 6.0 * s)
-	Render.FilledCircle(Vec2(gx - rw * 0.16, gy - rh * 0.85), rw * 0.56, core_c, 0.0, 1.0, 18)
+	Render.CircleGradient(Vec2(gx, gy - rh * 0.6), rw * 1.45, rgba(tr, tg, tb, 0), rgba(tr, tg, tb, 48))
 
-	Render.FilledCircle(Vec2(gx - rw * 0.36, gy - rh * 1.08), 3.4 * s, rgba(255, 255, 255, 210), 0.0, 1.0, 12)
-	Render.FilledCircle(Vec2(gx - rw * 0.12, gy - rh * 1.2), 1.7 * s, rgba(255, 255, 255, 190), 0.0, 1.0, 10)
+	local dome_cy = gy - rh * 0.54
+	local dome_r = rw * 0.78
+	local base_top = gy - rh * 0.68
+	local base_rad = rh * 0.52
 
-	Render.Circle(Vec2(gx, gy - rh * 0.72), rw * 0.92, rim_c, math.max(1.0, 1.5 * s), 180.0, 0.5, false, 24)
-	Render.Line(Vec2(gx - rw * 0.92, gy), Vec2(gx + rw * 0.92, gy), rim_c, math.max(1.0, 1.5 * s))
-	Render.Line(Vec2(gx - rw * 0.92, gy - rh * 0.72), Vec2(gx - rw * 0.92, gy - 2.0 * s), rim_c, math.max(1.0, 1.5 * s))
-	Render.Line(Vec2(gx + rw * 0.92, gy - rh * 0.72), Vec2(gx + rw * 0.92, gy - 2.0 * s), rim_c, math.max(1.0, 1.5 * s))
+	Render.FilledCircle(Vec2(gx, dome_cy), dome_r + ow, rim_c, 0.0, 1.0, 26)
+	Render.FilledRect(Vec2(gx - rw * 0.96 - ow, base_top - ow), Vec2(gx + rw * 0.96 + ow, gy + ow), rim_c, base_rad + ow)
 
-	local eye_y = gy - rh * 0.62
-	Render.FilledCircle(Vec2(gx - 6.6 * s, eye_y + 2.8 * s), 2.5 * s, rgba(255, 132, 162, 145), 0.0, 1.0, 12)
-	Render.FilledCircle(Vec2(gx + 6.6 * s, eye_y + 2.8 * s), 2.5 * s, rgba(255, 132, 162, 145), 0.0, 1.0, 12)
-	draw_eyes(gx, eye_y, pet.facing, s, 4.8, 2.2, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, pet.state == "sleep", pet.look_x, pet.look_y)
+	Render.FilledCircle(Vec2(gx, dome_cy), dome_r, body_c, 0.0, 1.0, 26)
+	Render.FilledRect(Vec2(gx - rw * 0.96, base_top), Vec2(gx + rw * 0.96, gy), body_c, base_rad)
+
+	Render.FilledRect(Vec2(gx - rw * 0.84, gy - rh * 0.36), Vec2(gx + rw * 0.84, gy - 1.2 * s), deep_c, rh * 0.2)
+	Render.FilledCircle(Vec2(gx - rw * 0.14, gy - rh * 0.76), dome_r * 0.58, glow_c, 0.0, 1.0, 18)
+
+	local b_drift = math.sin(pet.anim_t * 2.4) * 1.4 * s
+	Render.FilledCircle(Vec2(gx + rw * 0.48, gy - rh * 0.32 + b_drift), 2.1 * s, rgba(255, 255, 255, 95), 0.0, 1.0, 10)
+	Render.FilledCircle(Vec2(gx - rw * 0.56, gy - rh * 0.25 - b_drift * 0.6), 1.4 * s, rgba(255, 255, 255, 85), 0.0, 1.0, 8)
+
+	Render.FilledCircle(Vec2(gx - rw * 0.38, gy - rh * 0.96), 3.3 * s, rgba(255, 255, 255, 225), 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(gx - rw * 0.12, gy - rh * 1.08), 1.65 * s, rgba(255, 255, 255, 210), 0.0, 1.0, 10)
+
+	local eye_y = gy - rh * 0.54
+	draw_blush(gx, eye_y + 2.8 * s, 6.8, s, 255, 130, 165, 160)
+	draw_eyes(gx, eye_y, pet.facing, s, 4.9, 2.35, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, pet.state == "sleep", pet.look_x, pet.look_y, rgba(255, 255, 255, 65))
+	if pet.state ~= "sleep" then
+		draw_smile_w(gx, eye_y + 3.5 * s, s * 0.85, dark_c, math.max(1.0, 1.2 * s))
+	end
 end
 
 local function draw_ghost(pet, s)
-	local float_y = math.sin(pet.anim_t * 3.1) * 5.0 * s
+	local float_y = math.sin(pet.anim_t * 3.0) * 5.0 * s
 	local gx = pet.x
 	local gy = pet.y + float_y
-	local r = 13.5 * s
+	local r = 13.8 * s
+	local ow = math.max(1.0, 1.3 * s)
 
 	local tr, tg, tb = get_theme_rgb()
-	Render.CircleGradient(Vec2(gx, gy - r * 0.4), r * 2.1, rgba(tr, tg, tb, 0), rgba(tr, tg, tb, 55))
+	Render.CircleGradient(Vec2(gx, gy - r * 0.35), r * 2.35, rgba(tr, tg, tb, 0), rgba(tr, tg, tb, 62))
 
-	local body_c = rgba(238, 244, 255, 228)
-	local rim_c = rgba(164, 186, 228, 195)
-	local dark_c = rgba(46, 52, 76, 245)
+	local rim_c = rgba(138, 162, 212, 215)
+	local body_c = rgba(244, 248, 255, 238)
+	local shade_c = rgba(214, 226, 250, 195)
+	local dark_c = rgba(42, 48, 72, 248)
 
-	Render.FilledCircle(Vec2(gx, gy - r * 0.7), r, body_c, 0.0, 1.0, 24)
-	Render.FilledRect(Vec2(gx - r, gy - r * 0.75), Vec2(gx + r, gy + r * 0.35), body_c, 2.0 * s)
+	local arm_wave = math.sin(pet.anim_t * 4.4) * 3.0 * s
+	Render.FilledCircle(Vec2(gx - r - 2.4 * s, gy - r * 0.18 + arm_wave), 3.8 * s + ow * 0.7, rim_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(gx + r + 2.4 * s, gy - r * 0.18 - arm_wave), 3.8 * s + ow * 0.7, rim_c, 0.0, 1.0, 12)
+
+	Render.FilledCircle(Vec2(gx, gy - r * 0.68), r + ow, rim_c, 0.0, 1.0, 26)
+	Render.FilledRect(Vec2(gx - r - ow, gy - r * 0.72), Vec2(gx + r + ow, gy + r * 0.38), rim_c, 3.0 * s)
+	for i = -1, 1 do
+		local wx = gx + i * r * 0.66
+		local wy = gy + r * 0.34 + math.sin(pet.anim_t * 4.8 + i * 1.35) * 2.2 * s
+		Render.FilledCircle(Vec2(wx, wy), r * 0.4 + ow * 0.75, rim_c, 0.0, 1.0, 14)
+	end
+
+	Render.FilledCircle(Vec2(gx, gy - r * 0.68), r, body_c, 0.0, 1.0, 26)
+	Render.FilledRect(Vec2(gx - r, gy - r * 0.72), Vec2(gx + r, gy + r * 0.34), body_c, 2.5 * s)
+	Render.FilledRect(Vec2(gx - r * 0.94, gy + r * 0.02), Vec2(gx + r * 0.94, gy + r * 0.34), shade_c, 2.0 * s)
 
 	for i = -1, 1 do
 		local wx = gx + i * r * 0.66
-		local wy = gy + r * 0.32 + math.sin(pet.anim_t * 5.0 + i * 1.4) * 2.2 * s
-		Render.FilledCircle(Vec2(wx, wy), r * 0.38, body_c, 0.0, 1.0, 14)
+		local wy = gy + r * 0.34 + math.sin(pet.anim_t * 4.8 + i * 1.35) * 2.2 * s
+		Render.FilledCircle(Vec2(wx, wy), r * 0.39, shade_c, 0.0, 1.0, 14)
 	end
 
-	local arm_wave = math.sin(pet.anim_t * 4.5) * 3.0 * s
-	Render.FilledCircle(Vec2(gx - r - 2.2 * s, gy - r * 0.25 + arm_wave), 3.6 * s, body_c, 0.0, 1.0, 12)
-	Render.FilledCircle(Vec2(gx + r + 2.2 * s, gy - r * 0.25 - arm_wave), 3.6 * s, body_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(gx - r - 2.4 * s, gy - r * 0.18 + arm_wave), 3.6 * s, body_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(gx + r + 2.4 * s, gy - r * 0.18 - arm_wave), 3.6 * s, body_c, 0.0, 1.0, 12)
 
-	Render.Circle(Vec2(gx, gy - r * 0.7), r, rim_c, math.max(1.0, 1.2 * s), 180.0, 0.5, false, 20)
+	Render.FilledCircle(Vec2(gx - r * 0.38, gy - r * 1.08), 3.2 * s, rgba(255, 255, 255, 225), 0.0, 1.0, 12)
 
-	Render.FilledCircle(Vec2(gx - 6.2 * s, gy - r * 0.38), 2.5 * s, rgba(255, 162, 188, 150), 0.0, 1.0, 12)
-	Render.FilledCircle(Vec2(gx + 6.2 * s, gy - r * 0.38), 2.5 * s, rgba(255, 162, 188, 150), 0.0, 1.0, 12)
-	draw_eyes(gx, gy - r * 0.68, pet.facing, s, 4.6, 2.3, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, pet.state == "sleep", pet.look_x, pet.look_y)
+	draw_blush(gx, gy - r * 0.3, 6.2, s, 255, 152, 184, 165)
+	draw_eyes(gx, gy - r * 0.62, pet.facing, s, 4.7, 2.45, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, pet.state == "sleep", pet.look_x, pet.look_y, rgba(162, 184, 240, 140))
+	if pet.happy_t > 0.0 then
+		Render.FilledCircle(Vec2(gx, gy - r * 0.2), 1.8 * s, rgba(255, 134, 168, 220), 0.0, 1.0, 10)
+	elseif pet.state ~= "sleep" then
+		draw_smile_w(gx, gy - r * 0.24, s * 0.72, dark_c, math.max(1.0, 1.1 * s))
+	end
 end
 
 local function draw_chicken(pet, s)
 	local f = pet.facing
-	local white_c = rgba(252, 248, 238, 255)
-	local cream_c = rgba(235, 224, 202, 255)
-	local comb_c = rgba(226, 62, 62, 255)
-	local beak_c = rgba(246, 168, 44, 255)
-	local strap_c = rgba(142, 86, 46, 255)
-	local bag_c = rgba(188, 128, 62, 255)
+	local outline_c = rgba(68, 52, 42, 205)
+	local ow = math.max(1.0, 1.3 * s)
+	local white_c = rgba(254, 250, 240, 255)
+	local cream_c = rgba(238, 226, 200, 255)
+	local comb_c = rgba(232, 62, 68, 255)
+	local beak_c = rgba(248, 174, 48, 255)
+	local beak_shade = rgba(214, 126, 26, 255)
+	local strap_c = rgba(132, 76, 38, 255)
+	local bag_c = rgba(188, 124, 58, 255)
+	local bag_flap_c = rgba(154, 94, 40, 255)
+	local gold_c = rgba(252, 214, 88, 255)
 	local dark_c = rgba(42, 34, 28, 255)
 
 	local moving = pet.state == "walk" or pet.state == "run" or pet.state == "zoomies" or pet.state == "chase_cursor"
 	local fast = pet.state == "run" or pet.state == "zoomies"
 	local sleeping = pet.state == "sleep"
-	local bob = moving and math.abs(math.sin(pet.anim_t * (fast and 18.0 or 12.0))) * 2.8 * s or math.sin(pet.anim_t * 3.2) * 0.7 * s
+	local bob = moving and math.abs(math.sin(pet.anim_t * (fast and 17.0 or 11.5))) * 2.6 * s or math.sin(pet.anim_t * 3.1) * 0.65 * s
 	local gx = pet.x
 	local gy = pet.y - bob
 
-	local leg_swing = moving and math.sin(pet.anim_t * (fast and 18.0 or 12.0)) * 4.5 * s or 0.0
+	local leg_swing = moving and math.sin(pet.anim_t * (fast and 17.0 or 11.5)) * 4.4 * s or 0.0
 	if not sleeping then
-		Render.Line(Vec2(gx - 3.5 * s + leg_swing, gy - 6.0 * s), Vec2(gx - 3.5 * s + leg_swing, gy), beak_c, math.max(1.6, 2.2 * s))
-		Render.Line(Vec2(gx + 3.5 * s - leg_swing, gy - 6.0 * s), Vec2(gx + 3.5 * s - leg_swing, gy), beak_c, math.max(1.6, 2.2 * s))
+		for side = -1, 1, 2 do
+			local lx = gx + side * 3.8 * s + side * leg_swing * 0.9
+			Render.Line(Vec2(lx, gy - 6.0 * s), Vec2(lx, gy - 1.0 * s), beak_c, math.max(1.8, 2.3 * s))
+			Render.Line(Vec2(lx - f * 1.4 * s, gy - 0.6 * s), Vec2(lx + f * 3.6 * s, gy - 0.6 * s), beak_c, math.max(1.6, 2.1 * s))
+		end
 	end
 
-	local body_y = gy - (sleeping and 10.0 or 14.0) * s
+	local body_y = gy - (sleeping and 10.6 or 14.2) * s
+	local br = 12.2 * s * pet.sx
+
+	local tail_cx = gx - f * 11.5 * s
+	local tail_cy = body_y - 3.6 * s
+	for i = 0, 2 do
+		local ang_off = (i - 1) * 3.2 * s
+		Render.FilledCircle(Vec2(tail_cx - f * (2.6 + i * 0.8) * s, tail_cy + ang_off), 4.3 * s + ow * 0.7, outline_c, 0.0, 1.0, 12)
+	end
+
+	local head_x = gx + f * 5.6 * s
+	local head_y = body_y - (sleeping and 5.2 or 9.2) * s
+	local hr = 8.4 * s
+
+	Render.FilledCircle(Vec2(head_x - f * 1.6 * s, head_y - 7.8 * s), 3.0 * s + ow * 0.6, outline_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x + f * 1.4 * s, head_y - 9.0 * s), 3.5 * s + ow * 0.6, outline_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x + f * 4.2 * s, head_y - 7.2 * s), 2.7 * s + ow * 0.6, outline_c, 0.0, 1.0, 12)
+
+	Render.FilledCircle(Vec2(gx, body_y), br + ow, outline_c, 0.0, 1.0, 26)
+	Render.FilledCircle(Vec2(head_x, head_y), hr + ow, outline_c, 0.0, 1.0, 22)
+
+	for i = 0, 2 do
+		local ang_off = (i - 1) * 3.2 * s
+		Render.FilledCircle(Vec2(tail_cx - f * (2.6 + i * 0.8) * s, tail_cy + ang_off), 4.1 * s, i == 1 and white_c or cream_c, 0.0, 1.0, 12)
+	end
+
+	Render.FilledCircle(Vec2(gx, body_y), br, white_c, 0.0, 1.0, 26)
+	Render.FilledCircle(Vec2(gx + f * 1.2 * s, body_y + 3.2 * s), br * 0.72, cream_c, 0.0, 1.0, 18)
+	Render.FilledCircle(Vec2(gx + f * 0.8 * s, body_y + 1.0 * s), br * 0.7, white_c, 0.0, 1.0, 18)
+
+	Render.FilledCircle(Vec2(head_x - f * 1.6 * s, head_y - 7.8 * s), 2.9 * s, comb_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x + f * 1.4 * s, head_y - 9.0 * s), 3.3 * s, comb_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x + f * 4.2 * s, head_y - 7.2 * s), 2.6 * s, comb_c, 0.0, 1.0, 12)
+	Render.FilledCircle(Vec2(head_x, head_y), hr, white_c, 0.0, 1.0, 22)
+
+	Render.Line(Vec2(gx - f * 5.0 * s, body_y - 9.2 * s), Vec2(gx + f * 4.8 * s, body_y + 8.6 * s), strap_c, math.max(1.9, 2.7 * s))
+	local bag_x = gx - f * 8.2 * s
+	Render.FilledRect(Vec2(bag_x - 4.8 * s - ow * 0.6, body_y - 5.2 * s - ow * 0.6), Vec2(bag_x + 4.8 * s + ow * 0.6, body_y + 4.6 * s + ow * 0.6), outline_c, 2.8 * s)
+	Render.FilledRect(Vec2(bag_x - 4.6 * s, body_y - 5.0 * s), Vec2(bag_x + 4.6 * s, body_y + 4.4 * s), bag_c, 2.4 * s)
+	Render.FilledRect(Vec2(bag_x - 4.6 * s, body_y - 5.0 * s), Vec2(bag_x + 4.6 * s, body_y - 0.6 * s), bag_flap_c, 2.2 * s)
+	Render.FilledCircle(Vec2(bag_x, body_y - 0.4 * s), 1.4 * s, gold_c, 0.0, 1.0, 8)
+
+	local flap = (not pet.grounded or fast) and math.sin(pet.anim_t * 24.0) * 5.2 * s or math.sin(pet.anim_t * 3.1) * 0.8 * s
+	local wx = gx - f * 1.4 * s
+	local wy = body_y + 1.4 * s - flap * 0.5
+	Render.FilledCircle(Vec2(wx, wy), 5.6 * s + ow * 0.6, rgba(168, 150, 128, 165), 0.0, 1.0, 16)
+	Render.FilledCircle(Vec2(wx, wy), 5.4 * s, cream_c, 0.0, 1.0, 16)
+	Render.FilledCircle(Vec2(wx - f * 2.2 * s, wy - 0.8 * s), 3.6 * s, white_c, 0.0, 1.0, 12)
+
+	Render.FilledCircle(Vec2(head_x + f * 6.4 * s, head_y + 2.8 * s), 1.8 * s, comb_c, 0.0, 1.0, 10)
 	Render.FilledTriangle({
-		Vec2(gx - f * 9.0 * s, body_y - 2.0 * s),
-		Vec2(gx - f * 17.0 * s, body_y - 10.0 * s),
-		Vec2(gx - f * 14.0 * s, body_y + 2.0 * s),
-	}, cream_c)
-
-	Render.FilledCircle(Vec2(gx, body_y), 11.5 * s * pet.sx, white_c, 0.0, 1.0, 24)
-	Render.Circle(Vec2(gx, body_y), 11.5 * s * pet.sx, rgba(164, 150, 134, 180), math.max(1.0, 1.2 * s), 0.0, 1.0, false, 24)
-
-	Render.Line(Vec2(gx - f * 6.0 * s, body_y - 8.5 * s), Vec2(gx + f * 5.0 * s, body_y + 8.5 * s), strap_c, math.max(1.6, 2.4 * s))
-	Render.FilledRect(Vec2(gx - f * 10.5 * s - 4.0 * s, body_y - 5.5 * s), Vec2(gx - f * 10.5 * s + 4.0 * s, body_y + 4.0 * s), bag_c, 2.2 * s)
-
-	local flap = (not pet.grounded or fast) and math.sin(pet.anim_t * 24.0) * 5.0 * s or 0.0
-	Render.FilledCircle(Vec2(gx - f * 2.5 * s, body_y + 1.5 * s - flap * 0.5), 5.4 * s, cream_c, 0.0, 1.0, 14)
-
-	local head_x = gx + f * 6.8 * s
-	local head_y = body_y - (sleeping and 4.5 or 9.0) * s
-	Render.FilledCircle(Vec2(head_x - 2.0 * s, head_y - 8.0 * s), 2.8 * s, comb_c, 0.0, 1.0, 12)
-	Render.FilledCircle(Vec2(head_x + 1.5 * s, head_y - 9.2 * s), 3.2 * s, comb_c, 0.0, 1.0, 12)
-	Render.FilledCircle(Vec2(head_x + 4.4 * s, head_y - 7.6 * s), 2.5 * s, comb_c, 0.0, 1.0, 12)
-
-	Render.FilledCircle(Vec2(head_x, head_y), 7.8 * s, white_c, 0.0, 1.0, 20)
-	Render.Circle(Vec2(head_x, head_y), 7.8 * s, rgba(164, 150, 134, 180), math.max(1.0, 1.2 * s), 0.0, 1.0, false, 20)
-
-	Render.FilledTriangle({
-		Vec2(head_x + f * 6.0 * s, head_y - 2.0 * s),
-		Vec2(head_x + f * 6.0 * s, head_y + 3.0 * s),
-		Vec2(head_x + f * 12.6 * s, head_y + 0.6 * s),
+		Vec2(head_x + f * 5.6 * s, head_y - 1.6 * s),
+		Vec2(head_x + f * 5.6 * s, head_y + 2.8 * s),
+		Vec2(head_x + f * 12.2 * s, head_y + 0.8 * s),
 	}, beak_c)
+	Render.Line(Vec2(head_x + f * 6.0 * s, head_y + 1.4 * s), Vec2(head_x + f * 11.4 * s, head_y + 1.0 * s), beak_shade, math.max(0.9, 1.1 * s))
 
-	draw_eyes(head_x + f * 1.4 * s, head_y - 1.0 * s, f, s, 2.8, 1.7, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, sleeping, pet.look_x, pet.look_y)
+	draw_blush(head_x + f * 1.6 * s, head_y + 2.2 * s, 3.6, s, 255, 146, 156, 150)
+	draw_eyes(head_x + f * 1.4 * s, head_y - 1.0 * s, f, s, 2.9, 1.9, dark_c, pet.blink_dur > 0.0, pet.happy_t > 0.0, sleeping, pet.look_x, pet.look_y, rgba(110, 88, 66, 110))
 end
 
 local function draw_pet(pet)
@@ -1737,6 +1949,28 @@ function script.OnFrame()
 
 	for i = 1, #state.pets do
 		update_pet(state.pets[i], dt, sw, sh, in_game, cursor_x, cursor_y)
+	end
+	local min_sep = 34.0 * (ui.size:Get() * 0.01)
+	for i = 1, #state.pets do
+		local a = state.pets[i]
+		if a.grounded and a.species ~= "Ghost" then
+			local ledge = pick_ledge_by_id(a.ledge_id)
+			for j = i + 1, #state.pets do
+				local b = state.pets[j]
+				if b.grounded and b.species ~= "Ghost" and b.ledge_id == a.ledge_id then
+					local dx = b.x - a.x
+					local abs_dx = math.abs(dx)
+					if abs_dx < min_sep and a.state ~= "chase_cursor" and b.state ~= "chase_cursor" then
+						local dir = dx >= 0.0 and 1.0 or -1.0
+						local push = (min_sep - abs_dx) * clamp(dt * 2.4, 0.0, 0.5)
+						if ledge then
+							a.x = clamp(a.x - dir * push * 0.5, ledge.x1 + 14.0, math.max(ledge.x1 + 14.0, ledge.x2 - 14.0))
+							b.x = clamp(b.x + dir * push * 0.5, ledge.x1 + 14.0, math.max(ledge.x1 + 14.0, ledge.x2 - 14.0))
+						end
+					end
+				end
+			end
+		end
 	end
 	update_particles(dt)
 
