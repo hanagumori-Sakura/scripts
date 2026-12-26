@@ -344,6 +344,18 @@ end)()
 
 local chronos = require("chronos")
 
+local function open_storage()
+	local key = "dynamic_island"
+	if db[key] == nil then db[key] = {} end
+	local branch = db[key]
+	if type(branch) ~= "userdata" or type(branch.to_table) ~= "function" then
+		error("Unexpected db value at " .. key)
+	end
+	return branch
+end
+
+local storage = open_storage()
+
 local localization = qLocalization.new({
 	en = {
 		di_group_main = "Bridge",
@@ -367,21 +379,24 @@ local localization = qLocalization.new({
 		di_mode_auto = "Auto (hover)",
 		di_mode_compact = "Always compact",
 		di_mode_expanded = "Always expanded",
+		di_track_toast = "Track change toast",
+		di_track_toast_tip = "Briefly expands the pill with Artist - Title when a new track starts.",
 		di_lyrics = "Synced lyrics",
 		di_gear_lyrics = "Lyrics settings",
 		di_lyrics_separate = "Separate lyrics card",
+		di_lyrics_karaoke = "Karaoke fill",
 		di_lyrics_place = "Card position",
 		di_lyr_below = "Below island",
 		di_lyr_above = "Above island",
 		di_lyr_custom = "Custom position",
 		di_lyrics_x = "Lyrics X",
 		di_lyrics_y = "Lyrics Y",
-		di_lyrics_compact = "Show in compact pill",
-		di_lyrics_compact_tip = "Shown inside pill when the separate card is hidden.",
 		di_lyrics_lines = "Visible lines",
 		di_lyrics_offset = "Sync offset",
 		di_lyrics_offset_tip = "Positive shows lines earlier,\nnegative delays them.",
 		di_lyrics_width = "Lyrics card width",
+		di_lyrics_compact = "Show in compact pill",
+		di_lyrics_compact_tip = "Shown inside pill when the separate card is hidden.",
 		di_lyric_width = "Max pill width",
 		di_cover_art = "Album cover",
 		di_cover_accent = "Cover accent color",
@@ -394,8 +409,11 @@ local localization = qLocalization.new({
 		di_scale = "Scale",
 		di_pos_x = "Position X",
 		di_pos_y = "Top offset",
-		di_opacity = "Opacity",
+		di_opacity = "Hover opacity",
+		di_idle_opacity = "Idle opacity",
+		di_idle_opacity_tip = "Transparency when not hovered.\nHold Alt + LMB to drag cards.",
 		di_poll_interval = "Poll interval",
+		di_reset_pos_btn = "Reset positions",
 		di_debug = "Debug log",
 		di_lyrics_loading = "Searching lyrics...",
 		di_lyrics_none = "No synced lyrics",
@@ -424,21 +442,24 @@ local localization = qLocalization.new({
 		di_mode_auto = "Авто (наведение)",
 		di_mode_compact = "Всегда компактный",
 		di_mode_expanded = "Всегда раскрытый",
+		di_track_toast = "Анонс смены трека",
+		di_track_toast_tip = "Плавно расширяет плашку на пару секунд с текстом Артист - Название.",
 		di_lyrics = "Синхронизированный текст",
 		di_gear_lyrics = "Настройки текста",
 		di_lyrics_separate = "Отдельная карточка текста",
+		di_lyrics_karaoke = "Караоке-подсветка",
 		di_lyrics_place = "Позиция карточки",
 		di_lyr_below = "Под островом",
 		di_lyr_above = "Над островом",
 		di_lyr_custom = "Своя позиция",
 		di_lyrics_x = "Текст X",
 		di_lyrics_y = "Текст Y",
-		di_lyrics_compact = "Показывать в плашке",
-		di_lyrics_compact_tip = "Показывается в плашке, когда отдельная карточка скрыта.",
 		di_lyrics_lines = "Видимых строк",
 		di_lyrics_offset = "Смещение текста",
 		di_lyrics_offset_tip = "Плюс показывает строки раньше,\nминус задерживает.",
 		di_lyrics_width = "Ширина карточки текста",
+		di_lyrics_compact = "Показывать в плашке",
+		di_lyrics_compact_tip = "Показывается в плашке, когда отдельная карточка скрыта.",
 		di_lyric_width = "Макс. ширина плашки",
 		di_cover_art = "Обложка альбома",
 		di_cover_accent = "Цвет из обложки",
@@ -452,7 +473,10 @@ local localization = qLocalization.new({
 		di_pos_x = "Позиция X",
 		di_pos_y = "Отступ сверху",
 		di_opacity = "Непрозрачность",
+		di_idle_opacity = "Прозрачность в покое",
+		di_idle_opacity_tip = "Прозрачность без наведения.\nAlt + ЛКМ перетаскивает карточки.",
 		di_poll_interval = "Интервал опроса",
+		di_reset_pos_btn = "Сбросить позиции",
 		di_debug = "Отладка",
 		di_lyrics_loading = "Поиск текста...",
 		di_lyrics_none = "Текст не найден",
@@ -470,9 +494,14 @@ local K = {
 	DEFAULT_PORT = 47321,
 	WIDTH_TIME = 0.22,
 	HEIGHT_TIME = 0.22,
+	COVER_FADE_TIME = 0.38,
 	LYRIC_SLIDE_TIME = 0.24,
+	TOAST_DURATION = 2.8,
+	VOLUME_HUD_DURATION = 1.8,
+	VOLUME_STEP = 4,
 	COLOR_SPEED = 8,
 	ALPHA_SPEED = 14,
+	FOCUS_SPEED = 10,
 	EQ_SPEED = 14,
 	MARQUEE_SPEED = 32,
 	MARQUEE_PAUSE = 1.6,
@@ -486,9 +515,9 @@ local K = {
 	EXPANDED_COVER = 48,
 	EXPANDED_RADIUS = 24,
 	LYRICS_PANEL_RADIUS = 18,
-	LYRICS_PANEL_GAP = 8,
+	LYRICS_PANEL_GAP = 10,
 	LYRICS_PANEL_PAD_X = 14,
-	LYRICS_PANEL_PAD_Y = 11,
+	LYRICS_PANEL_PAD_Y = 12,
 	PROGRESS_H = 4,
 	CONTROL_BTN = 28,
 	PLAY_BTN = 34,
@@ -511,6 +540,8 @@ local SVG = {
 	next = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#FFFFFF" d="M6 6.4v11.2c0 .8.9 1.3 1.6.85l7.8-4.85v4a1 1 0 0 0 2 0V6.4a1 1 0 0 0-2 0v4L7.6 5.55C6.9 5.1 6 5.6 6 6.4z"/></svg>',
 	note = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#FFFFFF" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>',
 	lyrics = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#FFFFFF" d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13a1.5 1.5 0 0 1 0 3h-13A1.5 1.5 0 0 1 4 6.5zm0 5.5a1.5 1.5 0 0 1 1.5-1.5h9a1.5 1.5 0 0 1 0 3h-9A1.5 1.5 0 0 1 4 12zm1.5 4a1.5 1.5 0 0 0 0 3h5a1.5 1.5 0 0 0 0-3h-5z"/></svg>',
+	vol = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#FFFFFF" d="M11 5L6 9H3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3l5 4a1 1 0 0 0 1.6-.8V5.8A1 1 0 0 0 11 5zm4.54 2.46a1 1 0 0 0-1.41 1.41 4 4 0 0 1 0 5.66 1 1 0 1 0 1.41 1.41 6 6 0 0 0 0-8.48zm2.83-2.83a1 1 0 0 0-1.41 1.41 8 8 0 0 1 0 11.32 1 1 0 0 0 1.41 1.41 10 10 0 0 0 0-14.14z"/></svg>',
+	mute = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#FFFFFF" d="M11 5L6 9H3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3l5 4a1 1 0 0 0 1.6-.8V5.8A1 1 0 0 0 11 5zm9.7 4.3a1 1 0 0 0-1.4 0L17.5 11.1l-1.8-1.8a1 1 0 1 0-1.4 1.4l1.8 1.8-1.8 1.8a1 1 0 1 0 1.4 1.4l1.8-1.8 1.8 1.8a1 1 0 1 0 1.4-1.4l-1.8-1.8 1.8-1.8a1 1 0 0 0 0-1.4z"/></svg>',
 }
 
 local ui = {}
@@ -524,17 +555,35 @@ local state = {
 	next_lyrics_try = 0,
 	backoff_until = 0,
 	sync_at = 0,
+	first_track_seen = false,
+	toast_until = 0,
+	volume = -1,
+	muted = false,
+	volume_hud_until = 0,
 	manual_expanded = false,
 	lyrics_open = true,
 	hover_island = false,
+	hover_lyrics = false,
 	hover_kind = nil,
+	hover_lyric_idx = nil,
+	hover_lyric_time = nil,
+	lyric_hits = {},
 	seek_rect = nil,
 	swallow = false,
 	seeking = false,
+	drag_target = nil,
+	drag_off_x = 0,
+	drag_off_y = 0,
+	drag_x = nil,
+	drag_y = nil,
+	island_rect = { x = 0, y = 0, w = 0, h = 0 },
+	lyrics_rect = { x = 0, y = 0, w = 0, h = 0 },
 	track = nil,
 	cover_mem = {},
 	cover_mode = nil,
 	cover_handle = nil,
+	prev_cover_handle = nil,
+	cover_fade_t = 1,
 	cover_tag = nil,
 	cover_retry_at = 0,
 	accent_rgb = nil,
@@ -550,6 +599,7 @@ local state = {
 	clock_sec = -1,
 	clock_text = "00:00",
 	eq_phase = 0,
+	show_remaining = storage.show_remaining ~= false,
 	marquee_title = { text = "", offset = 0, timer = 0, dir = 1 },
 	marquee_artist = { text = "", offset = 0, timer = 0, dir = 1 },
 	marquee_compact = { text = "", offset = 0, timer = 0, dir = 1 },
@@ -570,6 +620,9 @@ local anim = {
 	lyr_h_t = 1,
 	alpha = 0,
 	lyr_alpha = 0,
+	focus = 1,
+	vol_alpha = 0,
+	vol_fill = 0,
 	expand = 0,
 	accent_r = 29,
 	accent_g = 185,
@@ -631,21 +684,20 @@ function util.clock_string()
 	return state.clock_text
 end
 
+function util.alt_down()
+	return Input.IsKeyDown(Enum.ButtonCode.KEY_LALT) or Input.IsKeyDown(Enum.ButtonCode.KEY_RALT)
+end
+
 function util.utf8_truncate(font, size, text, max_w)
 	if type(text) ~= "string" or text == "" then return "" end
 	if Render.TextSize(font, size, text).x <= max_w then return text end
 	local ell = "…"
-	local ell_w = Render.TextSize(font, size, ell).x
-	local limit = math.max(0, max_w - ell_w)
-	local last_ok = ""
-	local cur = ""
+	local limit = math.max(0, max_w - Render.TextSize(font, size, ell).x)
+	local last_ok, cur = "", ""
 	for _, cp in utf8.codes(text) do
 		local next_s = cur .. utf8.char(cp)
-		if Render.TextSize(font, size, next_s).x > limit then
-			break
-		end
-		cur = next_s
-		last_ok = cur
+		if Render.TextSize(font, size, next_s).x > limit then break end
+		cur, last_ok = next_s, next_s
 	end
 	return (last_ok:gsub("%s+$", "")) .. ell
 end
@@ -666,10 +718,7 @@ function util.wrap_text(font, size, text, max_w, max_lines)
 				lines[#lines + 1] = cur
 				if #lines >= max_lines - 1 then
 					local rest_start = text:find(word, 1, true)
-					local tail = word
-					if rest_start then
-						tail = text:sub(rest_start)
-					end
+					local tail = rest_start and text:sub(rest_start) or word
 					lines[#lines + 1] = util.utf8_truncate(font, size, tail, max_w)
 					return lines
 				end
@@ -723,15 +772,11 @@ function safe_json.decode(str)
 		while pos <= len do
 			local b = string.byte(str, pos)
 			if b == 34 then
-				if pos > chunk_start then
-					out[#out + 1] = str:sub(chunk_start, pos - 1)
-				end
+				if pos > chunk_start then out[#out + 1] = str:sub(chunk_start, pos - 1) end
 				pos = pos + 1
 				return table.concat(out)
 			elseif b == 92 then
-				if pos > chunk_start then
-					out[#out + 1] = str:sub(chunk_start, pos - 1)
-				end
+				if pos > chunk_start then out[#out + 1] = str:sub(chunk_start, pos - 1) end
 				pos = pos + 1
 				if pos > len then return nil end
 				local esc = string.byte(str, pos)
@@ -925,18 +970,13 @@ end
 function bridge.build_cover_candidates(tr)
 	local list = {}
 	local file = tr.cover_file or ""
-	local rel = tr.cover_rel or ""
 	local tilde = tr.cover_tilde or ""
+	local rel = tr.cover_rel or ""
 	local full = tr.cover_path or ""
-	if tilde ~= "" then list[#list + 1] = { mode = "tilde_images", path = tilde } end
 	if file ~= "" then list[#list + 1] = { mode = "tilde_file", path = "~/" .. file } end
+	if tilde ~= "" then list[#list + 1] = { mode = "tilde_images", path = tilde } end
 	if rel ~= "" then list[#list + 1] = { mode = "rel_images", path = rel } end
-	if file ~= "" then list[#list + 1] = { mode = "tilde_img_alt", path = "~/images/" .. file } end
-	if full ~= "" then
-		local fwd = full:gsub("\\", "/")
-		list[#list + 1] = { mode = "fwd_abs", path = fwd }
-		list[#list + 1] = { mode = "raw_abs", path = full }
-	end
+	if full ~= "" then list[#list + 1] = { mode = "fwd_abs", path = full:gsub("\\", "/") } end
 	local seen = {}
 	local uniq = {}
 	for i = 1, #list do
@@ -949,9 +989,16 @@ function bridge.build_cover_candidates(tr)
 	return uniq
 end
 
+function bridge.set_cover_handle(handle)
+	if handle == state.cover_handle then return end
+	state.prev_cover_handle = state.cover_handle
+	state.cover_handle = handle
+	state.cover_fade_t = 0
+end
+
 function bridge.update_cover(tr)
 	if not ui.cover_art:Get() or not tr or (tr.cover_path == "" and tr.cover_file == "") then
-		state.cover_handle = nil
+		bridge.set_cover_handle(nil)
 		state.cover_tag = nil
 		return
 	end
@@ -967,7 +1014,7 @@ function bridge.update_cover(tr)
 	state.cover_tag = tag
 	local cached = state.cover_mem[tag]
 	if type(cached) == "number" and cached > 0 then
-		state.cover_handle = cached
+		bridge.set_cover_handle(cached)
 		return
 	end
 
@@ -978,7 +1025,7 @@ function bridge.update_cover(tr)
 				local h = Render.LoadImage(candidates[i].path)
 				if type(h) == "number" and h > 0 then
 					state.cover_mem[tag] = h
-					state.cover_handle = h
+					bridge.set_cover_handle(h)
 					state.cover_retry_at = 0
 					return
 				end
@@ -993,7 +1040,7 @@ function bridge.update_cover(tr)
 		if type(h) == "number" and h > 0 then
 			state.cover_mode = c.mode
 			state.cover_mem[tag] = h
-			state.cover_handle = h
+			bridge.set_cover_handle(h)
 			state.cover_retry_at = 0
 			log("cover loaded [" .. c.mode .. "]: " .. c.path)
 			return
@@ -1006,9 +1053,9 @@ function bridge.update_cover(tr)
 	else
 		state.cover_mem[tag] = false
 		state.cover_retry_at = 0
-		log("cover load failed for all formats: " .. tostring(tr.cover_file ~= "" and tr.cover_file or tr.cover_path))
+		log("cover load failed: " .. tostring(tr.cover_file ~= "" and tr.cover_file or tr.cover_path))
 	end
-	state.cover_handle = nil
+	bridge.set_cover_handle(nil)
 end
 
 function bridge.store_lyrics(key, status, raw_lines)
@@ -1128,11 +1175,19 @@ function bridge.poll(force)
 		state.last_err_logged = nil
 		state.backoff_until = 0
 
+		if resp_now >= state.volume_hud_until then
+			local vol = tonumber(data.volume)
+			if vol and vol >= 0 then
+				state.volume = util.clamp(vol, 0, 100)
+				state.muted = data.muted == true
+			end
+		end
+
 		if data.has_track ~= true then
 			state.conn_state = "idle"
 			state.source_name = ""
 			state.track = nil
-			state.cover_handle = nil
+			bridge.set_cover_handle(nil)
 			state.cover_tag = nil
 			state.lyrics_key = nil
 			state.lyrics_data = nil
@@ -1182,6 +1237,10 @@ function bridge.poll(force)
 			state.lyric_anim_t = 1
 			state.lyrics_data = nil
 			state.next_lyrics_try = 0
+			if state.first_track_seen and ui.track_toast:Get() then
+				state.toast_until = resp_now + K.TOAST_DURATION
+			end
+			state.first_track_seen = true
 			if ui.lyrics:Get() then
 				bridge.request_lyrics(track_key)
 			end
@@ -1189,6 +1248,29 @@ function bridge.poll(force)
 			local cached = state.lyrics_cache[track_key]
 			if not cached and not state.lyrics_busy and resp_now >= state.next_lyrics_try then
 				bridge.request_lyrics(track_key)
+			end
+		end
+	end)
+end
+
+function bridge.adjust_volume(delta)
+	local cur = state.volume >= 0 and state.volume or 50
+	local next_v = util.clamp(cur + delta, 0, 100)
+	state.volume = next_v
+	if delta > 0 then state.muted = false end
+	state.volume_hud_until = chronos.nanotime() + K.VOLUME_HUD_DURATION
+	local url = bridge.base_url() .. "/control?action=volume&delta=" .. tostring(delta)
+	HTTP.Request("POST", url, {
+		headers = { ["Content-Length"] = "0" },
+		data = "",
+		timeout = 2,
+	}, function(res)
+		local code = tonumber(res and res.code)
+		if code == 200 then
+			local data = safe_json.decode(res.response)
+			if data and tonumber(data.volume) then
+				state.volume = util.clamp(tonumber(data.volume), 0, 100)
+				state.muted = data.muted == true
 			end
 		end
 	end)
@@ -1229,6 +1311,28 @@ local function reconnect_now()
 	bridge.poll(true)
 end
 
+local function reset_positions()
+	storage.island_x_pct = nil
+	storage.island_y_px = nil
+	storage.lyrics_x_pct = nil
+	storage.lyrics_y_px = nil
+	storage.lyrics_custom = nil
+	ui.pos_x:Set(50)
+	ui.pos_y:Set(12)
+	ui.lyrics_place:Set(0)
+	ui.lyrics_x:Set(50)
+	ui.lyrics_y:Set(150)
+end
+
+local function get_island_origin(pw, screen)
+	local x_pct = type(storage.island_x_pct) == "number" and storage.island_x_pct or ui.pos_x:Get()
+	local y_px = type(storage.island_y_px) == "number" and storage.island_y_px or ui.pos_y:Get()
+	local cx = math.floor(screen.x * (x_pct / 100) + 0.5)
+	local px = math.floor(util.clamp(cx - pw / 2, 6, math.max(6, screen.x - pw - 6)) + 0.5)
+	local py = math.floor(util.clamp(y_px, 6, math.max(6, screen.y - 30)) + 0.5)
+	return px, py
+end
+
 do
 	local tab = UI.Create("Scripts", "Scripts", "Dynamic Island")
 	tab:Icon("\u{f001}")
@@ -1250,15 +1354,18 @@ do
 
 	ui.display_mode = g_disp:Combo("di_display_mode", { "di_mode_auto", "di_mode_compact", "di_mode_expanded" }, 0)
 	ui.display_mode:Icon("\u{f1de}")
+	ui.track_toast = g_disp:Switch("di_track_toast", true, "\u{f0f3}")
+	ui.track_toast:ToolTip("di_track_toast_tip")
 
 	ui.lyrics = g_disp:Switch("di_lyrics", true, "\u{f036}")
 	local g_lyrics = ui.lyrics:Gear("di_gear_lyrics")
 	ui.lyrics_separate = g_lyrics:Switch("di_lyrics_separate", true, "\u{f24d}")
-	ui.lyrics_place = g_lyrics:Combo("di_lyrics_place", { "di_lyr_below", "di_lyr_above", "di_lyr_custom" }, 0)
+	ui.lyrics_karaoke = g_lyrics:Switch("di_lyrics_karaoke", true, "\u{f130}")
+	ui.lyrics_place = g_lyrics:Combo("di_lyrics_place", { "di_lyr_below", "di_lyr_above", "di_lyr_custom" }, storage.lyrics_custom and 2 or 0)
 	ui.lyrics_place:Icon("\u{f3c5}")
-	ui.lyrics_x = g_lyrics:Slider("di_lyrics_x", 0, 100, 50, "%d%%")
+	ui.lyrics_x = g_lyrics:Slider("di_lyrics_x", 0, 100, type(storage.lyrics_x_pct) == "number" and math.floor(storage.lyrics_x_pct + 0.5) or 50, "%d%%")
 	ui.lyrics_x:Icon("\u{f337}")
-	ui.lyrics_y = g_lyrics:Slider("di_lyrics_y", 0, 1000, 150, "%d px")
+	ui.lyrics_y = g_lyrics:Slider("di_lyrics_y", 0, 1000, type(storage.lyrics_y_px) == "number" and math.floor(storage.lyrics_y_px + 0.5) or 150, "%d px")
 	ui.lyrics_y:Icon("\u{f338}")
 	ui.lyrics_lines = g_lyrics:Slider("di_lyrics_lines", 1, 5, 3, "%d")
 	ui.lyrics_lines:Icon("\u{f0cb}")
@@ -1283,14 +1390,18 @@ do
 	local g_look = ui.blur:Gear("di_gear_look")
 	ui.scale = g_look:Slider("di_scale", 70, 160, 100, "%d%%")
 	ui.scale:Icon("\u{f065}")
-	ui.pos_x = g_look:Slider("di_pos_x", 0, 100, 50, "%d%%")
+	ui.pos_x = g_look:Slider("di_pos_x", 0, 100, type(storage.island_x_pct) == "number" and math.floor(storage.island_x_pct + 0.5) or 50, "%d%%")
 	ui.pos_x:Icon("\u{f337}")
-	ui.pos_y = g_look:Slider("di_pos_y", 0, 600, 12, "%d px")
+	ui.pos_y = g_look:Slider("di_pos_y", 0, 600, type(storage.island_y_px) == "number" and math.floor(storage.island_y_px + 0.5) or 12, "%d px")
 	ui.pos_y:Icon("\u{f338}")
-	ui.opacity = g_look:Slider("di_opacity", 40, 100, 92, "%d%%")
+	ui.opacity = g_look:Slider("di_opacity", 40, 100, 94, "%d%%")
 	ui.opacity:Icon("\u{f043}")
+	ui.idle_opacity = g_look:Slider("di_idle_opacity", 25, 100, 72, "%d%%")
+	ui.idle_opacity:Icon("\u{f06e}")
+	ui.idle_opacity:ToolTip("di_idle_opacity_tip")
 	ui.poll_interval = g_look:Slider("di_poll_interval", 0.2, 2.0, 0.4, "%.1f s")
 	ui.poll_interval:Icon("\u{f021}")
+	ui.reset_pos_btn = g_look:Button("di_reset_pos_btn", reset_positions)
 	ui.debug = g_look:Switch("di_debug", false, "\u{f188}")
 end
 
@@ -1315,8 +1426,10 @@ local function refresh_disabled()
 	ui.bind_prev:Disabled(not on)
 	ui.bind_expand:Disabled(not on)
 	ui.display_mode:Disabled(not on)
+	ui.track_toast:Disabled(not on)
 	ui.lyrics:Disabled(not on)
 	ui.lyrics_separate:Disabled(not lyr)
+	ui.lyrics_karaoke:Disabled(not sep)
 	ui.lyrics_place:Disabled(not sep)
 	ui.lyrics_x:Visible(custom_pos)
 	ui.lyrics_y:Visible(custom_pos)
@@ -1337,7 +1450,9 @@ local function refresh_disabled()
 	ui.pos_x:Disabled(not on)
 	ui.pos_y:Disabled(not on)
 	ui.opacity:Disabled(not on)
+	ui.idle_opacity:Disabled(not on)
 	ui.poll_interval:Disabled(not on)
+	ui.reset_pos_btn:Disabled(not on)
 	ui.debug:Disabled(not on)
 	if not on then
 		state.conn_state = "off"
@@ -1347,7 +1462,22 @@ end
 
 ui.enable:SetCallback(refresh_disabled, true)
 ui.lyrics_separate:SetCallback(refresh_disabled)
-ui.lyrics_place:SetCallback(refresh_disabled)
+ui.lyrics_place:SetCallback(function()
+	storage.lyrics_custom = ui.lyrics_place:Get() == 2
+	refresh_disabled()
+end)
+ui.pos_x:SetCallback(function()
+	storage.island_x_pct = ui.pos_x:Get()
+end)
+ui.pos_y:SetCallback(function()
+	storage.island_y_px = ui.pos_y:Get()
+end)
+ui.lyrics_x:SetCallback(function()
+	storage.lyrics_x_pct = ui.lyrics_x:Get()
+end)
+ui.lyrics_y:SetCallback(function()
+	storage.lyrics_y_px = ui.lyrics_y:Get()
+end)
 ui.cover_accent:SetCallback(function()
 	bridge.apply_accent(state.accent_rgb)
 end)
@@ -1362,7 +1492,7 @@ ui.cover_art:SetCallback(function()
 		state.cover_retry_at = 0
 		bridge.update_cover(state.track)
 	else
-		state.cover_handle = nil
+		bridge.set_cover_handle(nil)
 		state.cover_tag = nil
 	end
 end)
@@ -1393,7 +1523,7 @@ function renderer.ensure_assets()
 		assets.font_norm = Render.LoadFont("Segoe UI", Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.NORMAL)
 	end
 	for name, svg in pairs(SVG) do
-		assets.svg[name] = Render.LoadSvgString(svg, Vec2(48, 48), "di_svg_v3_" .. name)
+		assets.svg[name] = Render.LoadSvgString(svg, Vec2(48, 48), "di_svg_v4_" .. name)
 	end
 end
 
@@ -1442,9 +1572,20 @@ end
 function renderer.draw_cover(x, y, side, rounding, alpha_mul, ar, ag, ab)
 	local pa = Vec2(x, y)
 	local sz = Vec2(side, side)
-	local handle = ui.cover_art:Get() and state.cover_handle or nil
-	if handle then
-		Render.Image(handle, pa, sz, Color(255, 255, 255, renderer.a(255, alpha_mul)), rounding, K.ROUND_ALL)
+	local cx, cy = x + side / 2, y + side / 2
+	Render.CircleGradient(Vec2(cx, cy), side * 0.88, Color(ar, ag, ab, 0), Color(ar, ag, ab, renderer.a(54, alpha_mul)))
+
+	local fade_e = util.ease_out_cubic(state.cover_fade_t)
+	local cur_h = ui.cover_art:Get() and state.cover_handle or nil
+	local prev_h = ui.cover_art:Get() and state.prev_cover_handle or nil
+
+	if prev_h and fade_e < 1 then
+		Render.Image(prev_h, pa, sz, Color(255, 255, 255, renderer.a(255 * (1 - fade_e), alpha_mul)), rounding, K.ROUND_ALL)
+	end
+
+	if cur_h then
+		local cover_a = (prev_h and fade_e < 1) and (255 * fade_e) or 255
+		Render.Image(cur_h, pa, sz, Color(255, 255, 255, renderer.a(cover_a, alpha_mul)), rounding, K.ROUND_ALL)
 	else
 		Render.FilledRect(pa, pa + sz, Color(util.clamp(ar // 3, 20, 90), util.clamp(ag // 3, 20, 90), util.clamp(ab // 3, 20, 90), renderer.a(255, alpha_mul)), rounding, K.ROUND_ALL)
 		local note = assets.svg.note
@@ -1490,11 +1631,12 @@ function renderer.should_expand()
 	local mode = ui.display_mode:Get()
 	if mode == 1 then return false end
 	if mode == 2 then return true end
-	return state.manual_expanded or state.hover_island or state.seeking
+	return state.manual_expanded or state.hover_island or state.seeking or state.drag_target == "island"
 end
 
-function renderer.draw_glass_card(pa, pb, radius, alpha_mul, ar, ag, ab)
-	local bg_alpha = (ui.opacity:Get() / 100) * 244 * alpha_mul
+function renderer.draw_glass_card(pa, pb, radius, alpha_mul, ar, ag, ab, highlight_rim)
+	local focus_op = ui.idle_opacity:Get() + (ui.opacity:Get() - ui.idle_opacity:Get()) * anim.focus
+	local bg_alpha = (focus_op / 100) * 244 * alpha_mul
 	if ui.blur:Get() then
 		Render.Blur(pa, pb, alpha_mul * 0.9, alpha_mul, radius, K.ROUND_ALL)
 	end
@@ -1509,10 +1651,39 @@ function renderer.draw_glass_card(pa, pb, radius, alpha_mul, ar, ag, ab)
 		radius,
 		K.ROUND_ALL
 	)
-	Render.Rect(pa, pb, Color(255, 255, 255, renderer.a(28, alpha_mul)), radius, K.ROUND_ALL, 1)
+	local rim_col = highlight_rim and Color(ar, ag, ab, renderer.a(160, alpha_mul)) or Color(255, 255, 255, renderer.a(28, alpha_mul))
+	Render.Rect(pa, pb, rim_col, radius, K.ROUND_ALL, 1)
 end
 
-function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, lyric_text)
+function renderer.draw_volume_strip(px, py, pw, ph, scale, alpha_mul, ar, ag, ab)
+	local icon_s = 14 * scale
+	local pad_x = 12 * scale
+	local cy = py + ph / 2
+	local icon_h = (state.muted or state.volume == 0) and assets.svg.mute or assets.svg.vol
+	if icon_h and icon_h > 0 then
+		Render.Image(icon_h, Vec2(px + pad_x, cy - icon_s / 2), Vec2(icon_s, icon_s), Color(ar, ag, ab, renderer.a(245, alpha_mul)))
+	end
+	local pct_text = string.format("%d%%", math.floor(util.clamp(state.muted and 0 or state.volume, 0, 100) + 0.5))
+	local fs = K.FONT_CLOCK * scale
+	local sz = Render.TextSize(assets.font_bold, fs, "100%")
+	Render.Text(assets.font_bold, fs, pct_text, Vec2(px + pw - pad_x - Render.TextSize(assets.font_bold, fs, pct_text).x, cy - sz.y / 2), Color(244, 244, 248, renderer.a(245, alpha_mul)))
+
+	local bar_x = px + pad_x + icon_s + 9 * scale
+	local bar_w = math.max(40, pw - pad_x * 2 - icon_s - sz.x - 18 * scale)
+	local bar_h = 5 * scale
+	Render.FilledRect(Vec2(bar_x, cy - bar_h / 2), Vec2(bar_x + bar_w, cy + bar_h / 2), Color(255, 255, 255, renderer.a(48, alpha_mul)), bar_h / 2, K.ROUND_ALL)
+	local fill = util.clamp(anim.vol_fill / 100, 0, 1)
+	if fill > 0.01 then
+		local fw = math.max(bar_h, bar_w * fill)
+		Render.FilledRect(Vec2(bar_x, cy - bar_h / 2), Vec2(bar_x + fw, cy + bar_h / 2), Color(ar, ag, ab, renderer.a(250, alpha_mul)), bar_h / 2, K.ROUND_ALL)
+	end
+end
+
+function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, display_text, is_hint)
+	if anim.vol_alpha > 0.65 then
+		renderer.draw_volume_strip(px, py, pw, ph, scale, alpha_mul * anim.vol_alpha, ar, ag, ab)
+		return
+	end
 	local pad_x = 6 * scale
 	local cover_s = K.COMPACT_COVER * scale
 	local cy = py + ph / 2
@@ -1537,19 +1708,6 @@ function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, lyr
 	local text_x = px + pad_x + cover_s + 8 * scale
 	local max_tw = right_edge - text_x
 	if max_tw > 14 then
-		local display_text = lyric_text
-		local is_hint = false
-		if not display_text or display_text == "" then
-			if state.track and state.track.title ~= "" then
-				display_text = state.track.title
-			elseif state.conn_state == "offline" then
-				display_text = L("di_offline_hint")
-				is_hint = true
-			else
-				display_text = L("di_waiting_track")
-				is_hint = true
-			end
-		end
 		local fs = K.FONT_LYRIC_COMPACT * scale
 		local th = Render.TextSize(assets.font_bold, fs, display_text).y
 		local col = is_hint and Color(165, 170, 178, renderer.a(235, alpha_mul)) or Color(244, 244, 248, renderer.a(250, alpha_mul))
@@ -1625,16 +1783,25 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 
 	local fs_time = K.FONT_TIME * scale
 	local t_left = util.format_time(progress_ms)
-	local t_right = tr and ("-" .. util.format_time(math.max(0, duration_ms - progress_ms))) or "0:00"
+	local t_right
+	if not tr then
+		t_right = "0:00"
+	elseif state.show_remaining then
+		t_right = "-" .. util.format_time(math.max(0, duration_ms - progress_ms))
+	else
+		t_right = util.format_time(duration_ms)
+	end
 	local sz_l = Render.TextSize(assets.font_norm, fs_time, "0:00")
-	local sz_r = Render.TextSize(assets.font_norm, fs_time, "-0:00")
+	local sz_r = Render.TextSize(assets.font_norm, fs_time, state.show_remaining and "-0:00" or "0:00")
 	local bar_x = px + pad_x + sz_l.x + 8 * scale
 	local bar_w = math.max(40, pw - pad_x * 2 - sz_l.x - sz_r.x - 16 * scale)
 	local bar_h = K.PROGRESS_H * scale
 	local bar_cy = cur_y + 7 * scale
 
 	Render.Text(assets.font_norm, fs_time, t_left, Vec2(px + pad_x, bar_cy - sz_l.y / 2), Color(160, 165, 174, renderer.a(225, alpha_mul)))
-	Render.Text(assets.font_norm, fs_time, t_right, Vec2(px + pw - pad_x - sz_r.x, bar_cy - sz_r.y / 2), Color(160, 165, 174, renderer.a(225, alpha_mul)))
+	local r_tx = px + pw - pad_x - sz_r.x
+	local hov_time = tr and renderer.register_hit("time_mode", r_tx - 3 * scale, bar_cy - 8 * scale, sz_r.x + 6 * scale, 16 * scale, mx, my) or false
+	Render.Text(assets.font_norm, fs_time, t_right, Vec2(r_tx, bar_cy - sz_r.y / 2), hov_time and Color(240, 242, 248, renderer.a(255, alpha_mul)) or Color(160, 165, 174, renderer.a(225, alpha_mul)))
 
 	state.seek_rect = tr and { x = bar_x, w = bar_w } or nil
 	local hov_seek = tr and renderer.register_hit("seek", bar_x - 4 * scale, bar_cy - 8 * scale, bar_w + 8 * scale, 16 * scale, mx, my) or false
@@ -1653,6 +1820,17 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 	local gap_btn = 18 * scale
 	local side_s = K.CONTROL_BTN * scale
 	local play_s = K.PLAY_BTN * scale
+
+	if anim.vol_alpha > 0.05 then
+		local vy = py + ph - 12 * scale
+		local vw = pw - pad_x * 2
+		local vx = px + pad_x
+		Render.FilledRect(Vec2(vx, vy - 2 * scale), Vec2(vx + vw, vy + 2 * scale), Color(255, 255, 255, renderer.a(40, alpha_mul * anim.vol_alpha)), 2 * scale, K.ROUND_ALL)
+		local vf = util.clamp(anim.vol_fill / 100, 0, 1)
+		if vf > 0.01 then
+			Render.FilledRect(Vec2(vx, vy - 2 * scale), Vec2(vx + math.max(4 * scale, vw * vf), vy + 2 * scale), Color(ar, ag, ab, renderer.a(245, alpha_mul * anim.vol_alpha)), 2 * scale, K.ROUND_ALL)
+		end
+	end
 
 	local btns = {
 		{ kind = "prev", svg = "prev", cx = center_x - play_s / 2 - gap_btn - side_s / 2, s = side_s, icon = 18 * scale },
@@ -1674,13 +1852,45 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 	end
 end
 
-function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, screen, scale, ar, ag, ab, lines, active_idx)
+function renderer.draw_karaoke_lines(wrapped, panel_x, panel_w, text_top, line_h, fs, alpha_mul, progress, slide_px)
+	local total_w = 0
+	local widths = {}
+	for i = 1, #wrapped do
+		local w = Render.TextSize(assets.font_bold, fs, wrapped[i]).x
+		widths[i] = w
+		total_w = total_w + w
+	end
+	local filled_w = total_w * util.clamp(progress, 0, 1)
+	local acc = 0
+	for i = 1, #wrapped do
+		local wl = wrapped[i]
+		local w = widths[i]
+		local sz = Render.TextSize(assets.font_bold, fs, wl)
+		local lx = panel_x + (panel_w - w) / 2 + 3 * (fs / K.FONT_LYRIC_ACTIVE)
+		local ly = text_top + (i - 1) * line_h + (line_h - sz.y) / 2 + slide_px
+		Render.Text(assets.font_bold, fs, wl, Vec2(lx, ly), Color(235, 238, 246, renderer.a(116, alpha_mul)))
+		local local_fill = util.clamp(filled_w - acc, 0, w)
+		if local_fill > 1 then
+			Render.PushClip(Vec2(lx, ly - 2), Vec2(lx + local_fill, ly + sz.y + 4), true)
+			Render.Text(assets.font_bold, fs, wl, Vec2(lx, ly), Color(255, 255, 255, renderer.a(255, alpha_mul)))
+			Render.PopClip()
+		end
+		acc = acc + w
+	end
+end
+
+function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, screen, scale, ar, ag, ab, lines, active_idx, mx, my, pos_ms)
+	state.lyric_hits = {}
+	state.hover_lyrics = false
+	state.hover_lyric_idx = nil
+	state.hover_lyric_time = nil
+
 	local ldata = state.lyrics_data
 	local has_track = state.track ~= nil and state.track.is_playing
 	local loading = state.track ~= nil and (not ldata or ldata.status == "loading")
 	local has_lines = #lines > 0
 	local master_show = ui.enable:Get() and ui.lyrics:Get() and ui.lyrics_separate:Get() and state.lyrics_open
-	local want_show = master_show and (has_lines or loading) and (not ui.hide_idle:Get() or has_track or Menu.Opened())
+	local want_show = master_show and (has_lines or loading) and (not ui.hide_idle:Get() or has_track or Menu.Opened() or state.drag_target == "lyrics")
 
 	anim.lyr_alpha = util.smooth(anim.lyr_alpha, want_show and 1 or 0, K.ALPHA_SPEED, anim.dt)
 	if anim.lyr_alpha < 0.02 then return end
@@ -1688,7 +1898,8 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	local alpha_mul = anim.lyr_alpha
 	local pad_x = K.LYRICS_PANEL_PAD_X * scale
 	local pad_y = K.LYRICS_PANEL_PAD_Y * scale
-	local panel_w = math.floor(util.clamp(ui.lyrics_width:Get() * scale, 220 * scale, screen.x - 16) + 0.5)
+	local min_panel_w = math.max(ui.lyrics_width:Get() * scale, island_pw)
+	local panel_w = math.floor(util.clamp(min_panel_w, 240 * scale, screen.x - 16) + 0.5)
 	local inner_w = panel_w - pad_x * 2 - 14 * scale
 
 	local vis = util.clamp(ui.lyrics_lines:Get(), 1, 5)
@@ -1696,11 +1907,10 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	local fs_active = K.FONT_LYRIC_ACTIVE * scale
 	local fs_dim = K.FONT_LYRIC_DIM * scale
 	local active_line_h = Render.TextSize(assets.font_bold, fs_active, "Ag").y + 4 * scale
-	local dim_row_h = Render.TextSize(assets.font_norm, fs_dim, "Ag").y + 7 * scale
+	local dim_row_h = Render.TextSize(assets.font_norm, fs_dim, "Ag").y + 9 * scale
 
 	local rows = {}
 	local total_h = pad_y * 2
-
 	if not has_lines then
 		total_h = total_h + active_line_h + 6 * scale
 	else
@@ -1712,12 +1922,12 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 			local txt = entry and entry.text or ""
 			if is_cur and txt ~= "" then
 				local wrapped = util.wrap_text(assets.font_bold, fs_active, txt, inner_w, 2)
-				local block_h = #wrapped * active_line_h + 8 * scale
-				rows[#rows + 1] = { is_cur = true, rel = rel, wrapped = wrapped, h = block_h }
-				total_h = total_h + block_h + 2 * scale
+				local block_h = #wrapped * active_line_h + 10 * scale
+				rows[#rows + 1] = { is_cur = true, rel = rel, li = li, time = entry.time, wrapped = wrapped, h = block_h }
+				total_h = total_h + block_h + 4 * scale
 			else
 				local clamped_txt = txt ~= "" and util.utf8_truncate(assets.font_norm, fs_dim, txt, inner_w + 8 * scale) or ""
-				rows[#rows + 1] = { is_cur = false, rel = rel, text = clamped_txt, h = dim_row_h }
+				rows[#rows + 1] = { is_cur = false, rel = rel, li = li, time = entry and entry.time or nil, text = clamped_txt, h = dim_row_h }
 				total_h = total_h + dim_row_h
 			end
 		end
@@ -1728,10 +1938,15 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 
 	local place = ui.lyrics_place:Get()
 	local px, py
-	if place == 2 then
-		local cx = math.floor(screen.x * (ui.lyrics_x:Get() / 100) + 0.5)
+	if state.drag_target == "lyrics" and state.drag_x and state.drag_y then
+		px = math.floor(util.clamp(state.drag_x, 6, math.max(6, screen.x - panel_w - 6)) + 0.5)
+		py = math.floor(util.clamp(state.drag_y, 6, math.max(6, screen.y - ph - 6)) + 0.5)
+	elseif place == 2 then
+		local x_pct = type(storage.lyrics_x_pct) == "number" and storage.lyrics_x_pct or ui.lyrics_x:Get()
+		local y_px = type(storage.lyrics_y_px) == "number" and storage.lyrics_y_px or ui.lyrics_y:Get()
+		local cx = math.floor(screen.x * (x_pct / 100) + 0.5)
 		px = math.floor(util.clamp(cx - panel_w / 2, 6, math.max(6, screen.x - panel_w - 6)) + 0.5)
-		py = math.floor(util.clamp(ui.lyrics_y:Get(), 6, math.max(6, screen.y - ph - 6)) + 0.5)
+		py = math.floor(util.clamp(y_px, 6, math.max(6, screen.y - ph - 6)) + 0.5)
 	elseif place == 1 then
 		local cx = island_px + island_pw / 2
 		px = math.floor(util.clamp(cx - panel_w / 2, 6, math.max(6, screen.x - panel_w - 6)) + 0.5)
@@ -1742,10 +1957,11 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 		py = math.floor(util.clamp(island_py + island_ph + K.LYRICS_PANEL_GAP * scale, 6, math.max(6, screen.y - ph - 6)) + 0.5)
 	end
 
+	state.lyrics_rect = { x = px, y = py, w = panel_w, h = ph }
+	state.hover_lyrics = not Input.IsInputCaptured() and mx >= px and mx <= px + panel_w and my >= py and my <= py + ph
+
 	local radius = math.min(ph / 2, K.LYRICS_PANEL_RADIUS * scale)
-	local pa = Vec2(px, py)
-	local pb = Vec2(px + panel_w, py + ph)
-	renderer.draw_glass_card(pa, pb, radius, alpha_mul, ar, ag, ab)
+	renderer.draw_glass_card(Vec2(px, py), Vec2(px + panel_w, py + ph), radius, alpha_mul, ar, ag, ab, state.drag_target == "lyrics")
 
 	Render.PushClip(Vec2(px + 4 * scale, py + 2 * scale), Vec2(px + panel_w - 4 * scale, py + ph - 2 * scale), true)
 
@@ -1759,37 +1975,63 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 
 	local slide_e = util.ease_out_cubic(state.lyric_anim_t)
 	local delta_idx = state.active_lyric_idx - state.prev_lyric_idx
-	local slide_px = math.abs(delta_idx) <= 2 and ((1 - slide_e) * delta_idx * dim_row_h * 0.7) or 0
+	local slide_px = math.abs(delta_idx) <= 2 and ((1 - slide_e) * delta_idx * dim_row_h * 0.65) or 0
 
-	local cy = py + pad_y + slide_px
+	local karaoke_prog = 1
+	if ui.lyrics_karaoke:Get() and active_idx >= 1 and lines[active_idx] then
+		local cur_t = lines[active_idx].time
+		local next_t = (active_idx < #lines and lines[active_idx + 1].time) or (state.track and state.track.duration_ms) or (cur_t + 4000)
+		local span = math.max(500, next_t - cur_t)
+		karaoke_prog = util.clamp((pos_ms - cur_t) / span, 0, 1)
+	end
+
+	local cy = py + pad_y
 	for i = 1, #rows do
 		local r = rows[i]
-		if r.is_cur then
-			local hl_x = px + pad_x - 2 * scale
-			local hl_w = panel_w - pad_x * 2 + 4 * scale
-			local hl_h = r.h
-			local hl_y = cy
-			Render.FilledRect(Vec2(hl_x, hl_y), Vec2(hl_x + hl_w, hl_y + hl_h), Color(ar, ag, ab, renderer.a(30, alpha_mul)), 9 * scale, K.ROUND_ALL)
-			local bar_w = math.max(2, math.floor(3 * scale + 0.5))
-			Render.FilledRect(Vec2(hl_x + 4 * scale, hl_y + 6 * scale), Vec2(hl_x + 4 * scale + bar_w, hl_y + hl_h - 6 * scale), Color(ar, ag, ab, renderer.a(235, alpha_mul)), bar_w / 2, K.ROUND_ALL)
-
-			local text_top = hl_y + 4 * scale
-			for wi = 1, #r.wrapped do
-				local wl = r.wrapped[wi]
-				local sz = Render.TextSize(assets.font_bold, fs_active, wl)
-				local lx = px + (panel_w - sz.x) / 2 + 3 * scale
-				local ly = text_top + (wi - 1) * active_line_h + (active_line_h - sz.y) / 2
-				Render.Text(assets.font_bold, fs_active, wl, Vec2(lx, ly), Color(252, 252, 255, renderer.a(255, alpha_mul)))
+		local row_x = px + pad_x - 2 * scale
+		local row_w = panel_w - pad_x * 2 + 4 * scale
+		local is_hov = false
+		if r.time ~= nil and r.text ~= "" and not util.alt_down() and not Input.IsInputCaptured() then
+			is_hov = mx >= row_x and mx <= row_x + row_w and my >= cy and my <= cy + r.h
+			if is_hov then
+				state.hover_lyric_idx = r.li
+				state.hover_lyric_time = r.time
 			end
-			cy = cy + r.h + 2 * scale
+			state.lyric_hits[#state.lyric_hits + 1] = { x = row_x, y = cy, w = row_w, h = r.h, time = r.time, idx = r.li }
+		end
+
+		if r.is_cur then
+			local hl_y = cy
+			local bar_alpha = 235 * (0.45 + 0.55 * slide_e)
+			Render.FilledRect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 44 or 30, alpha_mul)), 9 * scale, K.ROUND_ALL)
+			local bar_w = math.max(2, math.floor(3 * scale + 0.5))
+			Render.FilledRect(Vec2(row_x + 4 * scale, hl_y + 7 * scale), Vec2(row_x + 4 * scale + bar_w, hl_y + r.h - 7 * scale), Color(ar, ag, ab, renderer.a(bar_alpha, alpha_mul)), bar_w / 2, K.ROUND_ALL)
+
+			local text_top = hl_y + 5 * scale
+			if ui.lyrics_karaoke:Get() and ldata and ldata.status == "synced" then
+				renderer.draw_karaoke_lines(r.wrapped, px, panel_w, text_top, active_line_h, fs_active, alpha_mul, karaoke_prog, slide_px * 0.4)
+			else
+				for wi = 1, #r.wrapped do
+					local wl = r.wrapped[wi]
+					local sz = Render.TextSize(assets.font_bold, fs_active, wl)
+					local lx = px + (panel_w - sz.x) / 2 + 3 * scale
+					local ly = text_top + (wi - 1) * active_line_h + (active_line_h - sz.y) / 2 + slide_px * 0.4
+					Render.Text(assets.font_bold, fs_active, wl, Vec2(lx, ly), Color(252, 252, 255, renderer.a(255, alpha_mul)))
+				end
+			end
+			cy = cy + r.h + 4 * scale
 		else
 			if r.text ~= "" then
+				if is_hov then
+					Render.FilledRect(Vec2(row_x, cy + 1 * scale), Vec2(row_x + row_w, cy + r.h - 1 * scale), Color(255, 255, 255, renderer.a(18, alpha_mul)), 7 * scale, K.ROUND_ALL)
+				end
 				local dist = math.abs(r.rel)
-				local line_a = math.max(76, 175 - dist * 46)
+				local line_a = is_hov and 245 or math.max(76, 175 - dist * 46)
+				local col = is_hov and Color(244, 246, 252, renderer.a(line_a, alpha_mul)) or Color(178, 182, 192, renderer.a(line_a, alpha_mul))
 				local sz = Render.TextSize(assets.font_norm, fs_dim, r.text)
 				local lx = px + (panel_w - sz.x) / 2
-				local ly = cy + (r.h - sz.y) / 2
-				Render.Text(assets.font_norm, fs_dim, r.text, Vec2(lx, ly), Color(178, 182, 192, renderer.a(line_a, alpha_mul)))
+				local ly = cy + (r.h - sz.y) / 2 + slide_px * 0.4
+				Render.Text(assets.font_norm, fs_dim, r.text, Vec2(lx, ly), col)
 			end
 			cy = cy + r.h
 		end
@@ -1825,19 +2067,32 @@ function script.OnFrame()
 	local dt = math.min(0.1, GlobalVars.GetAbsFrameTime())
 	anim.dt = dt
 
+	local now = chronos.nanotime()
 	if state.track and state.track.is_playing then
 		state.eq_phase = state.eq_phase + dt
 	end
+	if state.cover_fade_t < 1 then
+		state.cover_fade_t = math.min(1, state.cover_fade_t + dt / K.COVER_FADE_TIME)
+	end
+
+	local vol_active = now < state.volume_hud_until
+	anim.vol_alpha = util.smooth(anim.vol_alpha, vol_active and 1 or 0, 14, dt)
+	anim.vol_fill = util.smooth(anim.vol_fill, state.muted and 0 or math.max(0, state.volume), 18, dt)
 
 	local has_active = state.track ~= nil and state.track.is_playing
-	local should_show = (not ui.hide_idle:Get()) or has_active or Menu.Opened() or state.manual_expanded or state.hover_island
+	local toast_active = now < state.toast_until and state.track ~= nil
+	local should_show = (not ui.hide_idle:Get()) or has_active or Menu.Opened() or state.manual_expanded or state.hover_island or state.drag_target ~= nil or toast_active
 	anim.alpha = util.smooth(anim.alpha, should_show and 1 or 0, K.ALPHA_SPEED, dt)
 	if anim.alpha < 0.02 then
 		state.hover_island = false
+		state.hover_lyrics = false
 		state.hover_kind = nil
 		anim.lyr_alpha = util.smooth(anim.lyr_alpha, 0, K.ALPHA_SPEED, dt)
 		return
 	end
+
+	local focused = state.hover_island or state.hover_lyrics or state.manual_expanded or state.seeking or state.drag_target ~= nil or toast_active or vol_active or Menu.Opened()
+	anim.focus = util.smooth(anim.focus, focused and 1 or 0, K.FOCUS_SPEED, dt)
 
 	anim.accent_r = util.smooth(anim.accent_r, anim.target_r, K.COLOR_SPEED, dt)
 	anim.accent_g = util.smooth(anim.accent_g, anim.target_g, K.COLOR_SPEED, dt)
@@ -1849,8 +2104,8 @@ function script.OnFrame()
 	local lines = (state.lyrics_data and state.lyrics_data.lines) or {}
 	local active_idx = 0
 	local cur_lyric_text = nil
+	local pos_ms = bridge.current_progress_ms() + ui.lyrics_offset:Get()
 	if ui.lyrics:Get() and state.track and #lines > 0 then
-		local pos_ms = bridge.current_progress_ms() + ui.lyrics_offset:Get()
 		active_idx = bridge.find_lyric_index(lines, pos_ms)
 		if active_idx ~= state.active_lyric_idx then
 			state.prev_lyric_idx = state.active_lyric_idx
@@ -1876,6 +2131,22 @@ function script.OnFrame()
 	end
 
 	local eq_w = renderer.get_eq_width(scale)
+	local compact_text = ""
+	local compact_is_hint = false
+	if toast_active and state.track then
+		compact_text = (state.track.artist ~= "" and (state.track.artist .. " - ") or "") .. state.track.title
+	elseif ui.lyrics:Get() and ui.lyrics_compact:Get() and (not separate_visible) and cur_lyric_text and cur_lyric_text ~= "" then
+		compact_text = cur_lyric_text
+	elseif state.track and state.track.title ~= "" then
+		compact_text = state.track.title
+	elseif state.conn_state == "offline" then
+		compact_text = L("di_offline_hint")
+		compact_is_hint = true
+	else
+		compact_text = L("di_waiting_track")
+		compact_is_hint = true
+	end
+
 	local target_w, target_h
 	if want_expand then
 		local title = state.track and state.track.title or L("di_waiting_track")
@@ -1888,13 +2159,12 @@ function script.OnFrame()
 		local auto_w = K.EXPANDED_PAD_X * 2 * scale + K.EXPANDED_COVER * scale + 12 * scale + math.max(need_title_w, need_sub_w) + right_chrome + 8 * scale
 		target_w = util.clamp(auto_w, K.EXPANDED_MIN_W * scale, K.EXPANDED_MAX_W * scale)
 		target_h = (K.EXPANDED_PAD_Y * 2 + K.EXPANDED_COVER + 11 + 14 + 14 + K.PLAY_BTN + 2) * scale
+	elseif anim.vol_alpha > 0.65 then
+		target_h = 2 * math.floor(K.COMPACT_H * scale / 2 + 0.5)
+		target_w = 210 * scale
 	else
-		local use_lyric = ui.lyrics:Get() and ui.lyrics_compact:Get() and (not separate_visible) and cur_lyric_text and cur_lyric_text ~= ""
-		local text_src = use_lyric and cur_lyric_text or (state.track and state.track.title) or (state.conn_state == "offline" and L("di_offline_hint") or L("di_waiting_track"))
-		local text_w = 0
-		if text_src ~= "" then
-			text_w = math.min(Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, text_src).x + 14 * scale, ui.lyric_width:Get() * scale)
-		end
+		local max_text_w = toast_active and math.max(ui.lyric_width:Get(), 360) * scale or ui.lyric_width:Get() * scale
+		local text_w = compact_text ~= "" and math.min(Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, compact_text).x + 14 * scale, max_text_w) or 0
 		target_h = 2 * math.floor(K.COMPACT_H * scale / 2 + 0.5)
 		target_w = math.max(K.COMPACT_MIN_W * scale, 6 * scale + K.COMPACT_COVER * scale + 8 * scale + text_w + clock_extra + eq_w + 14 * scale)
 	end
@@ -1905,11 +2175,22 @@ function script.OnFrame()
 	local ph = renderer.tween_dim("h", "h_from", "h_to", "h_t", target_h, K.HEIGHT_TIME)
 
 	local screen = Render.ScreenSize()
-	local cx = math.floor(screen.x * (ui.pos_x:Get() / 100) + 0.5)
-	local px = math.floor(util.clamp(cx - pw / 2, 6, math.max(6, screen.x - pw - 6)) + 0.5)
-	local py = math.floor(ui.pos_y:Get() + 0.5)
-
 	local mx, my = Input.GetCursorPos()
+
+	if state.drag_target ~= nil then
+		state.drag_x = mx - state.drag_off_x
+		state.drag_y = my - state.drag_off_y
+	end
+
+	local px, py
+	if state.drag_target == "island" and state.drag_x and state.drag_y then
+		px = math.floor(util.clamp(state.drag_x, 6, math.max(6, screen.x - pw - 6)) + 0.5)
+		py = math.floor(util.clamp(state.drag_y, 6, math.max(6, screen.y - ph - 6)) + 0.5)
+	else
+		px, py = get_island_origin(pw, screen)
+	end
+	state.island_rect = { x = px, y = py, w = pw, h = ph }
+
 	local pad_hov = state.hover_island and (6 * scale) or 0
 	state.hover_island = not Input.IsInputCaptured()
 		and mx >= px - pad_hov and mx <= px + pw + pad_hov
@@ -1919,7 +2200,7 @@ function script.OnFrame()
 	local radius = math.min(ph / 2, K.EXPANDED_RADIUS * scale)
 	local pa = Vec2(px, py)
 	local pb = Vec2(px + pw, py + ph)
-	renderer.draw_glass_card(pa, pb, radius, anim.alpha, ar, ag, ab)
+	renderer.draw_glass_card(pa, pb, radius, anim.alpha, ar, ag, ab, state.drag_target == "island")
 
 	Render.PushClip(pa, pb, true)
 	if anim.expand > 0.5 then
@@ -1927,12 +2208,11 @@ function script.OnFrame()
 		renderer.draw_expanded(px, py, pw, ph, scale, content_a, ar, ag, ab, mx, my)
 	else
 		local content_a = anim.alpha * util.clamp((0.5 - anim.expand) * 2, 0, 1)
-		local compact_lyr = (ui.lyrics:Get() and ui.lyrics_compact:Get() and not separate_visible) and cur_lyric_text or nil
-		renderer.draw_compact(px, py, pw, ph, scale, content_a, ar, ag, ab, compact_lyr)
+		renderer.draw_compact(px, py, pw, ph, scale, content_a, ar, ag, ab, compact_text, compact_is_hint)
 	end
 	Render.PopClip()
 
-	renderer.draw_lyrics_panel(px, py, pw, ph, screen, scale, ar, ag, ab, lines, active_idx)
+	renderer.draw_lyrics_panel(px, py, pw, ph, screen, scale, ar, ag, ab, lines, active_idx, mx, my, pos_ms)
 
 	if state.seeking and state.seek_rect and state.track then
 		local r = state.seek_rect
@@ -1943,16 +2223,56 @@ function script.OnFrame()
 end
 
 function script.OnKeyEvent(data)
+	if not ui.enable:Get() then return true end
+
+	if data.key == Enum.ButtonCode.KEY_MWHEELUP or data.key == Enum.ButtonCode.KEY_MWHEELDOWN then
+		if data.event == Enum.EKeyEvent.EKeyEvent_KEY_DOWN and state.hover_island and not Input.IsInputCaptured() then
+			bridge.adjust_volume(data.key == Enum.ButtonCode.KEY_MWHEELUP and K.VOLUME_STEP or -K.VOLUME_STEP)
+			return false
+		end
+		return true
+	end
+
 	if data.key ~= Enum.ButtonCode.KEY_MOUSE1 then return true end
 	if data.event == Enum.EKeyEvent.EKeyEvent_KEY_DOWN then
-		if ui.enable:Get() and state.hover_island and not Input.IsInputCaptured() then
+		if Input.IsInputCaptured() then return true end
+		local mx, my = Input.GetCursorPos()
+		if util.alt_down() then
+			if state.hover_island then
+				state.drag_target = "island"
+				state.drag_off_x = mx - state.island_rect.x
+				state.drag_off_y = my - state.island_rect.y
+				state.drag_x = state.island_rect.x
+				state.drag_y = state.island_rect.y
+				state.swallow = true
+				return false
+			elseif state.hover_lyrics then
+				state.drag_target = "lyrics"
+				state.drag_off_x = mx - state.lyrics_rect.x
+				state.drag_off_y = my - state.lyrics_rect.y
+				state.drag_x = state.lyrics_rect.x
+				state.drag_y = state.lyrics_rect.y
+				state.swallow = true
+				return false
+			end
+		end
+
+		if state.hover_lyric_time ~= nil and state.track then
+			bridge.send_control("seek", state.hover_lyric_time)
+			state.swallow = true
+			return false
+		end
+
+		if state.hover_island then
 			local kind = state.hover_kind
 			if kind == "prev" or kind == "next" or kind == "toggle" then
 				bridge.send_control(kind)
 			elseif kind == "lyrics" then
 				state.lyrics_open = not state.lyrics_open
+			elseif kind == "time_mode" then
+				state.show_remaining = not state.show_remaining
+				storage.show_remaining = state.show_remaining
 			elseif kind == "seek" and state.track and state.seek_rect then
-				local mx = Input.GetCursorPos()
 				local r = state.seek_rect
 				local f = util.clamp((mx - r.x) / math.max(1, r.w), 0, 1)
 				state.seeking = true
@@ -1965,6 +2285,30 @@ function script.OnKeyEvent(data)
 			return false
 		end
 	elseif data.event == Enum.EKeyEvent.EKeyEvent_KEY_UP then
+		if state.drag_target ~= nil then
+			local screen = Render.ScreenSize()
+			if state.drag_target == "island" then
+				local x_pct = util.clamp(math.floor(((state.island_rect.x + state.island_rect.w / 2) / math.max(1, screen.x)) * 100 + 0.5), 0, 100)
+				local y_px = util.clamp(math.floor(state.island_rect.y + 0.5), 0, 600)
+				storage.island_x_pct = x_pct
+				storage.island_y_px = y_px
+				ui.pos_x:Set(x_pct)
+				ui.pos_y:Set(y_px)
+			elseif state.drag_target == "lyrics" then
+				local x_pct = util.clamp(math.floor(((state.lyrics_rect.x + state.lyrics_rect.w / 2) / math.max(1, screen.x)) * 100 + 0.5), 0, 100)
+				local y_px = util.clamp(math.floor(state.lyrics_rect.y + 0.5), 0, 1000)
+				storage.lyrics_custom = true
+				storage.lyrics_x_pct = x_pct
+				storage.lyrics_y_px = y_px
+				ui.lyrics_place:Set(2)
+				ui.lyrics_x:Set(x_pct)
+				ui.lyrics_y:Set(y_px)
+				refresh_disabled()
+			end
+			state.drag_target = nil
+			state.drag_x = nil
+			state.drag_y = nil
+		end
 		if state.seeking then
 			state.seeking = false
 			if state.track then
@@ -1981,8 +2325,12 @@ end
 
 function script.OnGameEnd()
 	state.hover_island = false
+	state.hover_lyrics = false
 	state.hover_kind = nil
+	state.hover_lyric_idx = nil
+	state.hover_lyric_time = nil
 	state.seek_rect = nil
+	state.drag_target = nil
 	state.swallow = false
 	state.seeking = false
 end
