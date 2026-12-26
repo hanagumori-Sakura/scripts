@@ -382,6 +382,16 @@ local localization = qLocalization.new({
 		di_lyrics = "Synced lyrics",
 		di_gear_lyrics = "Lyrics settings",
 		di_lyrics_separate = "Separate lyrics card",
+		di_lyrics_mode = "Lyrics layout",
+		di_lyr_full = "Full card",
+		di_lyr_sub = "Subtitles (1 line)",
+		di_lyrics_align = "Text align",
+		di_lyr_center = "Center",
+		di_lyr_left = "Left",
+		di_lyrics_font_size = "Font size",
+		di_lyrics_auto_width = "Auto card width",
+		di_lyrics_auto_width_tip = "Smoothly fits the card width to the current line.",
+		di_lyrics_reload_btn = "Reload lyrics",
 		di_lyrics_karaoke = "Karaoke fill",
 		di_lyrics_place = "Card position",
 		di_lyr_below = "Below island",
@@ -470,6 +480,16 @@ local localization = qLocalization.new({
 		di_lyrics = "Синхронизированный текст",
 		di_gear_lyrics = "Настройки текста",
 		di_lyrics_separate = "Отдельная карточка текста",
+		di_lyrics_mode = "Вид текста",
+		di_lyr_full = "Полная карточка",
+		di_lyr_sub = "Субтитры (1 строка)",
+		di_lyrics_align = "Выравнивание",
+		di_lyr_center = "По центру",
+		di_lyr_left = "Слева",
+		di_lyrics_font_size = "Размер шрифта",
+		di_lyrics_auto_width = "Автоширина карточки",
+		di_lyrics_auto_width_tip = "Плавно подгоняет ширину под длину текущей строки.",
+		di_lyrics_reload_btn = "Перезагрузить текст",
 		di_lyrics_karaoke = "Караоке-подсветка",
 		di_lyrics_place = "Позиция карточки",
 		di_lyr_below = "Под островом",
@@ -696,6 +716,10 @@ local anim = {
 	lyr_h_from = 0,
 	lyr_h_to = 0,
 	lyr_h_t = 1,
+	lyr_w = nil,
+	lyr_w_from = 0,
+	lyr_w_to = 0,
+	lyr_w_t = 1,
 	alpha = 0,
 	lyr_alpha = 0,
 	focus = 1,
@@ -795,6 +819,16 @@ function util.utf8_truncate(font, size, text, max_w)
 		cur, last_ok = next_s, next_s
 	end
 	return (last_ok:gsub("%s+$", "")) .. ell
+end
+
+function util.split_lyric_pair(text)
+	if type(text) ~= "string" then return "", nil end
+	local nl = text:find("\n", 1, true)
+	if not nl then return text, nil end
+	local main_t = text:sub(1, nl - 1)
+	local sub_t = text:sub(nl + 1)
+	if sub_t == "" then sub_t = nil end
+	return main_t, sub_t
 end
 
 function util.wrap_text(font, size, text, max_w, max_lines)
@@ -1182,17 +1216,23 @@ function bridge.store_lyrics(key, status, raw_lines)
 	end
 end
 
-function bridge.request_lyrics(key)
+function bridge.request_lyrics(key, force_refresh)
 	if not ui.lyrics:Get() or type(key) ~= "string" or key == "" then return end
 	state.lyrics_key = key
-	local cached = state.lyrics_cache[key]
-	if cached then
-		state.lyrics_data = cached
-		return
+	if force_refresh then
+		state.lyrics_cache[key] = nil
+		state.lyrics_data = { status = "loading", lines = {} }
+	else
+		local cached = state.lyrics_cache[key]
+		if cached then
+			state.lyrics_data = cached
+			return
+		end
 	end
 	if state.lyrics_busy then return end
 	state.lyrics_busy = true
 	local url = bridge.base_url() .. "/lyrics?key=" .. util.url_encode(key)
+	if force_refresh then url = url .. "&refresh=1" end
 	HTTP.Request("GET", url, { timeout = 4 }, function(res)
 		state.lyrics_busy = false
 		local code = tonumber(res and res.code)
@@ -1510,6 +1550,14 @@ do
 	ui.lyrics = g_disp:Switch("di_lyrics", true, "\u{f036}")
 	local g_lyrics = ui.lyrics:Gear("di_gear_lyrics")
 	ui.lyrics_separate = g_lyrics:Switch("di_lyrics_separate", true, "\u{f24d}")
+	ui.lyrics_mode = g_lyrics:Combo("di_lyrics_mode", { "di_lyr_full", "di_lyr_sub" }, 0)
+	ui.lyrics_mode:Icon("\u{f031}")
+	ui.lyrics_align = g_lyrics:Combo("di_lyrics_align", { "di_lyr_center", "di_lyr_left" }, 0)
+	ui.lyrics_align:Icon("\u{f037}")
+	ui.lyrics_font_size = g_lyrics:Slider("di_lyrics_font_size", 10, 20, 13, "%d px")
+	ui.lyrics_font_size:Icon("\u{f034}")
+	ui.lyrics_auto_width = g_lyrics:Switch("di_lyrics_auto_width", true, "\u{f337}")
+	ui.lyrics_auto_width:ToolTip("di_lyrics_auto_width_tip")
 	ui.lyrics_karaoke = g_lyrics:Switch("di_lyrics_karaoke", true, "\u{f130}")
 	ui.lyrics_place = g_lyrics:Combo("di_lyrics_place", { "di_lyr_below", "di_lyr_above", "di_lyr_custom" }, storage.lyrics_custom and 2 or 0)
 	ui.lyrics_place:Icon("\u{f3c5}")
@@ -1528,6 +1576,11 @@ do
 	ui.lyrics_offset:ToolTip("di_lyrics_offset_tip")
 	ui.lyric_width = g_lyrics:Slider("di_lyric_width", 180, 540, 380, "%d px")
 	ui.lyric_width:Icon("\u{f065}")
+	ui.lyrics_reload_btn = g_lyrics:Button("di_lyrics_reload_btn", function()
+		if state.track and state.track.key ~= "" then
+			bridge.request_lyrics(state.track.key, true)
+		end
+	end)
 
 	ui.cover_art = g_disp:Switch("di_cover_art", true, "\u{f03e}")
 	ui.cover_accent = g_disp:Switch("di_cover_accent", true, "\u{f53f}")
@@ -1603,7 +1656,12 @@ local function refresh_disabled()
 	ui.display_mode:Disabled(not on)
 	ui.lyrics:Disabled(not on)
 	ui.lyrics_separate:Disabled(not lyr)
+	ui.lyrics_mode:Disabled(not sep)
+	ui.lyrics_align:Disabled(not sep)
+	ui.lyrics_font_size:Disabled(not sep)
+	ui.lyrics_auto_width:Disabled(not sep)
 	ui.lyrics_karaoke:Disabled(not sep)
+	ui.lyrics_reload_btn:Disabled(not lyr)
 	ui.lyrics_place:Disabled(not sep)
 	ui.lyrics_x:Visible(custom_pos)
 	ui.lyrics_y:Visible(custom_pos)
@@ -2319,7 +2377,7 @@ function renderer.draw_expanded(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, mx
 	end
 end
 
-function renderer.draw_karaoke_lines(wrapped, panel_x, panel_w, text_top, line_h, fs, alpha_mul, progress, slide_px)
+function renderer.draw_karaoke_lines(wrapped, panel_x, panel_w, text_top, line_h, fs, alpha_mul, progress, slide_px, align_left, left_x)
 	local total_w = 0
 	local widths = {}
 	for i = 1, #wrapped do
@@ -2333,7 +2391,7 @@ function renderer.draw_karaoke_lines(wrapped, panel_x, panel_w, text_top, line_h
 	for i = 1, #wrapped do
 		local wl = wrapped[i]
 		local w = widths[i]
-		local lx = panel_x + (panel_w - w) / 2
+		local lx = align_left and left_x or (panel_x + (panel_w - w) / 2)
 		local ly = text_top + (i - 1) * line_h + (line_h - sz_h) / 2 + slide_px
 		Render.Text(assets.font_bold, fs, wl, Vec2(lx, ly), Color(235, 238, 246, renderer.a(116, alpha_mul)))
 		local local_fill = util.clamp(filled_w - acc, 0, w)
@@ -2343,6 +2401,20 @@ function renderer.draw_karaoke_lines(wrapped, panel_x, panel_w, text_top, line_h
 			Render.PopClip()
 		end
 		acc = acc + w
+	end
+end
+
+function renderer.draw_break_dots(cx, cy, scale, alpha_mul, ar, ag, ab)
+	local t = state.eq_phase * 2.4
+	local r_base = 3.2 * scale
+	local gap = 11 * scale
+	for i = -1, 1 do
+		local phase = (t - (i + 1) * 0.45) % 3.0
+		local pulse = 0.35 + 0.65 * math.max(0, math.sin(util.clamp(phase / 1.4, 0, 1) * math.pi))
+		local dx = cx + i * gap
+		local r = r_base * (0.78 + 0.34 * pulse)
+		local a = renderer.a(95 + 160 * pulse, alpha_mul)
+		Render.FilledCircle(Vec2(dx, cy), r, Color(ar, ag, ab, a))
 	end
 end
 
@@ -2418,21 +2490,75 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	if anim.lyr_alpha < 0.02 then return end
 
 	local alpha_mul = anim.lyr_alpha
-	local pad_x = K.LYRICS_PANEL_PAD_X * scale
-	local pad_y = K.LYRICS_PANEL_PAD_Y * scale
+	local sub_mode = ui.lyrics_mode:Get() == 1
+	local align_left = ui.lyrics_align:Get() == 1
+	local pad_x = (sub_mode and 16 or K.LYRICS_PANEL_PAD_X) * scale
+	local pad_y = (sub_mode and 9 or K.LYRICS_PANEL_PAD_Y) * scale
 	local active_gap = K.LYRICS_ACTIVE_GAP * scale
 	local pill_pad_x = K.LYRICS_PILL_PAD_X * scale
-	local min_panel_w = math.max(ui.lyrics_width:Get() * scale, island_pw)
-	local panel_w = math.floor(util.clamp(min_panel_w, 240 * scale, screen.x - 16) + 0.5)
-	local inner_w = panel_w - pad_x * 2 - pill_pad_x * 2
+	local max_panel_w = math.floor(util.clamp(math.max(ui.lyrics_width:Get() * scale, sub_mode and 200 * scale or island_pw), 220 * scale, screen.x - 16) + 0.5)
 
-	local vis = util.clamp(ui.lyrics_lines:Get(), 1, 5)
-	local center_slot = math.floor((vis - 1) / 2)
-	local fs_active = K.FONT_LYRIC_ACTIVE * scale
-	local fs_dim = K.FONT_LYRIC_DIM * scale
+	local base_fs = ui.lyrics_font_size:Get()
+	local fs_active = base_fs * scale
+	local fs_pair = math.max(9, base_fs - 2.5) * scale
+	local fs_dim = math.max(9, base_fs - 2) * scale
+	local fs_far = math.max(8.5, base_fs - 3) * scale
 	local active_line_h = Render.TextSize(assets.font_bold, fs_active, "Ag").y + 4 * scale
+	local pair_line_h = Render.TextSize(assets.font_norm, fs_pair, "Ag").y + 2 * scale
 	local dim_sz_h = Render.TextSize(assets.font_norm, fs_dim, "Ag").y
 	local dim_row_h = dim_sz_h + 6 * scale
+
+	local is_break = false
+	if has_lines and ldata and ldata.status == "synced" then
+		if active_idx == 0 and lines[1].time > 2500 then
+			is_break = true
+		elseif active_idx >= 1 then
+			local cur_entry = lines[active_idx]
+			local main_c = util.split_lyric_pair(cur_entry.text)
+			if main_c == "" then
+				is_break = true
+			elseif active_idx < #lines then
+				local gap = lines[active_idx + 1].time - cur_entry.time
+				if gap > 6000 and (pos_ms - cur_entry.time) > math.min(5000, gap * 0.55) and (lines[active_idx + 1].time - pos_ms) > 1500 then
+					is_break = true
+				end
+			end
+		end
+	end
+
+	local target_w = max_panel_w
+	if ui.lyrics_auto_width:Get() and has_lines then
+		local widest = 0
+		if is_break then
+			widest = 80 * scale
+		elseif active_idx >= 1 and lines[active_idx] then
+			local m_txt, s_txt = util.split_lyric_pair(lines[active_idx].text)
+			if m_txt ~= "" then
+				widest = math.max(widest, Render.TextSize(assets.font_bold, fs_active, m_txt).x)
+			end
+			if s_txt then
+				widest = math.max(widest, Render.TextSize(assets.font_norm, fs_pair, s_txt).x)
+			end
+		end
+		if not sub_mode and active_idx >= 1 then
+			for off = -1, 1, 2 do
+				local ne = lines[active_idx + off]
+				if ne and ne.text ~= "" then
+					local nm = util.split_lyric_pair(ne.text)
+					widest = math.max(widest, Render.TextSize(assets.font_norm, fs_dim, nm).x)
+				end
+			end
+		end
+		local fit_w = widest + pad_x * 2 + pill_pad_x * 2 + 6 * scale
+		local min_w = sub_mode and (120 * scale) or math.min(max_panel_w, math.max(240 * scale, island_pw * 0.9))
+		target_w = math.floor(util.clamp(fit_w, min_w, max_panel_w) + 0.5)
+	end
+	target_w = 2 * math.floor(target_w / 2 + 0.5)
+	local panel_w = math.floor(renderer.tween_dim("lyr_w", "lyr_w_from", "lyr_w_to", "lyr_w_t", target_w, K.WIDTH_TIME) + 0.5)
+	local inner_w = math.max(60, panel_w - pad_x * 2 - pill_pad_x * 2)
+
+	local vis = sub_mode and 1 or util.clamp(ui.lyrics_lines:Get(), 1, 5)
+	local center_slot = math.floor((vis - 1) / 2)
 
 	local rows = {}
 	if has_lines then
@@ -2440,22 +2566,29 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 			local rel = slot - center_slot
 			local li = active_idx + rel
 			local entry = li >= 1 and li <= #lines and lines[li] or nil
-			local is_cur = active_idx >= 1 and rel == 0
-			local txt = entry and entry.text or ""
-			if is_cur and txt ~= "" then
-				local wrapped = util.wrap_text(assets.font_bold, fs_active, txt, inner_w, 2)
-				local block_h = #wrapped * active_line_h + 12 * scale
-				rows[#rows + 1] = { is_cur = true, rel = rel, li = li, time = entry.time, wrapped = wrapped, h = block_h }
-			elseif txt ~= "" then
-				local clamped_txt = util.utf8_truncate(assets.font_norm, fs_dim, txt, inner_w + pill_pad_x)
-				rows[#rows + 1] = { is_cur = false, rel = rel, li = li, time = entry and entry.time or nil, text = clamped_txt, h = dim_row_h }
+			local is_cur = (rel == 0) and (active_idx >= 1 or is_break)
+			if is_cur and is_break then
+				local bh = active_line_h + (sub_mode and 6 or 12) * scale
+				rows[#rows + 1] = { is_cur = true, is_break = true, rel = 0, li = li, time = entry and entry.time or nil, h = bh }
+			elseif entry then
+				local m_txt, s_txt = util.split_lyric_pair(entry.text)
+				if is_cur and m_txt ~= "" then
+					local wrapped = util.wrap_text(assets.font_bold, fs_active, m_txt, inner_w, 2)
+					local sub_clamped = s_txt and util.utf8_truncate(assets.font_norm, fs_pair, s_txt, inner_w) or nil
+					local block_h = #wrapped * active_line_h + (sub_clamped and (pair_line_h + 2 * scale) or 0) + (sub_mode and 4 or 12) * scale
+					rows[#rows + 1] = { is_cur = true, rel = rel, li = li, time = entry.time, wrapped = wrapped, sub_text = sub_clamped, h = block_h }
+				elseif not sub_mode and m_txt ~= "" then
+					local row_fs = math.abs(rel) >= 2 and fs_far or fs_dim
+					local clamped_txt = util.utf8_truncate(assets.font_norm, row_fs, m_txt, inner_w + pill_pad_x)
+					rows[#rows + 1] = { is_cur = false, rel = rel, li = li, time = entry.time, text = clamped_txt, fs = row_fs, h = dim_row_h }
+				end
 			end
 		end
 	end
 
 	local total_h = pad_y * 2
 	if not has_lines or #rows == 0 then
-		total_h = total_h + active_line_h + 8 * scale
+		total_h = total_h + active_line_h + (sub_mode and 4 or 8) * scale
 	else
 		for i = 1, #rows do
 			local r = rows[i]
@@ -2539,22 +2672,37 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 		if r.is_cur then
 			local hl_y = cy + slide_px * 0.4
 			local bar_alpha = 235 * (0.45 + 0.55 * slide_e)
-			Render.FilledRect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 42 or 26, alpha_mul)), 9 * scale, K.ROUND_ALL)
-			Render.Rect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 64 or 38, alpha_mul)), 9 * scale, K.ROUND_ALL, 1)
-			local bar_w = math.max(2, math.floor(3 * scale + 0.5))
-			Render.FilledRect(Vec2(row_x + 5 * scale, hl_y + 7 * scale), Vec2(row_x + 5 * scale + bar_w, hl_y + r.h - 7 * scale), Color(ar, ag, ab, renderer.a(bar_alpha, alpha_mul)), bar_w / 2, K.ROUND_ALL)
+			if not sub_mode then
+				Render.FilledRect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 42 or 26, alpha_mul)), 9 * scale, K.ROUND_ALL)
+				Render.Rect(Vec2(row_x, hl_y), Vec2(row_x + row_w, hl_y + r.h), Color(ar, ag, ab, renderer.a(is_hov and 64 or 38, alpha_mul)), 9 * scale, K.ROUND_ALL, 1)
+				local bar_w = math.max(2, math.floor(3 * scale + 0.5))
+				Render.FilledRect(Vec2(row_x + 5 * scale, hl_y + 7 * scale), Vec2(row_x + 5 * scale + bar_w, hl_y + r.h - 7 * scale), Color(ar, ag, ab, renderer.a(bar_alpha, alpha_mul)), bar_w / 2, K.ROUND_ALL)
+			end
 
-			local text_top = hl_y + 6 * scale
-			if ui.lyrics_karaoke:Get() and ldata and ldata.status == "synced" then
-				renderer.draw_karaoke_lines(r.wrapped, px, panel_w, text_top, active_line_h, fs_active, alpha_mul, karaoke_prog, 0)
+			local text_left_x = row_x + pill_pad_x
+			if r.is_break then
+				local dot_cx = align_left and (text_left_x + 18 * scale) or (px + panel_w / 2)
+				renderer.draw_break_dots(dot_cx, hl_y + r.h / 2, scale, alpha_mul, ar, ag, ab)
 			else
-				local sz_h = Render.TextSize(assets.font_bold, fs_active, "Ag").y
-				for wi = 1, #r.wrapped do
-					local wl = r.wrapped[wi]
-					local w = Render.TextSize(assets.font_bold, fs_active, wl).x
-					local lx = px + (panel_w - w) / 2
-					local ly = text_top + (wi - 1) * active_line_h + (active_line_h - sz_h) / 2
-					Render.Text(assets.font_bold, fs_active, wl, Vec2(lx, ly), Color(252, 252, 255, renderer.a(255, alpha_mul)))
+				local text_top = hl_y + (sub_mode and 2 or 6) * scale
+				if ui.lyrics_karaoke:Get() and ldata and ldata.status == "synced" then
+					renderer.draw_karaoke_lines(r.wrapped, px, panel_w, text_top, active_line_h, fs_active, alpha_mul, karaoke_prog, 0, align_left, text_left_x)
+				else
+					local sz_h = Render.TextSize(assets.font_bold, fs_active, "Ag").y
+					for wi = 1, #r.wrapped do
+						local wl = r.wrapped[wi]
+						local w = Render.TextSize(assets.font_bold, fs_active, wl).x
+						local lx = align_left and text_left_x or (px + (panel_w - w) / 2)
+						local ly = text_top + (wi - 1) * active_line_h + (active_line_h - sz_h) / 2
+						Render.Text(assets.font_bold, fs_active, wl, Vec2(lx, ly), Color(252, 252, 255, renderer.a(255, alpha_mul)))
+					end
+				end
+				if r.sub_text then
+					local sw = Render.TextSize(assets.font_norm, fs_pair, r.sub_text).x
+					local sh = Render.TextSize(assets.font_norm, fs_pair, "Ag").y
+					local sx = align_left and text_left_x or (px + (panel_w - sw) / 2)
+					local sy = text_top + #r.wrapped * active_line_h + 1 * scale + (pair_line_h - sh) / 2
+					Render.Text(assets.font_norm, fs_pair, r.sub_text, Vec2(sx, sy), Color(190, 195, 206, renderer.a(205, alpha_mul)))
 				end
 			end
 			cy = cy + r.h
@@ -2565,10 +2713,13 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 				Render.FilledRect(Vec2(row_x, ry), Vec2(row_x + row_w, ry + r.h), Color(255, 255, 255, renderer.a(18, alpha_mul)), 7 * scale, K.ROUND_ALL)
 			end
 			local dist = math.abs(r.rel)
-			local line_a = is_hov and 245 or math.max(82, 178 - dist * 46)
+			local line_a = is_hov and 245 or math.max(72, 178 - dist * 48)
 			local col = is_hov and Color(244, 246, 252, renderer.a(line_a, alpha_mul)) or Color(178, 182, 192, renderer.a(line_a, alpha_mul))
-			local w = Render.TextSize(assets.font_norm, fs_dim, r.text).x
-			Render.Text(assets.font_norm, fs_dim, r.text, Vec2(px + (panel_w - w) / 2, ry + (r.h - dim_sz_h) / 2), col)
+			local rfs = r.fs or fs_dim
+			local rh_text = Render.TextSize(assets.font_norm, rfs, "Ag").y
+			local w = Render.TextSize(assets.font_norm, rfs, r.text).x
+			local rx = align_left and (row_x + pill_pad_x) or (px + (panel_w - w) / 2)
+			Render.Text(assets.font_norm, rfs, r.text, Vec2(rx, ry + (r.h - rh_text) / 2), col)
 			cy = cy + r.h
 		end
 	end
@@ -2709,7 +2860,7 @@ function script.OnFrame()
 	if state.track and state.track.title ~= "" then
 		compact_top = state.track.title
 		if ui.lyrics:Get() and ui.lyrics_compact:Get() and (not separate_visible) and cur_lyric_text and cur_lyric_text ~= "" then
-			compact_sub = cur_lyric_text
+			compact_sub = util.split_lyric_pair(cur_lyric_text)
 		else
 			compact_sub = state.track.artist or ""
 		end

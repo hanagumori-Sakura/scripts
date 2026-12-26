@@ -627,6 +627,7 @@ namespace DynamicIslandBridge
         private readonly int port;
         private string assetsDir;
         private readonly string lyricsCacheDir;
+        private readonly string localLyricsDir;
         private readonly bool consoleMode;
         private readonly JavaScriptSerializer json;
 
@@ -652,6 +653,7 @@ namespace DynamicIslandBridge
             this.port = port;
             this.assetsDir = assetsDir ?? "";
             this.lyricsCacheDir = lyricsCacheDir;
+            this.localLyricsDir = Path.Combine(Path.GetDirectoryName(lyricsCacheDir) ?? ".", "local_lyrics");
             this.consoleMode = consoleMode;
             this.json = new JavaScriptSerializer();
             this.json.MaxJsonLength = 4 * 1024 * 1024;
@@ -660,6 +662,7 @@ namespace DynamicIslandBridge
                 try { Directory.CreateDirectory(this.assetsDir); } catch { }
             }
             try { Directory.CreateDirectory(this.lyricsCacheDir); } catch { }
+            try { Directory.CreateDirectory(this.localLyricsDir); } catch { }
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | (SecurityProtocolType)192;
         }
 
@@ -792,18 +795,81 @@ namespace DynamicIslandBridge
         {
             if (string.IsNullOrEmpty(input)) return "";
             string s = input;
-            s = Regex.Replace(s, @"\s*\((?:feat|ft)\.?\s*[^\)]*\)", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*\[(?:feat|ft)\.?\s*[^\]]*\]", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\s*\((?:feat|ft|prod)\.?\s*[^\)]*\)", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\s*\[(?:feat|ft|prod)\.?\s*[^\]]*\]", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"\s*\(with\s+[^\)]*\)", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*\([^\)]*remaster[^\)]*\)", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*-[^-]*remaster[^-]*$", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*\([^\)]*official[^\)]*\)", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*\[[^\]]*official[^\]]*\]", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*\([^\)]*lyric[^\)]*\)", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*\([^\)]*live[^\)]*\)", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s*\[[^\]]*live[^\]]*\]", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\s*\([^\)]*(?:remaster|official|lyric|live|slowed|sped\s*up|speed\s*up|reverb|8d|audio|video|explicit|bonus|remix)[^\)]*\)", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\s*\[[^\]]*(?:remaster|official|lyric|live|slowed|sped\s*up|speed\s*up|reverb|8d|audio|video|explicit|bonus|remix)[^\]]*\]", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\s*-\s*(?:remaster|single|radio\s*edit|slowed|sped\s*up|reverb).*$", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"\s+", " ");
             return s.Trim();
+        }
+
+        private static string NormalizeForMatch(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return "";
+            string s = input.ToLowerInvariant().Replace('ё', 'е');
+            s = Regex.Replace(s, @"[^\p{L}\p{Nd}\s]+", " ");
+            s = Regex.Replace(s, @"\s+", " ");
+            return s.Trim();
+        }
+
+        private static string PrimaryArtist(string artist)
+        {
+            if (string.IsNullOrEmpty(artist)) return "";
+            string[] parts = Regex.Split(artist, @"\s*(?:,|;|/|&|\bx\b|\bfeat\.?\b|\bft\.?\b)\s*", RegexOptions.IgnoreCase);
+            if (parts.Length > 0 && !string.IsNullOrEmpty(parts[0].Trim()))
+                return parts[0].Trim();
+            return artist.Trim();
+        }
+
+        private static string SanitizeFileName(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return "";
+            string s = input;
+            foreach (char ch in Path.GetInvalidFileNameChars())
+                s = s.Replace(ch, '_');
+            return s.Trim();
+        }
+
+        private static double TokenSimilarity(string a, string b)
+        {
+            string na = NormalizeForMatch(a);
+            string nb = NormalizeForMatch(b);
+            if (na.Length == 0 || nb.Length == 0) return 0.0;
+            if (na == nb) return 1.0;
+            if (na.Contains(nb) || nb.Contains(na)) return 0.86;
+            string[] ta = na.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] tb = nb.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            HashSet<string> setA = new HashSet<string>(ta);
+            HashSet<string> setB = new HashSet<string>(tb);
+            int hits = 0;
+            foreach (string tok in setA)
+            {
+                if (setB.Contains(tok)) hits++;
+            }
+            if (hits == 0) return 0.0;
+            return (2.0 * hits) / (setA.Count + setB.Count);
+        }
+
+        private static void SplitArtistTitle(string rawArtist, string rawTitle, out string artist, out string title)
+        {
+            artist = (rawArtist ?? "").Trim();
+            title = (rawTitle ?? "").Trim();
+            bool genericArtist = string.IsNullOrEmpty(artist)
+                || string.Equals(artist, "YouTube", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(artist, "SoundCloud", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(artist, "Chrome", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(artist, "Spotify", StringComparison.OrdinalIgnoreCase);
+            if (genericArtist)
+            {
+                Match m = Regex.Match(title, @"^(.+?)\s*[-–—]\s*(.+)$");
+                if (m.Success)
+                {
+                    artist = m.Groups[1].Value.Trim();
+                    title = m.Groups[2].Value.Trim();
+                }
+            }
         }
 
         private void EnsureManager()
@@ -1175,43 +1241,129 @@ namespace DynamicIslandBridge
             return n;
         }
 
-        private void EnsureLyricsAsync(string trackKey, string artist, string title, string album, long durationMs)
+        private LyricsRecord TryLoadLocalLyrics(string artist, string title, long durationMs)
+        {
+            try
+            {
+                if (!Directory.Exists(localLyricsDir)) return null;
+                string cleanA = CleanTrackText(artist);
+                string cleanT = CleanTrackText(title);
+                string primA = PrimaryArtist(cleanA);
+                string[] candidates = new string[]
+                {
+                    SanitizeFileName(artist + " - " + title) + ".lrc",
+                    SanitizeFileName(cleanA + " - " + cleanT) + ".lrc",
+                    SanitizeFileName(primA + " - " + cleanT) + ".lrc",
+                    SanitizeFileName(title) + ".lrc",
+                    SanitizeFileName(cleanT) + ".lrc"
+                };
+                foreach (string name in candidates)
+                {
+                    if (string.IsNullOrEmpty(name) || name == ".lrc" || name == " - .lrc") continue;
+                    string path = Path.Combine(localLyricsDir, name);
+                    if (File.Exists(path))
+                    {
+                        string content = File.ReadAllText(path, Encoding.UTF8);
+                        List<LyricLine> synced = ParseLrc(content);
+                        if (synced.Count > 0)
+                            return new LyricsRecord { status = "synced", lines = synced };
+                        List<LyricLine> plain = ParsePlain(content, durationMs);
+                        if (plain.Count > 0)
+                            return new LyricsRecord { status = "plain", lines = plain };
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private void EnsureLyricsAsync(string trackKey, string artist, string title, string album, long durationMs, bool forceRefresh)
         {
             lock (lyricsLock)
             {
-                if (lyricsCache.ContainsKey(trackKey) || lyricsInFlight.Contains(trackKey))
+                if (!forceRefresh && (lyricsCache.ContainsKey(trackKey) || lyricsInFlight.Contains(trackKey)))
                     return;
 
-                string diskPath = Path.Combine(lyricsCacheDir, trackKey + ".json");
-                if (File.Exists(diskPath))
+                if (forceRefresh)
                 {
-                    try
+                    lyricsCache.Remove(trackKey);
+                    string oldDisk = Path.Combine(lyricsCacheDir, trackKey + ".json");
+                    if (File.Exists(oldDisk))
                     {
-                        string cachedJson = File.ReadAllText(diskPath, Encoding.UTF8);
-                        LyricsRecord cached = json.Deserialize<LyricsRecord>(cachedJson);
-                        if (cached != null && cached.lines != null)
-                        {
-                            lyricsCache[trackKey] = cached;
-                            UpdateTrackLyricsStatus(trackKey, cached.status);
-                            return;
-                        }
+                        try { File.Delete(oldDisk); } catch { }
                     }
-                    catch { }
+                    if (lyricsInFlight.Contains(trackKey)) return;
+                }
+                else
+                {
+                    string diskPath = Path.Combine(lyricsCacheDir, trackKey + ".json");
+                    if (File.Exists(diskPath))
+                    {
+                        try
+                        {
+                            string cachedJson = File.ReadAllText(diskPath, Encoding.UTF8);
+                            LyricsRecord cached = json.Deserialize<LyricsRecord>(cachedJson);
+                            if (cached != null && cached.lines != null)
+                            {
+                                lyricsCache[trackKey] = cached;
+                                UpdateTrackLyricsStatus(trackKey, cached.status);
+                                return;
+                            }
+                        }
+                        catch { }
+                    }
                 }
 
                 lyricsInFlight.Add(trackKey);
             }
+            UpdateTrackLyricsStatus(trackKey, "loading");
 
             Task.Run(delegate
             {
-                LyricsRecord rec = FetchLyricsFromLrcLib(artist, title, album, durationMs);
+                string effArtist, effTitle;
+                SplitArtistTitle(artist, title, out effArtist, out effTitle);
+                LyricsRecord rec = TryLoadLocalLyrics(effArtist, effTitle, durationMs);
+                string provider = rec != null ? "local" : "none";
+
+                if (rec == null)
+                {
+                    LyricsRecord lrcRec = FetchLyricsFromLrcLib(effArtist, effTitle, album, durationMs);
+                    if (lrcRec != null && lrcRec.status == "synced")
+                    {
+                        rec = lrcRec;
+                        provider = "lrclib";
+                    }
+                    else
+                    {
+                        LyricsRecord neRec = FetchLyricsFromNetEase(effArtist, effTitle, durationMs);
+                        if (neRec != null && neRec.status == "synced")
+                        {
+                            rec = neRec;
+                            provider = "netease";
+                        }
+                        else if (lrcRec != null && lrcRec.status != "none")
+                        {
+                            rec = lrcRec;
+                            provider = "lrclib";
+                        }
+                        else if (neRec != null && neRec.status != "none")
+                        {
+                            rec = neRec;
+                            provider = "netease";
+                        }
+                    }
+                }
+
+                if (rec == null)
+                    rec = new LyricsRecord { status = "none", lines = new List<LyricLine>() };
+
                 lock (lyricsLock)
                 {
                     lyricsInFlight.Remove(trackKey);
                     lyricsCache[trackKey] = rec;
                 }
                 UpdateTrackLyricsStatus(trackKey, rec.status);
-                if (rec.status != "none")
+                if (rec.status != "none" && provider != "local")
                 {
                     try
                     {
@@ -1220,8 +1372,13 @@ namespace DynamicIslandBridge
                     }
                     catch { }
                 }
-                Log("Lyrics [" + rec.status + ", " + rec.lines.Count + " lines] for " + artist + " - " + title);
+                Log("Lyrics [" + provider + "/" + rec.status + ", " + rec.lines.Count + " lines] for " + effArtist + " - " + effTitle);
             });
+        }
+
+        private void EnsureLyricsAsync(string trackKey, string artist, string title, string album, long durationMs)
+        {
+            EnsureLyricsAsync(trackKey, artist, title, album, durationMs, false);
         }
 
         private void UpdateTrackLyricsStatus(string trackKey, string status)
@@ -1236,52 +1393,65 @@ namespace DynamicIslandBridge
         private LyricsRecord FetchLyricsFromLrcLib(string artist, string title, string album, long durationMs)
         {
             int durSec = (int)Math.Round(durationMs / 1000.0);
+            string cleanA = CleanTrackText(artist);
+            string cleanT = CleanTrackText(title);
+            string primA = PrimaryArtist(cleanA);
+
             try
             {
                 string getUrl = "https://lrclib.net/api/get?artist_name=" + Uri.EscapeDataString(artist ?? "")
                     + "&track_name=" + Uri.EscapeDataString(title ?? "")
                     + "&album_name=" + Uri.EscapeDataString(album ?? "")
                     + "&duration=" + durSec;
-                string body = HttpGetText(getUrl);
+                string body = HttpGetText(getUrl, null);
                 if (!string.IsNullOrEmpty(body))
                 {
                     Dictionary<string, object> obj = json.Deserialize<Dictionary<string, object>>(body);
                     LyricsRecord rec = RecordFromMap(obj, durationMs);
-                    if (rec != null) return rec;
+                    if (rec != null && rec.status == "synced") return rec;
                 }
             }
             catch { }
 
-            string rawQuery = ((artist ?? "") + " " + (title ?? "")).Trim();
-            LyricsRecord searched = SearchLrcLib(rawQuery, durSec, durationMs);
-            if (searched != null) return searched;
+            List<string> queries = new List<string>();
+            string q1 = ((artist ?? "") + " " + (title ?? "")).Trim();
+            string q2 = (primA + " " + cleanT).Trim();
+            string q3 = cleanT;
+            if (!string.IsNullOrEmpty(q1)) queries.Add(q1);
+            if (!string.IsNullOrEmpty(q2) && !queries.Contains(q2)) queries.Add(q2);
+            if (!string.IsNullOrEmpty(q3) && !queries.Contains(q3)) queries.Add(q3);
 
-            string cleanQuery = (CleanTrackText(artist) + " " + CleanTrackText(title)).Trim();
-            if (!string.IsNullOrEmpty(cleanQuery) && !string.Equals(cleanQuery, rawQuery, StringComparison.OrdinalIgnoreCase))
+            LyricsRecord bestPlain = null;
+            foreach (string q in queries)
             {
-                LyricsRecord cleaned = SearchLrcLib(cleanQuery, durSec, durationMs);
-                if (cleaned != null) return cleaned;
+                LyricsRecord found = SearchLrcLib(q, artist, title, durSec, durationMs);
+                if (found != null)
+                {
+                    if (found.status == "synced") return found;
+                    if (bestPlain == null) bestPlain = found;
+                }
             }
-
-            return new LyricsRecord { status = "none", lines = new List<LyricLine>() };
+            return bestPlain ?? new LyricsRecord { status = "none", lines = new List<LyricLine>() };
         }
 
-        private LyricsRecord SearchLrcLib(string query, int targetDurSec, long durationMs)
+        private LyricsRecord SearchLrcLib(string query, string targetArtist, string targetTitle, int targetDurSec, long durationMs)
         {
             if (string.IsNullOrEmpty(query)) return null;
             try
             {
                 string url = "https://lrclib.net/api/search?q=" + Uri.EscapeDataString(query);
-                string body = HttpGetText(url);
+                string body = HttpGetText(url, null);
                 if (string.IsNullOrEmpty(body)) return null;
                 object parsed = json.DeserializeObject(body);
                 object[] items = parsed as object[];
                 if (items == null || items.Length == 0) return null;
 
                 Dictionary<string, object> bestSynced = null;
-                double bestSyncedDiff = double.MaxValue;
+                double bestSyncedScore = 26.0;
                 Dictionary<string, object> bestPlain = null;
-                double bestPlainDiff = double.MaxValue;
+                double bestPlainScore = 26.0;
+                string primArtist = PrimaryArtist(targetArtist);
+                string cleanTitle = CleanTrackText(targetTitle);
 
                 foreach (object itemObj in items)
                 {
@@ -1291,24 +1461,134 @@ namespace DynamicIslandBridge
                     object durVal;
                     if (map.TryGetValue("duration", out durVal) && durVal != null)
                         dur = Convert.ToDouble(durVal);
-                    double diff = Math.Abs(dur - targetDurSec);
+                    double diff = targetDurSec > 0 ? Math.Abs(dur - targetDurSec) : 0.0;
+                    if (targetDurSec > 0 && diff > 18.0) continue;
 
+                    string rTitle = GetString(map, "trackName") ?? "";
+                    string rArtist = GetString(map, "artistName") ?? "";
+                    double tSim = Math.Max(TokenSimilarity(rTitle, targetTitle), TokenSimilarity(rTitle, cleanTitle));
+                    double aSim = string.IsNullOrEmpty(targetArtist) ? 0.5 : Math.Max(TokenSimilarity(rArtist, targetArtist), TokenSimilarity(PrimaryArtist(rArtist), primArtist));
+                    if (tSim < 0.35) continue;
+                    if (!string.IsNullOrEmpty(targetArtist) && aSim < 0.2 && tSim < 0.85) continue;
+
+                    double score = tSim * 52.0 + aSim * 36.0 - Math.Min(25.0, diff * 1.4);
                     string synced = GetString(map, "syncedLyrics");
                     string plain = GetString(map, "plainLyrics");
-                    if (!string.IsNullOrEmpty(synced) && diff < bestSyncedDiff)
+                    if (!string.IsNullOrEmpty(synced) && score > bestSyncedScore)
                     {
                         bestSynced = map;
-                        bestSyncedDiff = diff;
+                        bestSyncedScore = score;
                     }
-                    else if (!string.IsNullOrEmpty(plain) && diff < bestPlainDiff)
+                    else if (!string.IsNullOrEmpty(plain) && score > bestPlainScore)
                     {
                         bestPlain = map;
-                        bestPlainDiff = diff;
+                        bestPlainScore = score;
                     }
                 }
 
                 if (bestSynced != null) return RecordFromMap(bestSynced, durationMs);
                 if (bestPlain != null) return RecordFromMap(bestPlain, durationMs);
+            }
+            catch { }
+            return null;
+        }
+
+        private LyricsRecord FetchLyricsFromNetEase(string artist, string title, long durationMs)
+        {
+            try
+            {
+                string cleanA = PrimaryArtist(CleanTrackText(artist));
+                string cleanT = CleanTrackText(title);
+                string query = (cleanA + " " + cleanT).Trim();
+                if (string.IsNullOrEmpty(query)) return null;
+
+                string searchUrl = "https://music.163.com/api/search/get/web?s=" + Uri.EscapeDataString(query) + "&type=1&limit=8";
+                string sBody = HttpGetText(searchUrl, "https://music.163.com/");
+                if (string.IsNullOrEmpty(sBody)) return null;
+
+                Dictionary<string, object> root = json.Deserialize<Dictionary<string, object>>(sBody);
+                object resultObj;
+                if (root == null || !root.TryGetValue("result", out resultObj)) return null;
+                Dictionary<string, object> resultMap = resultObj as Dictionary<string, object>;
+                object songsObj;
+                if (resultMap == null || !resultMap.TryGetValue("songs", out songsObj)) return null;
+                object[] songs = songsObj as object[];
+                if (songs == null || songs.Length == 0) return null;
+
+                long bestId = -1;
+                double bestScore = 30.0;
+                double targetSec = durationMs / 1000.0;
+
+                foreach (object sObj in songs)
+                {
+                    Dictionary<string, object> sMap = sObj as Dictionary<string, object>;
+                    if (sMap == null) continue;
+                    object idVal;
+                    if (!sMap.TryGetValue("id", out idVal) || idVal == null) continue;
+                    long id = Convert.ToInt64(idVal);
+
+                    string sName = GetString(sMap, "name") ?? "";
+                    string sArtist = "";
+                    object artistsObj;
+                    if (sMap.TryGetValue("artists", out artistsObj))
+                    {
+                        object[] aArr = artistsObj as object[];
+                        if (aArr != null && aArr.Length > 0)
+                        {
+                            Dictionary<string, object> a0 = aArr[0] as Dictionary<string, object>;
+                            sArtist = GetString(a0, "name") ?? "";
+                        }
+                    }
+                    double sDurSec = targetSec;
+                    object dVal;
+                    if (sMap.TryGetValue("duration", out dVal) && dVal != null)
+                        sDurSec = Convert.ToDouble(dVal) / 1000.0;
+                    double diff = targetSec > 0 ? Math.Abs(sDurSec - targetSec) : 0.0;
+                    if (targetSec > 0 && diff > 15.0) continue;
+
+                    double tSim = Math.Max(TokenSimilarity(sName, title), TokenSimilarity(sName, cleanT));
+                    double aSim = string.IsNullOrEmpty(artist) ? 0.5 : Math.Max(TokenSimilarity(sArtist, artist), TokenSimilarity(sArtist, cleanA));
+                    if (tSim < 0.4) continue;
+                    if (!string.IsNullOrEmpty(artist) && aSim < 0.2 && tSim < 0.85) continue;
+
+                    double score = tSim * 52.0 + aSim * 36.0 - Math.Min(25.0, diff * 1.5);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestId = id;
+                    }
+                }
+
+                if (bestId <= 0) return null;
+
+                string lyrUrl = "https://music.163.com/api/song/lyric?id=" + bestId + "&lv=1&tv=-1";
+                string lBody = HttpGetText(lyrUrl, "https://music.163.com/");
+                if (string.IsNullOrEmpty(lBody)) return null;
+
+                Dictionary<string, object> lRoot = json.Deserialize<Dictionary<string, object>>(lBody);
+                if (lRoot == null) return null;
+                object lrcObj;
+                if (!lRoot.TryGetValue("lrc", out lrcObj)) return null;
+                Dictionary<string, object> lrcMap = lrcObj as Dictionary<string, object>;
+                string lrcText = GetString(lrcMap, "lyric");
+                if (string.IsNullOrEmpty(lrcText)) return null;
+
+                string combined = lrcText;
+                object tObj;
+                if (lRoot.TryGetValue("tlyric", out tObj))
+                {
+                    Dictionary<string, object> tMap = tObj as Dictionary<string, object>;
+                    string tText = GetString(tMap, "lyric");
+                    if (!string.IsNullOrEmpty(tText))
+                        combined = lrcText + "\n" + tText;
+                }
+
+                List<LyricLine> lines = ParseLrc(combined);
+                if (lines.Count > 0)
+                    return new LyricsRecord { status = "synced", lines = lines };
+                List<LyricLine> plain = ParsePlain(lrcText, durationMs);
+                if (plain.Count > 0)
+                    return new LyricsRecord { status = "plain", lines = plain };
             }
             catch { }
             return null;
@@ -1344,7 +1624,7 @@ namespace DynamicIslandBridge
 
         private static List<LyricLine> ParseLrc(string lrc)
         {
-            List<LyricLine> list = new List<LyricLine>();
+            List<LyricLine> rawList = new List<LyricLine>();
             Regex rx = new Regex(@"^\[(\d+):(\d+)(?:\.(\d+))?\](.*)$");
             string[] rows = lrc.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             foreach (string raw in rows)
@@ -1370,10 +1650,27 @@ namespace DynamicIslandBridge
                 }
                 string text = rest.Trim();
                 foreach (long st in stamps)
-                    list.Add(new LyricLine { t = st, s = text });
+                    rawList.Add(new LyricLine { t = st, s = text });
             }
-            list.Sort(delegate(LyricLine a, LyricLine b) { return a.t.CompareTo(b.t); });
-            return list;
+            rawList.Sort(delegate(LyricLine a, LyricLine b) { return a.t.CompareTo(b.t); });
+
+            List<LyricLine> merged = new List<LyricLine>();
+            foreach (LyricLine item in rawList)
+            {
+                if (merged.Count > 0 && Math.Abs(item.t - merged[merged.Count - 1].t) <= 45)
+                {
+                    LyricLine prev = merged[merged.Count - 1];
+                    if (string.IsNullOrEmpty(prev.s))
+                        prev.s = item.s;
+                    else if (!string.IsNullOrEmpty(item.s) && !string.Equals(prev.s, item.s, StringComparison.OrdinalIgnoreCase) && !prev.s.Contains("\n"))
+                        prev.s = prev.s + "\n" + item.s;
+                }
+                else
+                {
+                    merged.Add(item);
+                }
+            }
+            return merged;
         }
 
         private static List<LyricLine> ParsePlain(string plain, long durationMs)
@@ -1393,13 +1690,14 @@ namespace DynamicIslandBridge
             return list;
         }
 
-        private static string HttpGetText(string url)
+        private static string HttpGetText(string url, string referer)
         {
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "GET";
             req.UserAgent = "DynamicIslandBridge/1.0 (https://github.com/hanagumori-Sakura/scripts)";
-            req.Timeout = 7000;
-            req.ReadWriteTimeout = 7000;
+            if (!string.IsNullOrEmpty(referer)) req.Referer = referer;
+            req.Timeout = 6000;
+            req.ReadWriteTimeout = 6000;
             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
             using (Stream st = resp.GetResponseStream())
             using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
@@ -1595,6 +1893,27 @@ namespace DynamicIslandBridge
                         {
                             lock (stateLock) { key = current.track_key; }
                         }
+                        string refreshStr;
+                        bool forceRefresh = query.TryGetValue("refresh", out refreshStr) && (refreshStr == "1" || string.Equals(refreshStr, "true", StringComparison.OrdinalIgnoreCase));
+                        if (forceRefresh)
+                        {
+                            string tArtist, tTitle, tAlbum, tKey;
+                            long tDur;
+                            lock (stateLock)
+                            {
+                                tKey = current.track_key;
+                                tArtist = current.artist;
+                                tTitle = current.title;
+                                tAlbum = current.album;
+                                tDur = current.duration_ms;
+                            }
+                            if (!string.IsNullOrEmpty(tKey))
+                            {
+                                key = tKey;
+                                EnsureLyricsAsync(tKey, tArtist, tTitle, tAlbum, tDur, true);
+                            }
+                        }
+
                         LyricsRecord rec = null;
                         bool loading = false;
                         lock (lyricsLock)
