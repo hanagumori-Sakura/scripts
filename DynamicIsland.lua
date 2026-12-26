@@ -490,6 +490,7 @@ local L = localization.Get
 
 local K = {
 	ROUND_ALL = Enum.DrawFlags.RoundCornersAll,
+	SNAP_PX = 8,
 	LYRICS_CACHE_MAX = 40,
 	DEFAULT_PORT = 47321,
 	WIDTH_TIME = 0.22,
@@ -1933,6 +1934,61 @@ function renderer.draw_karaoke_lines(wrapped, panel_x, panel_w, text_top, line_h
 	end
 end
 
+function renderer.snap_drag(raw_x, raw_y, w, h, screen, target)
+	local x = raw_x
+	local y = raw_y
+	local snap_x = nil
+	local snap_y = nil
+
+	local cx = raw_x + w / 2
+	local screen_cx = math.floor(screen.x / 2 + 0.5)
+	local best_dx = K.SNAP_PX + 1
+	if math.abs(cx - screen_cx) < best_dx then
+		best_dx = math.abs(cx - screen_cx)
+		x = screen_cx - w / 2
+		snap_x = screen_cx
+	end
+
+	if target == "lyrics" and state.island_rect.w > 0 then
+		local sib_cx = math.floor(state.island_rect.x + state.island_rect.w / 2 + 0.5)
+		if math.abs(cx - sib_cx) < best_dx then
+			best_dx = math.abs(cx - sib_cx)
+			x = sib_cx - w / 2
+			snap_x = sib_cx
+		end
+	elseif target == "island" and ui.lyrics:Get() and ui.lyrics_separate:Get() and state.lyrics_open and anim.lyr_alpha > 0.1 and state.lyrics_rect.w > 0 then
+		local sib_cx = math.floor(state.lyrics_rect.x + state.lyrics_rect.w / 2 + 0.5)
+		if math.abs(cx - sib_cx) < best_dx then
+			best_dx = math.abs(cx - sib_cx)
+			x = sib_cx - w / 2
+			snap_x = sib_cx
+		end
+	end
+
+	local cy = raw_y + h / 2
+	local screen_cy = math.floor(screen.y / 2 + 0.5)
+	if math.abs(cy - screen_cy) <= K.SNAP_PX then
+		y = screen_cy - h / 2
+		snap_y = screen_cy
+	end
+
+	x = math.floor(util.clamp(x, 6, math.max(6, screen.x - w - 6)) + 0.5)
+	y = math.floor(util.clamp(y, 6, math.max(6, screen.y - h - 6)) + 0.5)
+	return x, y, snap_x, snap_y
+end
+
+function renderer.draw_drag_guides(screen, ar, ag, ab, snap_x, snap_y)
+	local mid_x = math.floor(screen.x / 2 + 0.5)
+	local mid_y = math.floor(screen.y / 2 + 0.5)
+	local v_col = (snap_x == mid_x) and Color(ar, ag, ab, 195) or Color(255, 255, 255, 44)
+	local h_col = (snap_y == mid_y) and Color(ar, ag, ab, 195) or Color(255, 255, 255, 44)
+	Render.Line(Vec2(mid_x, 0), Vec2(mid_x, screen.y), v_col, 1)
+	Render.Line(Vec2(0, mid_y), Vec2(screen.x, mid_y), h_col, 1)
+	if snap_x and snap_x ~= mid_x then
+		Render.Line(Vec2(snap_x, 0), Vec2(snap_x, screen.y), Color(ar, ag, ab, 185), 1)
+	end
+end
+
 function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, screen, scale, ar, ag, ab, lines, active_idx, mx, my, pos_ms)
 	state.lyric_hits = {}
 	state.hover_lyrics = false
@@ -2003,8 +2059,9 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	local place = ui.lyrics_place:Get()
 	local px, py
 	if state.drag_target == "lyrics" and state.drag_x and state.drag_y then
-		px = math.floor(util.clamp(state.drag_x, 6, math.max(6, screen.x - panel_w - 6)) + 0.5)
-		py = math.floor(util.clamp(state.drag_y, 6, math.max(6, screen.y - ph - 6)) + 0.5)
+		local sx, sy
+		px, py, sx, sy = renderer.snap_drag(state.drag_x, state.drag_y, panel_w, ph, screen, "lyrics")
+		renderer.draw_drag_guides(screen, ar, ag, ab, sx, sy)
 	elseif place == 2 then
 		local x_pct = type(storage.lyrics_x_pct) == "number" and storage.lyrics_x_pct or ui.lyrics_x:Get()
 		local y_px = type(storage.lyrics_y_px) == "number" and storage.lyrics_y_px or ui.lyrics_y:Get()
@@ -2256,8 +2313,9 @@ function script.OnFrame()
 
 	local px, py
 	if state.drag_target == "island" and state.drag_x and state.drag_y then
-		px = math.floor(util.clamp(state.drag_x, 6, math.max(6, screen.x - pw - 6)) + 0.5)
-		py = math.floor(util.clamp(state.drag_y, 6, math.max(6, screen.y - ph - 6)) + 0.5)
+		local sx, sy
+		px, py, sx, sy = renderer.snap_drag(state.drag_x, state.drag_y, pw, ph, screen, "island")
+		renderer.draw_drag_guides(screen, ar, ag, ab, sx, sy)
 	else
 		px, py = get_island_origin(pw, screen)
 	end
