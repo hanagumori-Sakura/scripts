@@ -3729,6 +3729,24 @@ local function run_combo(me, target, now)
 	if not me or not Entity.IsAlive(me) then return end
 	update_motion(me, now)
 
+	if ui.debug:Get() and target then
+		local mods = NPC.GetModifiers(target)
+		if mods then
+			for i = 1, #mods do
+				local m = mods[i]
+				local name = Modifier.GetName(m)
+				if name and (name:find("bex", 1, true) or name:find("mad", 1, true)) then
+					local stacks = Modifier.GetStackCount(m) or 0
+					local key = "dbg:" .. name .. ":" .. tostring(stacks >= 100)
+					if not combat.madness_seen[key] then
+						combat.madness_seen[key] = true
+						log("target mod: " .. name .. " stacks=" .. tostring(stacks))
+					end
+				end
+			end
+		end
+	end
+
 	if handle_shriek_channel(me, target, now) then
 		control_units(me, target, now)
 		return
