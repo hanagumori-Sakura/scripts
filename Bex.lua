@@ -4,9 +4,16 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.1.2"
+local SCRIPT_VERSION = "1.2.0"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.2.0
+-- ru: Исправлен Hurricane Pike: в режиме Оттолкнуть тратит все заряды атак без сближения, в Догнать толкает себя к цели
+-- ru: Контроллер юнитов теперь ведёт всех подконтрольных юнитов к курсору, если цели нет
+-- ru: Добавлены командные сейв/хил предметы: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand
+-- en: Fixed Hurricane Pike: Push spends all bonus range attacks without chasing, Chase pushes self toward target
+-- en: Unit Controller now moves controlled summons together to cursor when there is no target
+-- en: Added team save/heal items: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand
 -- ver: 1.1.2
 -- ru: Исправлена проверка радиуса Eldritch Grasp (tentacle_range вместо latch_range + запас на задержку)
 -- en: Fixed Eldritch Grasp hit radius check (tentacle_range instead of latch_range + delay margin)
@@ -429,6 +436,10 @@ local localization = qLocalization.new({
 		bex_team_greaves = "Mek / Greaves (allies)",
 		bex_team_bearing = "Boots of Bearing (allies)",
 		bex_team_shivas = "Shiva's Guard (enemies)",
+		bex_team_glimmer_hp = "Glimmer Cape (ally HP)",
+		bex_team_solar_hp = "Solar Crest / Pavise (ally HP)",
+		bex_team_lotus = "Lotus Orb (ally save)",
+		bex_team_locket_hp = "Holy Locket / Wand (HP)",
 
 		bex_lbl_cond = "Items Conditions",
 		bex_gear_cond = "Items Conditions",
@@ -557,6 +568,10 @@ local localization = qLocalization.new({
 		bex_tip_kiting = "Steps away during attack cooldown\ninstead of closing in on the target",
 		bex_tip_ability_ind = "Draws On/Off pills over Bex ability icons\non the HUD",
 		bex_tip_item_ind = "Draws On/Off pills over inventory\nand neutral item slots on the HUD",
+		bex_tip_team_glimmer = "Casts Glimmer Cape on the lowest-HP ally below threshold (0% = off)",
+		bex_tip_team_solar = "Casts Solar Crest or Pavise on the lowest-HP ally below threshold (0% = off)",
+		bex_tip_team_lotus = "Casts Lotus Orb on a silenced, rooted, or low-HP ally hero",
+		bex_tip_team_locket = "Uses Holy Locket on a low-HP ally or Wand/Stick on self (0% = off)",
 		bex_tip_order_normal = "Spell order and toggles outside Howling Mass;\ndrag icons to reorder priority",
 		bex_tip_order_ult = "Spell order and toggles during Howling Mass;\ndrag icons to reorder priority",
 	},
@@ -608,6 +623,10 @@ local localization = qLocalization.new({
 		bex_team_greaves = "Mek / Greaves (союзники)",
 		bex_team_bearing = "Boots of Bearing (союзники)",
 		bex_team_shivas = "Shiva's Guard (враги)",
+		bex_team_glimmer_hp = "Glimmer Cape (HP союзника)",
+		bex_team_solar_hp = "Solar Crest / Pavise (HP союзника)",
+		bex_team_lotus = "Lotus Orb (сейв союзника)",
+		bex_team_locket_hp = "Holy Locket / Wand (HP)",
 
 		bex_lbl_cond = "Условия предметов",
 		bex_gear_cond = "Условия предметов",
@@ -736,6 +755,10 @@ local localization = qLocalization.new({
 		bex_tip_kiting = "Отходит назад на перезарядке атаки\nвместо сближения с целью",
 		bex_tip_ability_ind = "Рисует плашки Вкл/Выкл поверх иконок\nспособностей Bex на HUD",
 		bex_tip_item_ind = "Рисует плашки Вкл/Выкл поверх слотов\nинвентаря и нейтрального предмета",
+		bex_tip_team_glimmer = "Кидает Glimmer Cape на союзника с низким HP (0% = выкл)",
+		bex_tip_team_solar = "Кидает Solar Crest или Pavise на союзника с низким HP (0% = выкл)",
+		bex_tip_team_lotus = "Кидает Lotus Orb на союзника в сайленсе, руте или с низким HP",
+		bex_tip_team_locket = "Жмёт Holy Locket на союзника или Wand/Stick на себя (0% = выкл)",
 		bex_tip_order_normal = "Порядок и включение скиллов вне Howling Mass;\nперетаскивайте иконки для смены приоритета",
 		bex_tip_order_ult = "Порядок и включение скиллов во время Howling Mass;\nперетаскивайте иконки для смены приоритета",
 	},
@@ -1046,11 +1069,23 @@ do
 	ui.team_greaves = g_team:Slider("bex_team_greaves", 1, 5, 2, "%d")
 	ui.team_bearing = g_team:Slider("bex_team_bearing", 1, 5, 2, "%d")
 	ui.team_shivas = g_team:Slider("bex_team_shivas", 1, 5, 2, "%d")
+	ui.team_glimmer_hp = g_team:Slider("bex_team_glimmer_hp", 0, 100, 40, "%d%%")
+	ui.team_solar_hp = g_team:Slider("bex_team_solar_hp", 0, 100, 55, "%d%%")
+	ui.team_lotus = g_team:Switch("bex_team_lotus", true, "\u{f0e2}")
+	ui.team_locket_hp = g_team:Slider("bex_team_locket_hp", 0, 100, 45, "%d%%")
 	ui.team_pipe:Image(item_icon("item_pipe"))
 	ui.team_crimson:Image(item_icon("item_crimson_guard"))
 	ui.team_greaves:Image(item_icon("item_guardian_greaves"))
 	ui.team_bearing:Image(item_icon("item_boots_of_bearing"))
 	ui.team_shivas:Image(item_icon("item_shivas_guard"))
+	ui.team_glimmer_hp:Image(item_icon("item_glimmer_cape"))
+	ui.team_glimmer_hp:ToolTip("bex_tip_team_glimmer")
+	ui.team_solar_hp:Image(item_icon("item_solar_crest"))
+	ui.team_solar_hp:ToolTip("bex_tip_team_solar")
+	ui.team_lotus:Image(item_icon("item_lotus_orb"))
+	ui.team_lotus:ToolTip("bex_tip_team_lotus")
+	ui.team_locket_hp:Image(item_icon("item_holy_locket"))
+	ui.team_locket_hp:ToolTip("bex_tip_team_locket")
 
 	local lbl_cond = right:Label("bex_lbl_cond", "\u{f1de}")
 	local g_cond = lbl_cond:Gear("bex_gear_cond")
@@ -1225,6 +1260,7 @@ do
 		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
 		ui.distance_from_target, ui.hurricane_mode,
 		lbl_team, ui.team_pipe, ui.team_crimson, ui.team_greaves, ui.team_bearing, ui.team_shivas,
+		ui.team_glimmer_hp, ui.team_solar_hp, ui.team_lotus, ui.team_locket_hp,
 		lbl_cond, ui.attack_invis, ui.smart_nullifier, ui.brick_mode, ui.use_in_stun,
 		ui.satanic_hp, ui.bloodstone_hp, ui.soul_ring_hp,
 		lbl_linken, ui.break_lotus, ui.linken,
@@ -2150,6 +2186,77 @@ local function try_team_and_hp_items(me, target, now)
 		if cast_nt("item_shivas_guard") then return true end
 	end
 
+	local ally_list = allies_in_radius(me, my_pos, 1000, true)
+	local function find_low_ally(max_r, hp_limit)
+		if hp_limit <= 0 then return nil end
+		local best, best_hp
+		for i = 1, #ally_list do
+			local a = ally_list[i]
+			if Entity.IsAlive(a) and dist_entities(me, a) <= max_r then
+				local ahp = hp_percent(a)
+				if ahp <= hp_limit and (not best_hp or ahp < best_hp) then
+					best, best_hp = a, ahp
+				end
+			end
+		end
+		return best
+	end
+
+	local function cast_ally_item(name, ally)
+		if not ally then return false end
+		local item = get_item(me, name)
+		if not can_item(me, item) then return false end
+		Ability.CastTarget(item, ally)
+		delay_order(now, item, 0.08)
+		log("team save: " .. name)
+		return true
+	end
+
+	local glimmer_ally = find_low_ally(600, ui.team_glimmer_hp:Get())
+	if glimmer_ally and cast_ally_item("item_glimmer_cape", glimmer_ally) then return true end
+
+	local solar_ally = find_low_ally(1000, ui.team_solar_hp:Get())
+	if solar_ally then
+		if cast_ally_item("item_solar_crest", solar_ally) then return true end
+		if cast_ally_item("item_pavise", solar_ally) then return true end
+	end
+
+	if ui.team_lotus:Get() then
+		local lotus_ally
+		for i = 1, #ally_list do
+			local a = ally_list[i]
+			if Entity.IsAlive(a) and dist_entities(me, a) <= 900
+				and (NPC.IsSilenced(a) or NPC.HasState(a, S.MODIFIER_STATE_ROOTED) or hp_percent(a) <= 50) then
+				lotus_ally = a
+				break
+			end
+		end
+		if lotus_ally and not NPC.HasModifier(lotus_ally, "modifier_item_lotus_orb_active")
+			and cast_ally_item("item_lotus_orb", lotus_ally) then
+			return true
+		end
+	end
+
+	local locket_hp = ui.team_locket_hp:Get()
+	if locket_hp > 0 then
+		local locket = get_item(me, "item_holy_locket")
+		if can_item(me, locket) and (Ability.GetCurrentCharges(locket) or 0) >= 5 then
+			local l_ally = find_low_ally(500, locket_hp)
+			if l_ally and cast_ally_item("item_holy_locket", l_ally) then return true end
+		end
+		if hp <= locket_hp then
+			for _, wname in ipairs({ "item_magic_wand", "item_magic_stick" }) do
+				local wand = get_item(me, wname)
+				if can_item(me, wand) and (Ability.GetCurrentCharges(wand) or 0) >= 5 then
+					Ability.CastNoTarget(wand)
+					delay_order(now, wand, 0.08)
+					log("team heal: " .. wname)
+					return true
+				end
+			end
+		end
+	end
+
 	if hp <= ui.satanic_hp:Get() and cast_nt("item_satanic") then return true end
 	if hp <= ui.bloodstone_hp:Get() and cast_nt("item_bloodstone") then return true end
 	if hp >= ui.soul_ring_hp:Get() and mp <= 85 and cast_nt("item_soul_ring") then return true end
@@ -2293,9 +2400,24 @@ local function try_offensive_items(me, target, now)
 			local pike = get_item(me, "item_hurricane_pike")
 			if can_item(me, pike) then
 				local mode = ui.hurricane_mode:Get()
-				if mode == 0 and dist <= 320 and cast_tgt("item_hurricane_pike") then return true end
-				if mode == 1 and dist >= 450 and dist <= cast_range(me, pike, 450) + 20 and cast_tgt("item_hurricane_pike") then
-					return true
+				if mode == 0 then
+					if dist <= cast_range(me, pike, 450) + 20 and cast_tgt("item_hurricane_pike") then
+						return true
+					end
+				elseif mode == 1 and dist >= 420 then
+					local my_pos = Entity.GetAbsOrigin(me)
+					local t_pos = Entity.GetAbsOrigin(target)
+					local fwd = Entity.GetRotation(me):GetForward()
+					if fwd then
+						local dx, dy = t_pos.x - my_pos.x, t_pos.y - my_pos.y
+						local len = math.sqrt(dx * dx + dy * dy)
+						if len > 1 and (fwd.x * (dx / len) + fwd.y * (dy / len)) >= 0.78 then
+							Ability.CastTarget(pike, me)
+							delay_order(now, pike, 0.08)
+							log("item: item_hurricane_pike (chase)")
+							return true
+						end
+					end
 				end
 			end
 		end
@@ -2829,6 +2951,19 @@ local function do_hit_and_run(me, target, now)
 	local invis_block = blocked_by_invis(me)
 	local can_atk = ui.auto_attack:Get() and not invis_block and not NPC.HasState(me, S.MODIFIER_STATE_DISARMED)
 	local spa = math.max(0.25, NPC.GetSecondsPerAttack(me, false) or 1.2)
+	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
+
+	if pike_buff and ui.hurricane_mode:Get() == 0 then
+		if can_atk and now >= combat.next_attack then
+			Player.PrepareUnitOrders(
+				player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+				false, false, false, false, "bex_pike_attack", false
+			)
+			combat.next_attack = now + spa * 0.8
+		end
+		return
+	end
 
 	if can_atk and now >= combat.next_attack and dist <= atk_range + 40 then
 		Player.PrepareUnitOrders(
@@ -2877,12 +3012,34 @@ local function do_hit_and_run(me, target, now)
 end
 
 local function control_units(me, target, now)
-	if not target or now < combat.next_units then return end
+	if now < combat.next_units then return end
 	combat.next_units = now + 0.15
 
 	local player = Players.GetLocal()
 	if not player then return end
 	local player_id = Player.GetPlayerID(player)
+
+	if not target then
+		if ui.no_target_move:Get() == 1 and ui.move_to_cursor:Get() then
+			local cursor = Input.GetWorldCursorPos()
+			if cursor then
+				local all = NPCs.GetAll()
+				for i = 1, #all do
+					local u = all[i]
+					if u ~= me and Entity.IsAlive(u) and Entity.IsSameTeam(me, u)
+						and Entity.IsControllableByPlayer(u, player_id)
+						and NPC.GetUnitName(u) ~= "npc_dota_bex_tendril" then
+						Player.PrepareUnitOrders(
+							player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, cursor,
+							nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+							false, false, false, false, "bex_unit_cursor", false
+						)
+					end
+				end
+			end
+		end
+		return
+	end
 	local is_hero = Entity.IsHero(target)
 	local is_ill = NPC.IsIllusion(target)
 	if is_hero and not is_ill and not ui.units_in_combo:Get("Heroes") then return end
@@ -3008,6 +3165,7 @@ local function run_combo(me, target, now)
 	end
 
 	if not target then
+		control_units(me, nil, now)
 		do_hit_and_run(me, nil, now)
 		return
 	end
@@ -3035,6 +3193,19 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.2.0",
+			ru = {
+				"Исправлен Hurricane Pike: в режиме Оттолкнуть тратит все заряды атак без сближения, в Догнать толкает себя к цели",
+				"Контроллер юнитов теперь ведёт всех подконтрольных юнитов к курсору, если цели нет",
+				"Добавлены командные сейв/хил предметы: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand",
+			},
+			en = {
+				"Fixed Hurricane Pike: Push spends all bonus range attacks without chasing, Chase pushes self toward target",
+				"Unit Controller now moves controlled summons together to cursor when there is no target",
+				"Added team save/heal items: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand",
+			},
+		},
 		{
 			ver = "1.1.2",
 			ru = {
