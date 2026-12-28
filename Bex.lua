@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.8"
+local SCRIPT_VERSION = "1.3.9"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.9
+-- ru: Улучшена логика Shriek of Shuggoth вне ульты: если на цели уже есть Потеря рассудка, луч переключается на ближайшего врага без него без смены цели комбо, а если таких врагов нет и включён Автостоп Shriek, канал отменяется
+-- en: Improved non-ult Shriek of Shuggoth: if the target already has Madness debuff, aims at the nearest enemy without it without changing combo target, and cancels the channel if none are nearby and Auto-stop Shriek is enabled
 -- ver: 1.3.8
 -- ru: Исправлен критический баг с Caduceus и Force Staff: проверка полёта теперь смотрит только активные модификаторы modifier_item_forcestaff_active и modifier_item_hurricane_pike_active вместо пассивного modifier_item_caduceus
 -- en: Fixed critical bug with Caduceus and Force Staff: forced motion check now matches only active modifiers modifier_item_forcestaff_active and modifier_item_hurricane_pike_active instead of passive modifier_item_caduceus
@@ -2712,6 +2715,55 @@ local function find_pull_destination(me)
 	return best_ally or fountain
 end
 
+local function has_madness_debuff(unit)
+	if not unit then return false end
+	local mods = NPC.GetModifiers(unit)
+	if not mods then return false end
+	for i = 1, #mods do
+		local m = mods[i]
+		local name = Modifier.GetName(m)
+		if name and name:find("madness", 1, true) then
+			if name:find("debuff", 1, true)
+				or name:find("active", 1, true)
+				or name:find("triggered", 1, true)
+				or name:find("victim", 1, true)
+				or name:find("proc", 1, true)
+				or name:find("loss", 1, true)
+				or name:find("berserk", 1, true)
+				or (Modifier.GetStackCount(m) or 0) >= 100 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function find_shriek_target(me, primary_target, shriek_range)
+	local function valid_enemy(u)
+		return u and Entity.IsAlive(u) and not Entity.IsDormant(u)
+			and NPC.IsVisible(u) and not is_immune(u) and dist_entities(me, u) <= shriek_range
+	end
+
+	if valid_enemy(primary_target) and not has_madness_debuff(primary_target) then
+		return primary_target
+	end
+
+	local my_pos = Entity.GetAbsOrigin(me)
+	local ref = valid_enemy(primary_target) and primary_target or me
+	local enemies = enemies_in_radius(me, my_pos, shriek_range, true)
+	local best, best_dist
+	for i = 1, #enemies do
+		local enemy = enemies[i]
+		if enemy ~= primary_target and valid_enemy(enemy) and not has_madness_debuff(enemy) then
+			local d = dist_entities(ref, enemy)
+			if not best_dist or d < best_dist then
+				best, best_dist = enemy, d
+			end
+		end
+	end
+	return best
+end
+
 local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_dest)
 	if not spell_on(id) then return false end
 	local my_pos = Entity.GetAbsOrigin(me)
@@ -2837,8 +2889,11 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					return false
 				end
 				local r = cast_range(me, shriek, 1100)
-				if dist <= r + 100 then
-					local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
+				local aim_target = find_shriek_target(me, target, r + 100)
+				if aim_target then
+					local aim_dist = dist_entities(me, aim_target)
+					local aim_pos = Entity.GetAbsOrigin(aim_target)
+					local aim = predict_pos(aim_target, 0.3 + aim_dist / 1500 + latency()) or aim_pos
 					local cp = Ability.GetCastPoint(shriek, true) or 0.3
 					Ability.CastPosition(shriek, aim)
 					combat.next_shriek_cast = now + 0.8
@@ -3048,10 +3103,9 @@ local function handle_shriek_channel(me, target, now)
 	end
 
 	local shriek_range = cast_range(me, shriek, 1100) + 180
-	local valid = target and Entity.IsAlive(target) and not Entity.IsDormant(target)
-		and NPC.IsVisible(target) and not is_immune(target) and dist_entities(me, target) <= shriek_range
+	local aim_target = find_shriek_target(me, target, shriek_range)
 
-	if not valid then
+	if not aim_target then
 		if ui.shriek_stop:Get() and now >= combat.shriek_guard_until then
 			if not combat.shriek_lost_at then
 				combat.shriek_lost_at = now
@@ -3070,8 +3124,8 @@ local function handle_shriek_channel(me, target, now)
 	combat.shriek_lost_at = nil
 	if ui.shriek_turn:Get() and now >= combat.next_shriek_turn then
 		local player = Players.GetLocal()
-		local dist = dist_entities(me, target)
-		local aim = predict_pos(target, dist / 1500 + latency()) or Entity.GetAbsOrigin(target)
+		local dist = dist_entities(me, aim_target)
+		local aim = predict_pos(aim_target, dist / 1500 + latency()) or Entity.GetAbsOrigin(aim_target)
 		if player and aim then
 			Player.PrepareUnitOrders(
 				player, U.DOTA_UNIT_ORDER_MOVE_TO_DIRECTION, nil, aim,
@@ -3372,6 +3426,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.9",
+			ru = {
+				"Улучшена логика Shriek of Shuggoth вне ульты: если на цели уже есть Потеря рассудка, луч переключается на ближайшего врага без него без смены цели комбо, а если таких врагов нет и включён Автостоп Shriek, канал отменяется",
+			},
+			en = {
+				"Improved non-ult Shriek of Shuggoth: if the target already has Madness debuff, aims at the nearest enemy without it without changing combo target, and cancels the channel if none are nearby and Auto-stop Shriek is enabled",
+			},
+		},
 		{
 			ver = "1.3.8",
 			ru = {
