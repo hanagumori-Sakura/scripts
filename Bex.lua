@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.7"
+local SCRIPT_VERSION = "1.3.8"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.8
+-- ru: Исправлен критический баг с Caduceus и Force Staff: проверка полёта теперь смотрит только активные модификаторы modifier_item_forcestaff_active и modifier_item_hurricane_pike_active вместо пассивного modifier_item_caduceus
+-- en: Fixed critical bug with Caduceus and Force Staff: forced motion check now matches only active modifiers modifier_item_forcestaff_active and modifier_item_hurricane_pike_active instead of passive modifier_item_caduceus
 -- ver: 1.3.7
 -- ru: Усилена защита от взаимного сбития скиллов и предметов (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)
 -- ru: do_hit_and_run и атаки теперь ждут combat.next_order, добавлена единая проверка is_in_forced_motion
@@ -2059,9 +2062,8 @@ end
 
 local function is_in_forced_motion(me, now)
 	return now < combat.push_until
-		or has_modifier_fragment(me, "force_staff")
-		or has_modifier_fragment(me, "hurricane_pike_active")
-		or has_modifier_fragment(me, "caduceus")
+		or NPC.HasModifier(me, "modifier_item_forcestaff_active")
+		or NPC.HasModifier(me, "modifier_item_hurricane_pike_active")
 end
 
 local function is_casting_phase(me)
@@ -3370,6 +3372,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.8",
+			ru = {
+				"Исправлен критический баг с Caduceus и Force Staff: проверка полёта теперь смотрит только активные модификаторы modifier_item_forcestaff_active и modifier_item_hurricane_pike_active вместо пассивного modifier_item_caduceus",
+			},
+			en = {
+				"Fixed critical bug with Caduceus and Force Staff: forced motion check now matches only active modifiers modifier_item_forcestaff_active and modifier_item_hurricane_pike_active instead of passive modifier_item_caduceus",
+			},
+		},
 		{
 			ver = "1.3.7",
 			ru = {
