@@ -1341,14 +1341,14 @@ local function select_target(me)
 	end
 
 	if locked_style and state.target and can_pick(state.target)
-		and dist_entities(me, state.target) <= math.max(radius + 400, 1600) then
+		and dist_entities(me, state.target) <= radius then
 		return state.target
 	end
 
 	local mode = ui.target_mode:Get()
 	if mode == 0 then
 		local ct = Input.GetNearestHeroToCursor(Entity.GetTeamNum(me), Enum.TeamType.TEAM_ENEMY)
-		if ct and can_pick(ct) then
+		if ct and can_pick(ct) and dist_entities(me, ct) <= radius then
 			local cursor = Input.GetWorldCursorPos()
 			local tx, ty = Entity.GetAbsOriginXYZ(ct)
 			if not tx or not cursor or dist_xy(cursor.x, cursor.y, tx, ty) <= radius then
@@ -1362,7 +1362,7 @@ local function select_target(me)
 
 	local enemies = NPCs.InRadius(
 		Vector(mx, my, mz),
-		math.max(radius, 1400),
+		radius,
 		Entity.GetTeamNum(me),
 		Enum.TeamType.TEAM_ENEMY,
 		false,
@@ -1807,6 +1807,13 @@ local function state_remaining(unit, states)
 	return rem
 end
 
+local BLINK_ITEMS = {
+	"item_overwhelming_blink",
+	"item_swift_blink",
+	"item_arcane_blink",
+	"item_blink",
+}
+
 local function get_item(me, name)
 	if name == "item_dagon" then
 		for lvl = 5, 2, -1 do
@@ -1814,6 +1821,13 @@ local function get_item(me, name)
 			if d then return d end
 		end
 		return NPC.GetItem(me, "item_dagon", true)
+	end
+	if name == "item_blink" then
+		for i = 1, #BLINK_ITEMS do
+			local b = NPC.GetItem(me, BLINK_ITEMS[i], true)
+			if b then return b end
+		end
+		return nil
 	end
 	return NPC.GetItem(me, name, true)
 end
@@ -2649,8 +2663,23 @@ local function control_units(me, target, now)
 					if ab and can_ability(u, ab) then
 						local aname = Ability.GetName(ab)
 						if ui.unit_abilities:Get(aname) then
-							local r = cast_range(u, ab, 600)
-							if dist_entities(u, target) <= r then
+							local beh = Ability.GetBehavior(ab, false) or 0
+							local d = dist_entities(u, target)
+							if (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0 then
+								local aoer = special(ab, "radius", 250)
+								if d <= aoer then
+									Ability.CastNoTarget(ab)
+									cast_done = true
+									break
+								end
+							elseif (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_POINT) ~= 0 then
+								local r = cast_range(u, ab, 600)
+								if d <= r then
+									Ability.CastPosition(ab, target_pos)
+									cast_done = true
+									break
+								end
+							elseif d <= cast_range(u, ab, 600) then
 								Ability.CastTarget(ab, target)
 								cast_done = true
 								break
