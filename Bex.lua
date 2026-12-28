@@ -4,9 +4,14 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.3"
+local SCRIPT_VERSION = "1.3.4"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.4
+-- ru: Исправлена отмена Shriek of Shuggoth (3-й скилл) другими предметами и скиллами во время старта каста
+-- ru: Добавлена защита shriek_guard_until и убраны микроподрагивания Hit & Run между приказами
+-- en: Fixed Shriek of Shuggoth (3rd spell) getting canceled by items/spells during cast startup
+-- en: Added shriek_guard_until lock and removed Hit & Run micro-jitter between orders
 -- ver: 1.3.3
 -- ru: Во время ульты Howling Mass без цели Bex теперь катится за курсором вместо остановки
 -- en: During Howling Mass without a target, Bex now rolls toward the cursor instead of standing still
@@ -1389,6 +1394,7 @@ local combat = {
 	next_units = 0,
 	next_shriek_turn = 0,
 	next_shriek_cast = 0,
+	shriek_guard_until = 0,
 	next_target_log = 0,
 	shriek_lost_at = nil,
 	engorge_until = 0,
@@ -1409,6 +1415,7 @@ local function clear_match()
 	combat.next_units = 0
 	combat.next_shriek_turn = 0
 	combat.next_shriek_cast = 0
+	combat.shriek_guard_until = 0
 	combat.next_target_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_until = 0
@@ -2786,9 +2793,11 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 				local r = cast_range(me, shriek, 1100)
 				if dist <= r + 100 then
 					local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
+					local cp = Ability.GetCastPoint(shriek, true) or 0.3
 					Ability.CastPosition(shriek, aim)
 					combat.next_shriek_cast = now + 0.8
 					combat.next_shriek_turn = 0
+					combat.shriek_guard_until = now + cp + latency() + 0.35
 					delay_order(now, shriek, 0.25)
 					log(tag .. id)
 					return true
@@ -2970,6 +2979,7 @@ end
 
 local function is_shriek_active(me, shriek)
 	if not shriek then return false end
+	if GameRules.GetGameTime() < combat.shriek_guard_until then return true end
 	if Ability.IsChannelling(shriek) then return true end
 	local stop_ab = NPC.GetAbility(me, "bex_shriek_stop")
 	if stop_ab and not Ability.IsHidden(stop_ab) then return true end
@@ -2992,7 +3002,7 @@ local function handle_shriek_channel(me, target, now)
 		and NPC.IsVisible(target) and not is_immune(target) and dist_entities(me, target) <= shriek_range
 
 	if not valid then
-		if ui.shriek_stop:Get() then
+		if ui.shriek_stop:Get() and now >= combat.shriek_guard_until then
 			if not combat.shriek_lost_at then
 				combat.shriek_lost_at = now
 			elseif (now - combat.shriek_lost_at) >= 0.25 then
@@ -3091,7 +3101,7 @@ local function do_hit_and_run(me, target, now)
 		return
 	end
 
-	if not ui.hit_and_run:Get() or now < combat.next_move then return end
+	if not ui.hit_and_run:Get() or now < combat.next_move or now < combat.next_order then return end
 	local move_style = ui.move_style:Get()
 	if move_style == 0 then return end
 
@@ -3312,6 +3322,17 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.4",
+			ru = {
+				"Исправлена отмена Shriek of Shuggoth (3-й скилл) другими предметами и скиллами во время старта каста",
+				"Добавлена защита shriek_guard_until и убраны микроподрагивания Hit & Run между приказами",
+			},
+			en = {
+				"Fixed Shriek of Shuggoth (3rd spell) getting canceled by items/spells during cast startup",
+				"Added shriek_guard_until lock and removed Hit & Run micro-jitter between orders",
+			},
+		},
 		{
 			ver = "1.3.3",
 			ru = {
