@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.5"
+local SCRIPT_VERSION = "1.3.6"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.6
+-- ru: Исправлен срыв Shriek of Shuggoth во время полёта от Hurricane Pike, Force Staff и Caduceus
+-- en: Fixed Shriek of Shuggoth canceling during Hurricane Pike, Force Staff, and Caduceus push movement
 -- ver: 1.3.5
 -- ru: Усилена защита старта Shriek of Shuggoth и добавлен разовый лог состояния канала для диагностики
 -- en: Strengthened Shriek of Shuggoth cast guard and added one-shot channel state debug log
@@ -1398,6 +1401,7 @@ local combat = {
 	next_shriek_turn = 0,
 	next_shriek_cast = 0,
 	shriek_guard_until = 0,
+	push_until = 0,
 	next_target_log = 0,
 	shriek_lost_at = nil,
 	engorge_until = 0,
@@ -1419,6 +1423,7 @@ local function clear_match()
 	combat.next_shriek_turn = 0
 	combat.next_shriek_cast = 0
 	combat.shriek_guard_until = 0
+	combat.push_until = 0
 	combat.next_target_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_until = 0
@@ -2505,6 +2510,7 @@ local function try_offensive_items(me, target, now)
 							local len = math.sqrt(dx * dx + dy * dy)
 							if len > 1 and (fwd.x * (dx / len) + fwd.y * (dy / len)) >= 0.78 then
 								Ability.CastTarget(push_item, me)
+								combat.push_until = now + 0.55
 								delay_order(now, push_item, 0.06)
 								log("item: " .. push_name .. " (chase)")
 								return true
@@ -2793,6 +2799,9 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					return true
 				end
 			else
+				if now < combat.push_until or has_modifier_fragment(me, "force_staff") or has_modifier_fragment(me, "hurricane_pike_active") or has_modifier_fragment(me, "caduceus") then
+					return false
+				end
 				local r = cast_range(me, shriek, 1100)
 				if dist <= r + 100 then
 					local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
@@ -2800,8 +2809,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					Ability.CastPosition(shriek, aim)
 					combat.next_shriek_cast = now + 0.8
 					combat.next_shriek_turn = 0
-					combat.shriek_guard_until = now + cp + latency() + 0.55
-					combat.shriek_debug_logged = false
+					combat.shriek_guard_until = now + cp + latency() + 0.45
 					delay_order(now, shriek, 0.25)
 					log(tag .. id)
 					return true
@@ -2983,28 +2991,11 @@ end
 
 local function is_shriek_active(me, shriek)
 	if not shriek then return false end
-	local now = GameRules.GetGameTime()
-	local guard = now < combat.shriek_guard_until
-	local chan = Ability.IsChannelling(shriek)
+	if GameRules.GetGameTime() < combat.shriek_guard_until then return true end
+	if Ability.IsChannelling(shriek) then return true end
 	local stop_ab = NPC.GetAbility(me, "bex_shriek_stop")
-	local stop_vis = stop_ab ~= nil and not Ability.IsHidden(stop_ab)
-	local mod_on = has_modifier_fragment(me, "shriek")
-	if ui.debug:Get() and not combat.shriek_debug_logged and not guard and combat.shriek_guard_until > 0 then
-		combat.shriek_debug_logged = true
-		local names = {}
-		local mods = NPC.GetModifiers(me) or {}
-		for i = 1, #mods do
-			local n = Modifier.GetName(mods[i])
-			if n and n:find("bex", 1, true) then
-				names[#names + 1] = n
-			end
-		end
-		log(string.format(
-			"shriek check: chan=%s stopVis=%s mod=%s bexMods=[%s]",
-			tostring(chan), tostring(stop_vis), tostring(mod_on), table.concat(names, ",")
-		))
-	end
-	return guard or chan or stop_vis or mod_on
+	if stop_ab and not Ability.IsHidden(stop_ab) then return true end
+	return has_modifier_fragment(me, "shriek")
 end
 
 local function handle_shriek_channel(me, target, now)
@@ -3343,6 +3334,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.6",
+			ru = {
+				"Исправлен срыв Shriek of Shuggoth во время полёта от Hurricane Pike, Force Staff и Caduceus",
+			},
+			en = {
+				"Fixed Shriek of Shuggoth canceling during Hurricane Pike, Force Staff, and Caduceus push movement",
+			},
+		},
 		{
 			ver = "1.3.5",
 			ru = {
