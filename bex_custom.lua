@@ -2248,15 +2248,79 @@ local function find_pull_destination(me)
 	return best_ally or fountain
 end
 
+local function try_ult_spells(me, target, now, engorging, pull_dest)
+	if NPC.IsSilenced(me) or not target then return false end
+	local my_pos = Entity.GetAbsOrigin(me)
+	local target_pos = Entity.GetAbsOrigin(target)
+	local dist = dist_entities(me, target)
+	local immune = is_immune(target)
+
+	local tendril = NPC.GetAbility(me, "bex_tendril")
+	if spell_on("bex_tendril") and can_ability(me, tendril) and not immune then
+		local r = cast_range(me, tendril, 900)
+		local anchor_pos = engorging and (pull_dest or my_pos) or target_pos
+		if dist_xy(my_pos.x, my_pos.y, anchor_pos.x, anchor_pos.y) <= r + 150
+			and #enemies_in_radius(me, engorging and my_pos or target_pos, 800, true) >= ui.tendril_enemies:Get() then
+			local place = clamp_to_range(my_pos, engorging and anchor_pos or (predict_pos(target, 0.3 + latency()) or target_pos), 150, r)
+			Ability.CastPosition(tendril, place)
+			delay_order(now, tendril, 0.15)
+			log("ult cast: bex_tendril")
+			return true
+		end
+	end
+
+	local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
+	if spell_on("bex_eldritch_grasp") and can_ability(me, grasp) and not immune then
+		if not NPC.HasModifier(target, "modifier_bex_eldritch_grasp") then
+			local anchor = pick_grasp_unit(me, target, grasp)
+			if anchor then
+				Ability.CastTarget(grasp, anchor)
+				delay_order(now, grasp, 0.08)
+				log("ult cast: bex_eldritch_grasp")
+				return true
+			end
+		end
+	end
+
+	local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
+	if spell_on("bex_cosmic_horrors") and can_ability(me, cosmic) and not immune then
+		local max_r = cast_range(me, cosmic, 900)
+		local min_r = special(cosmic, "min_range", 200)
+		if dist <= max_r + 120 then
+			local cast_pos = target_pos
+			if engorging then
+				cast_pos = pull_dest or my_pos
+			elseif ui.cosmic_predict:Get() then
+				local travel = special(cosmic, "projectile_travel_time", 0.75)
+				local cp = Ability.GetCastPoint(cosmic, true) or 0.3
+				cast_pos = predict_pos(target, travel + cp + latency()) or target_pos
+			end
+			cast_pos = clamp_to_range(my_pos, cast_pos, min_r, max_r)
+			Ability.CastPosition(cosmic, cast_pos)
+			delay_order(now, cosmic, 0.15)
+			log("ult cast: bex_cosmic_horrors")
+			return true
+		end
+	end
+
+	return false
+end
+
 local function handle_howling_mass(me, target, now)
 	if not is_in_howling_mass(me) then return false end
 	local player = Players.GetLocal()
 	if not player then return true end
 	local my_pos = Entity.GetAbsOrigin(me)
+	local can_act = now >= combat.next_order and not NPC.IsStunned(me)
+	local allow_reflect = ui.combo_in_reflect:Get() or not (target and NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS))
 
 	if is_engorging(me, now) then
+		local dest = find_pull_destination(me)
+		if can_act and allow_reflect then
+			if try_team_and_hp_items(me, target, now) then return true end
+			if try_ult_spells(me, target, now, true, dest) then return true end
+		end
 		if now >= combat.next_move then
-			local dest = find_pull_destination(me)
 			Player.PrepareUnitOrders(
 				player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, dest,
 				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
@@ -2267,15 +2331,22 @@ local function handle_howling_mass(me, target, now)
 		return true
 	end
 
-	local engorge = NPC.GetAbility(me, "bex_engorge")
-	if spell_on("bex_engorge") and can_ability(me, engorge) and now >= combat.next_order then
-		local r = special(engorge, "radius", 350)
-		if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
-			Ability.CastNoTarget(engorge)
-			combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
-			delay_order(now, engorge, 0.15)
-			log("cast: bex_engorge")
-			return true
+	if can_act then
+		local engorge = NPC.GetAbility(me, "bex_engorge")
+		if spell_on("bex_engorge") and can_ability(me, engorge) then
+			local r = special(engorge, "radius", 350)
+			if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
+				Ability.CastNoTarget(engorge)
+				combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
+				delay_order(now, engorge, 0.15)
+				log("cast: bex_engorge")
+				return true
+			end
+		end
+		if allow_reflect and target then
+			if try_team_and_hp_items(me, target, now) then return true end
+			if try_offensive_items(me, target, now) then return true end
+			if try_ult_spells(me, target, now, false, nil) then return true end
 		end
 	end
 
