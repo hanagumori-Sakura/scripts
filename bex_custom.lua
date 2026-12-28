@@ -355,6 +355,8 @@ local localization = qLocalization.new({
 		bex_gear_spells = "Ability Settings",
 		bex_order_normal = "Outside ultimate",
 		bex_order_ult = "During ultimate",
+		bex_spell_order = "Spell order",
+		bex_ult_spell_order = "Spell order",
 		bex_cosmic_predict = "Predict Cosmic Horrors",
 		bex_grasp_target = "Eldritch Grasp target",
 		bex_grasp_nearest_unit = "Nearest unit",
@@ -516,6 +518,8 @@ local localization = qLocalization.new({
 		bex_gear_spells = "Настройки способностей",
 		bex_order_normal = "Вне ульты",
 		bex_order_ult = "Во время ульты",
+		bex_spell_order = "Порядок способностей",
+		bex_ult_spell_order = "Порядок способностей",
 		bex_cosmic_predict = "Предикт Cosmic Horrors",
 		bex_grasp_target = "Цель Eldritch Grasp",
 		bex_grasp_nearest_unit = "Ближайший юнит",
@@ -865,7 +869,7 @@ do
 
 	local lbl_normal = g_spells:Label("bex_order_normal", "\u{f890}")
 	local g_normal = lbl_normal:Gear("bex_order_normal")
-	ui.order_normal = g_normal:MultiSelect("bex_order_normal", {
+	ui.order_normal = g_normal:MultiSelect("bex_spell_order", {
 		{ "bex_tendril", ability_icon("bex_tendril"), true },
 		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
 		{ "bex_cosmic_horrors", ability_icon("bex_cosmic_horrors"), true },
@@ -906,7 +910,7 @@ do
 	local lbl_ult = g_spells:Label("bex_order_ult", "\u{f890}")
 	lbl_ult:Image(ability_icon("bex_howling_mass"))
 	local g_ult = lbl_ult:Gear("bex_order_ult")
-	ui.order_ult = g_ult:MultiSelect("bex_order_ult", {
+	ui.order_ult = g_ult:MultiSelect("bex_ult_spell_order", {
 		{ "bex_engorge", ability_icon("bex_engorge"), true },
 		{ "bex_tendril", ability_icon("bex_tendril"), true },
 		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
@@ -920,6 +924,26 @@ do
 	ui.engorge_enemies = g_ult:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
 	ui.engorge_enemies:ToolTip("bex_tip_engorge_enemies")
 	ui.engorge_enemies:Image(ability_icon("bex_engorge"))
+	ui.ult_cosmic_predict = g_ult:Switch("bex_cosmic_predict", true, "\u{f05b}")
+	ui.ult_cosmic_predict:ToolTip("bex_tip_cosmic_predict")
+	ui.ult_cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
+	ui.ult_grasp_target = g_ult:Combo("bex_grasp_target", {
+		"bex_grasp_nearest_unit",
+		"bex_grasp_self",
+		"bex_grasp_nearest_ally",
+		"bex_grasp_closest_to_target",
+	}, 0)
+	ui.ult_grasp_target:ToolTip("bex_tip_grasp_target")
+	ui.ult_grasp_target:Image(ability_icon("bex_eldritch_grasp"))
+	ui.ult_shriek_turn = g_ult:Switch("bex_shriek_turn", true, "\u{f01e}")
+	ui.ult_shriek_turn:ToolTip("bex_tip_shriek_turn")
+	ui.ult_shriek_turn:Image(ability_icon("bex_shriek"))
+	ui.ult_shriek_stop = g_ult:Switch("bex_shriek_stop", false, "\u{f28d}")
+	ui.ult_shriek_stop:ToolTip("bex_shriek_stop_tip")
+	ui.ult_shriek_stop:Image(ability_icon("bex_shriek"))
+	ui.ult_tendril_enemies = g_ult:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
+	ui.ult_tendril_enemies:ToolTip("bex_tip_tendril_enemies")
+	ui.ult_tendril_enemies:Image(ability_icon("bex_tendril"))
 
 	local lbl_usage = right:Label("bex_lbl_usage", "\u{e196}")
 	local g_usage = lbl_usage:Gear("bex_gear_usage")
@@ -1115,6 +1139,7 @@ do
 		ui.combo_key, ui.abilities,
 		lbl_spells, lbl_normal, ui.order_normal, lbl_ult, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
 		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
+		ui.ult_cosmic_predict, ui.ult_grasp_target, ui.ult_shriek_turn, ui.ult_shriek_stop, ui.ult_tendril_enemies,
 		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
 		ui.distance_from_target, ui.hurricane_mode,
 		lbl_team, ui.team_pipe, ui.team_crimson, ui.team_greaves, ui.team_bearing, ui.team_shivas,
@@ -2166,8 +2191,8 @@ local function try_offensive_items(me, target, now)
 	return false
 end
 
-local function pick_grasp_unit(me, target, grasp)
-	local mode = ui.grasp_target:Get()
+local function pick_grasp_unit(me, target, grasp, mode_override)
+	local mode = mode_override or ui.grasp_target:Get()
 	local my_range = cast_range(me, grasp, 700)
 	local latch_range = special(grasp, "latch_range", 700)
 	local target_pos = Entity.GetAbsOrigin(target)
@@ -2331,8 +2356,9 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 			local r = cast_range(me, tendril, 900)
 			local anchor_pos = (in_ult and engorging) and (pull_dest or my_pos) or target_pos
 			local count_pos = (in_ult and engorging) and my_pos or target_pos
+			local min_en = in_ult and ui.ult_tendril_enemies:Get() or ui.tendril_enemies:Get()
 			if dist_xy(my_pos.x, my_pos.y, anchor_pos.x, anchor_pos.y) <= r + 150
-				and #enemies_in_radius(me, count_pos, 800, true) >= ui.tendril_enemies:Get() then
+				and #enemies_in_radius(me, count_pos, 800, true) >= min_en then
 				local target_pt = (in_ult and engorging) and anchor_pos or (predict_pos(target, 0.3 + latency()) or target_pos)
 				local place = clamp_to_range(my_pos, target_pt, 150, r)
 				Ability.CastPosition(tendril, place)
@@ -2347,7 +2373,8 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 	if id == "bex_eldritch_grasp" then
 		local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
 		if can_ability(me, grasp) and not immune and not NPC.HasModifier(target, "modifier_bex_eldritch_grasp") then
-			local anchor = pick_grasp_unit(me, target, grasp)
+			local mode = in_ult and ui.ult_grasp_target:Get() or ui.grasp_target:Get()
+			local anchor = pick_grasp_unit(me, target, grasp, mode)
 			if anchor then
 				Ability.CastTarget(grasp, anchor)
 				delay_order(now, grasp, 0.08)
@@ -2365,9 +2392,10 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 			local min_r = special(cosmic, "min_range", 200)
 			if dist <= max_r + 120 then
 				local cast_pos = target_pos
+				local use_predict = in_ult and ui.ult_cosmic_predict:Get() or ui.cosmic_predict:Get()
 				if in_ult and engorging then
 					cast_pos = pull_dest or my_pos
-				elseif ui.cosmic_predict:Get() then
+				elseif use_predict then
 					local travel = special(cosmic, "projectile_travel_time", 0.75)
 					local cp = Ability.GetCastPoint(cosmic, true) or 0.3
 					cast_pos = predict_pos(target, travel + cp + latency()) or target_pos
@@ -2483,8 +2511,12 @@ local function handle_shriek_channel(me, target, now)
 	local valid = target and Entity.IsAlive(target) and not Entity.IsDormant(target)
 		and NPC.IsVisible(target) and not is_immune(target) and dist_entities(me, target) <= shriek_range
 
+	local in_ult = is_in_howling_mass(me)
+	local stop_on = in_ult and ui.ult_shriek_stop:Get() or ui.shriek_stop:Get()
+	local turn_on = in_ult and ui.ult_shriek_turn:Get() or ui.shriek_turn:Get()
+
 	if not valid then
-		if ui.shriek_stop:Get() then
+		if stop_on then
 			if not combat.shriek_lost_at then
 				combat.shriek_lost_at = now
 			elseif (now - combat.shriek_lost_at) >= 0.25 then
@@ -2500,7 +2532,7 @@ local function handle_shriek_channel(me, target, now)
 	end
 
 	combat.shriek_lost_at = nil
-	if ui.shriek_turn:Get() and now >= combat.next_shriek_turn then
+	if turn_on and now >= combat.next_shriek_turn then
 		local player = Players.GetLocal()
 		local aim = predict_pos(target, 0.15 + latency())
 		if player and aim then
