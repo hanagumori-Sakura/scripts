@@ -1181,10 +1181,8 @@ do
 	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f205}")
 	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
 
-	local lang_now = localization.GetLanguage()
 	local update_tab = hero_tab:Create("Обновление")
 	local upd_grp = update_tab:Create("bex_grp_update", Enum.GroupSide.Left)
-	local log_grp = update_tab:Create("bex_grp_changelog", Enum.GroupSide.Right)
 	ui.update_tab = update_tab
 	ui.upd_version_lbl = upd_grp:Label("bex_upd_version", "\u{f05a}")
 	ui.upd_version_lbl:ForceLocalization(string.format(L("bex_upd_version"), SCRIPT_VERSION))
@@ -1200,8 +1198,6 @@ do
 	ui.upd_whats_new_btn = upd_grp:Button("bex_upd_whats_new", function()
 		if ui._on_toggle_panel then ui._on_toggle_panel() end
 	end)
-	ui.upd_remote_lbl = log_grp:Label("bex_upd_remote_none", "\u{f09b}")
-	ui.upd_notes_lbl = log_grp:Label(lang_now == "ru" and "Изменения загрузятся после проверки" or "Notes will load after checking", "\u{f036}")
 
 	ui._lockable = {
 		ui.combo_in_reflect, ui.debug,
@@ -2951,14 +2947,6 @@ function updater.refresh_labels()
 	else
 		ui.upd_status_lbl:ForceLocalization(L(updater.status_key))
 	end
-	if updater.remote_ver then
-		ui.upd_remote_lbl:ForceLocalization(string.format(L("bex_upd_remote_ver"), updater.remote_ver))
-	else
-		ui.upd_remote_lbl:ForceLocalization(L("bex_upd_remote_none"))
-	end
-	local notes = updater.active_notes()
-	local first = notes[1] or ""
-	ui.upd_notes_lbl:ForceLocalization(first)
 end
 
 function updater.check()
@@ -3065,7 +3053,15 @@ function updater.draw_panel()
 	local a = updater.panel_alpha
 	local notes, ver = updater.active_notes()
 
-	local w = math.floor(math.min(460, screen.x * 0.85))
+	local max_note_w = 0
+	for i = 1, #notes do
+		local ts = Render.TextSize(updater.body_font, 13, notes[i])
+		if ts and ts.x > max_note_w then
+			max_note_w = ts.x
+		end
+	end
+
+	local w = math.floor(math.max(460, math.min(screen.x * 0.9, max_note_w + 76)))
 	local line_h = 24
 	local h = 166 + math.max(1, #notes) * line_h + 48
 	local x = math.floor((screen.x - w) * 0.5)
@@ -3077,8 +3073,11 @@ function updater.draw_panel()
 	local primary = Menu.Style("primary") or Color(216, 152, 152, 255)
 	local bg_base = Menu.Style("background") or Color(20, 18, 20, 225)
 	local outline = Menu.Style("outline") or Color(70, 62, 66, 180)
-	local text_c = Menu.Style("text") or Color(240, 236, 238, 255)
-	local dim_c = Color(185, 178, 182, 255)
+	local text_c = Menu.Style("text")
+	if not text_c or (text_c.r + text_c.g + text_c.b) < 300 then
+		text_c = Color(242, 238, 240, 255)
+	end
+	local dim_c = Color(205, 198, 202, 255)
 
 	Render.Blur(p_start, p_end, 1.0, a * 0.92, 12)
 	Render.FilledRect(p_start, p_end, updater.with_alpha(bg_base, 185 * a), 12)
@@ -3133,11 +3132,9 @@ function updater.handle_key(data)
 			updater.panel_open = false
 			return false
 		end
-		if updater.panel_rect and not point_in_rect(cx, cy, updater.panel_rect) then
-			updater.panel_open = false
+		if updater.panel_rect and point_in_rect(cx, cy, updater.panel_rect) then
 			return false
 		end
-		return false
 	end
 	return true
 end
