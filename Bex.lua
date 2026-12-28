@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.2"
+local SCRIPT_VERSION = "1.4.3"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.3
+-- ru: Исправлен срыв автоатаки в режиме Move style > To cursor: задержка движения после тычки теперь считается от реального AttackAnimationPoint Bex (0.45 / 1.7), угла поворота и пинга вместо жёсткого лимита 0.28с
+-- en: Fixed auto-attack canceling in Move style > To cursor: post-attack move delay now uses Bex's real AttackAnimationPoint ratio (0.45 / 1.7), turn angle, and latency instead of a hard 0.28s cap
 -- ver: 1.4.2
 -- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
 -- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
@@ -3292,8 +3295,26 @@ local function do_hit_and_run(me, target, now)
 			nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
 			false, false, false, false, "bex_attack", false
 		)
-		combat.next_attack = now + spa * 0.85
-		combat.next_move = now + math.min(0.28, spa * 0.35)
+		local atk_point = spa * (0.45 / 1.7)
+		local turn_pad = 0.02
+		local my_pos = Entity.GetAbsOrigin(me)
+		local t_pos = Entity.GetAbsOrigin(target)
+		local fwd = Entity.GetRotation(me):GetForward()
+		if my_pos and t_pos and fwd then
+			local dx, dy = t_pos.x - my_pos.x, t_pos.y - my_pos.y
+			local len = math.sqrt(dx * dx + dy * dy)
+			if len > 1 then
+				local dot = fwd.x * (dx / len) + fwd.y * (dy / len)
+				if dot < 0 then
+					turn_pad = 0.20
+				elseif dot < 0.9 then
+					turn_pad = 0.12
+				end
+			end
+		end
+		local release_time = atk_point + turn_pad + latency() + 0.04
+		combat.next_attack = now + spa * 0.92
+		combat.next_move = now + math.min(spa * 0.9, release_time)
 		return
 	end
 
@@ -3521,6 +3542,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.3",
+			ru = {
+				"Исправлен срыв автоатаки в режиме Move style > To cursor: задержка движения после тычки теперь считается от реального AttackAnimationPoint Bex (0.45 / 1.7), угла поворота и пинга вместо жёсткого лимита 0.28с",
+			},
+			en = {
+				"Fixed auto-attack canceling in Move style > To cursor: post-attack move delay now uses Bex's real AttackAnimationPoint ratio (0.45 / 1.7), turn angle, and latency instead of a hard 0.28s cap",
+			},
+		},
 		{
 			ver = "1.4.2",
 			ru = {
