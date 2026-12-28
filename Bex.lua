@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.3"
+local SCRIPT_VERSION = "1.4.4"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.4
+-- ru: Орб-волк в Hit & Run (включая Move style > To cursor) переведён на точный колбэк OnProjectile: движение после тычки стартует сразу после фактического вылета снаряда
+-- en: Hit & Run orb-walking (including Move style > To cursor) now uses OnProjectile: movement starts immediately after the attack projectile actually launches
 -- ver: 1.4.3
 -- ru: Исправлен срыв автоатаки в режиме Move style > To cursor: задержка движения после тычки теперь считается от реального AttackAnimationPoint Bex (0.45 / 1.7), угла поворота и пинга вместо жёсткого лимита 0.28с
 -- en: Fixed auto-attack canceling in Move style > To cursor: post-attack move delay now uses Bex's real AttackAnimationPoint ratio (0.45 / 1.7), turn angle, and latency instead of a hard 0.28s cap
@@ -1432,6 +1435,7 @@ local combat = {
 	next_order = 0,
 	next_move = 0,
 	next_attack = 0,
+	await_attack_until = 0,
 	next_units = 0,
 	next_shriek_turn = 0,
 	next_shriek_cast = 0,
@@ -1455,6 +1459,7 @@ local function clear_match()
 	combat.next_order = 0
 	combat.next_move = 0
 	combat.next_attack = 0
+	combat.await_attack_until = 0
 	combat.next_units = 0
 	combat.next_shriek_turn = 0
 	combat.next_shriek_cast = 0
@@ -2197,6 +2202,7 @@ local function special(ab, key, fallback)
 end
 
 local function delay_order(now, ab, min_delay)
+	combat.await_attack_until = 0
 	local cp = ab and Ability.GetCastPoint(ab, true) or 0
 	local lat = latency()
 	if ab then
@@ -3312,13 +3318,14 @@ local function do_hit_and_run(me, target, now)
 				end
 			end
 		end
-		local release_time = atk_point + turn_pad + latency() + 0.04
+		local release_time = atk_point + turn_pad + latency() + 0.25
 		combat.next_attack = now + spa * 0.92
-		combat.next_move = now + math.min(spa * 0.9, release_time)
+		combat.await_attack_until = now + math.min(spa * 0.95, release_time)
+		combat.next_move = combat.await_attack_until
 		return
 	end
 
-	if not ui.hit_and_run:Get() or now < combat.next_move or now < combat.next_order then return end
+	if not ui.hit_and_run:Get() or now < combat.await_attack_until or now < combat.next_move or now < combat.next_order then return end
 	local move_style = ui.move_style:Get()
 	if move_style == 0 then return end
 
@@ -3542,6 +3549,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.4",
+			ru = {
+				"Орб-волк в Hit & Run (включая Move style > To cursor) переведён на точный колбэк OnProjectile: движение после тычки стартует сразу после фактического вылета снаряда",
+			},
+			en = {
+				"Hit & Run orb-walking (including Move style > To cursor) now uses OnProjectile: movement starts immediately after the attack projectile actually launches",
+			},
+		},
 		{
 			ver = "1.4.3",
 			ru = {
@@ -4166,6 +4182,14 @@ function script.OnUpdate()
 	end
 
 	run_combo(me, state.target, GameRules.GetGameTime())
+end
+
+function script.OnProjectile(data)
+	if not data or not data.isAttack or not state.hero then return end
+	if data.source == state.hero then
+		combat.await_attack_until = 0
+		combat.next_move = 0
+	end
 end
 
 function script.OnKeyEvent(data)
