@@ -8,20 +8,18 @@ local SCRIPT_VERSION = "1.4.4"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
 -- ver: 1.4.4
--- ru: Исправлен срыв и двойной каст Engorge: отдельный engorge_cast_until и проверка кастера Modifier.GetCaster вместо слепого engorge_until
--- ru: Убран спам bex_shriek_aim во время cast point 3-го скилла и добавлена пауза bex_ult_roll после no-target Shriek в ульте
--- ru: В cast_ally_item добавлена проверка активных баффов Glimmer/Solar/Pavise/Lotus против двойных сейвов
--- ru: AoE/ground и self-предметы (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase-форс) теперь работают сквозь Lotus/Linken
--- ru: Mask of Madness проверяет готовность всех 6 способностей Bex, добавлены nil-гарды, сброс await_attack_until при потере цели и тайминг Eul's >= 1.9с
--- ru: Уточнено описание Mirror Shield в Сбитии Linken, добавлены бережные проверки для Refresher и BKB/Manta/Disperser при выносе в Engorge
--- ru: В control_units ограничен радиус движения к курсору, расширены слоты скиллов до 0..5 и добавлен предикт bodyblock; возвращён fallback на себя в Eldritch Grasp, удалён мёртвый engorge_until и добавлен разовый debug-лог модификаторов Madness
--- en: Fixed Engorge cancel and double-cast: split engorge_cast_until and check Modifier.GetCaster instead of blind engorge_until
--- en: Stopped bex_shriek_aim spam during 3rd spell cast point and delayed bex_ult_roll after ult Shriek cast
--- en: Added active buff checks in cast_ally_item (Glimmer/Solar/Pavise/Lotus) to prevent duplicate saves
--- en: AoE/ground and self items (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase push) now bypass Lotus/Linken blocks
--- en: Mask of Madness now checks all 6 Bex abilities, added nil guards, early await_attack_until reset, and Eul's window >= 1.9s
--- en: Clarified Mirror Shield label in Linken Breaker, added conservative checks for Refresher and BKB/Manta/Disperser during Engorge pull
--- en: Scoped control_units cursor move to search range, extended ability scan to slots 0..5, predicted bodyblock positions, restored solo self-fallback in Eldritch Grasp, removed dead engorge_until, and added one-shot madness modifier debug logging
+-- ru: Исправлен срыв и двойной каст Engorge во время ульты
+-- ru: Убран спам поворотом во время старта Shriek of Shuggoth и рывок сразу после ультового Shriek
+-- ru: Исправлены повторные сейвы союзников (Glimmer, Solar Crest, Pavise, Lotus Orb)
+-- ru: AoE- и self-предметы (Veil, Gleipnir, Meteor/Starforge и др.) теперь работают сквозь Lotus и Linken
+-- ru: Улучшены Mask of Madness, Refresher, вынос в Engorge, контроль юнитов и Eldritch Grasp
+-- ru: Панель Что нового? переведена на шрифт MuseoSansEx 500 с адаптивным размером текста под любой монитор
+-- en: Fixed Engorge cancel and double-cast during ultimate
+-- en: Stopped Shriek of Shuggoth aim spam during cast point and immediate roll after ult Shriek
+-- en: Fixed duplicate ally saves (Glimmer, Solar Crest, Pavise, Lotus Orb)
+-- en: AoE and self items (Veil, Gleipnir, Meteor/Starforge, etc.) now bypass Lotus and Linken
+-- en: Improved Mask of Madness, Refresher, Engorge pull saves, unit controller, and Eldritch Grasp
+-- en: Switched What's new panel to MuseoSansEx 500 with resolution-scaled readable text
 -- ver: 1.4.3
 -- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)
 -- ru: В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)
@@ -3780,22 +3778,20 @@ local updater = {
 		{
 			ver = "1.4.4",
 			ru = {
-				"Исправлен срыв и двойной каст Engorge: отдельный engorge_cast_until и проверка кастера Modifier.GetCaster вместо слепого engorge_until",
-				"Убран спам bex_shriek_aim во время cast point 3-го скилла и добавлена пауза bex_ult_roll после no-target Shriek в ульте",
-				"В cast_ally_item добавлена проверка активных баффов Glimmer/Solar/Pavise/Lotus против двойных сейвов",
-				"AoE/ground и self-предметы (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase-форс) теперь работают сквозь Lotus/Linken",
-				"Mask of Madness проверяет готовность всех 6 способностей Bex, добавлены nil-гарды, сброс await_attack_until при потере цели и тайминг Eul's >= 1.9с",
-				"Уточнено описание Mirror Shield в Сбитии Linken, добавлены бережные проверки для Refresher и BKB/Manta/Disperser при выносе в Engorge",
-				"В control_units ограничен радиус движения к курсору, расширены слоты скиллов до 0..5 и добавлен предикт bodyblock; возвращён fallback на себя в Eldritch Grasp, удалён мёртвый engorge_until и добавлен разовый debug-лог модификаторов Madness",
+				"Исправлен срыв и двойной каст Engorge во время ульты",
+				"Убран спам поворотом во время старта Shriek of Shuggoth и рывок сразу после ультового Shriek",
+				"Исправлены повторные сейвы союзников (Glimmer, Solar Crest, Pavise, Lotus Orb)",
+				"AoE- и self-предметы (Veil, Gleipnir, Meteor/Starforge и др.) теперь работают сквозь Lotus и Linken",
+				"Улучшены Mask of Madness, Refresher, вынос в Engorge, контроль юнитов и Eldritch Grasp",
+				"Панель Что нового? переведена на шрифт MuseoSansEx 500 с адаптивным размером текста под любой монитор",
 			},
 			en = {
-				"Fixed Engorge cancel and double-cast: split engorge_cast_until and check Modifier.GetCaster instead of blind engorge_until",
-				"Stopped bex_shriek_aim spam during 3rd spell cast point and delayed bex_ult_roll after ult Shriek cast",
-				"Added active buff checks in cast_ally_item (Glimmer/Solar/Pavise/Lotus) to prevent duplicate saves",
-				"AoE/ground and self items (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase push) now bypass Lotus/Linken blocks",
-				"Mask of Madness now checks all 6 Bex abilities, added nil guards, early await_attack_until reset, and Eul's window >= 1.9s",
-				"Clarified Mirror Shield label in Linken Breaker, added conservative checks for Refresher and BKB/Manta/Disperser during Engorge pull",
-				"Scoped control_units cursor move to search range, extended ability scan to slots 0..5, predicted bodyblock positions, restored solo self-fallback in Eldritch Grasp, removed dead engorge_until, and added one-shot madness modifier debug logging",
+				"Fixed Engorge cancel and double-cast during ultimate",
+				"Stopped Shriek of Shuggoth aim spam during cast point and immediate roll after ult Shriek",
+				"Fixed duplicate ally saves (Glimmer, Solar Crest, Pavise, Lotus Orb)",
+				"AoE and self items (Veil, Gleipnir, Meteor/Starforge, etc.) now bypass Lotus and Linken",
+				"Improved Mask of Madness, Refresher, Engorge pull saves, unit controller, and Eldritch Grasp",
+				"Switched What's new panel to MuseoSansEx 500 with resolution-scaled readable text",
 			},
 		},
 		{
@@ -4232,10 +4228,10 @@ function updater.ensure_assets()
 		end
 	end
 	if not updater.title_font then
-		updater.title_font = Render.LoadFont("Inter", Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.BOLD)
+		updater.title_font = Render.LoadFont("MuseoSansEx", Enum.FontCreate.FONTFLAG_ANTIALIAS, 700)
 	end
 	if not updater.body_font then
-		updater.body_font = Render.LoadFont("Segoe UI", Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.NORMAL)
+		updater.body_font = Render.LoadFont("MuseoSansEx", Enum.FontCreate.FONTFLAG_ANTIALIAS, 500)
 	end
 end
 
@@ -4256,26 +4252,40 @@ function updater.draw_panel()
 	updater.ensure_assets()
 	if not updater.body_font or not updater.title_font then return end
 	local screen = Render.ScreenSize()
+	local s = clamp(screen.y / 1080, 0.9, 1.8)
 	local a = updater.panel_alpha
 	local notes, ver, idx, total = updater.active_notes()
 
-	local img_w = updater.hero_is_portrait and 128 or 56
-	local img_h = updater.hero_is_portrait and 72 or 56
-	local w = math.floor(math.max(420, math.min(520, screen.x * 0.85)))
-	local text_max_w = w - 64
+	local title_sz = math.floor(24 * s + 0.5)
+	local sub_sz = math.floor(15 * s + 0.5)
+	local body_sz = math.floor(15 * s + 0.5)
+	local btn_sz = math.floor(15 * s + 0.5)
+	local nav_font_sz = math.floor(13 * s + 0.5)
+	local radius = math.floor(12 * s + 0.5)
+	local pad_x = math.floor(28 * s + 0.5)
+	local top_pad = math.floor(22 * s + 0.5)
+	local img_w = math.floor((updater.hero_is_portrait and 144 or 64) * s + 0.5)
+	local img_h = math.floor((updater.hero_is_portrait and 81 or 64) * s + 0.5)
+	local w = math.floor(math.max(460 * s, math.min(580 * s, screen.x * 0.85)))
+	local text_offset = math.floor(16 * s + 0.5)
+	local text_max_w = w - pad_x * 2 - text_offset
 	local wrapped_notes = {}
-	local line_h = 18
-	local note_gap = 6
+	local line_h = math.floor(22 * s + 0.5)
+	local note_gap = math.floor(8 * s + 0.5)
 	local notes_h = 0
 	for i = 1, #notes do
-		local lines = updater.wrap_text(updater.body_font, 13, notes[i], text_max_w)
+		local lines = updater.wrap_text(updater.body_font, body_sz, notes[i], text_max_w)
 		wrapped_notes[i] = lines
 		notes_h = notes_h + #lines * line_h + note_gap
 	end
 	if #wrapped_notes == 0 then
 		notes_h = line_h + note_gap
 	end
-	local h = 110 + img_h + notes_h + 44
+	local header_h = top_pad + img_h + math.floor(68 * s + 0.5)
+	local btn_w = math.floor(128 * s + 0.5)
+	local btn_h = math.floor(34 * s + 0.5)
+	local footer_h = btn_h + math.floor(30 * s + 0.5)
+	local h = header_h + math.floor(14 * s + 0.5) + notes_h + footer_h
 	local x = math.floor((screen.x - w) * 0.5)
 	local y = math.floor((screen.y - h) * 0.5)
 	local p_start = Vec2(x, y)
@@ -4294,15 +4304,15 @@ function updater.draw_panel()
 	local blur_factor = menu_blur_widget and menu_blur_widget:Get() or 0
 	local bg_alpha = (bg_base.a or 225) * a
 	if blur_factor > 0 and bg_alpha < 250 then
-		Render.Blur(p_start, p_end, blur_factor, a, 12)
+		Render.Blur(p_start, p_end, blur_factor, a, radius)
 	end
-	Render.FilledRect(p_start, p_end, updater.with_alpha(bg_base, bg_alpha), 12)
-	Render.Rect(p_start, p_end, updater.with_alpha(outline, (outline.a or 180) * a), 12, Enum.DrawFlags.None, 1)
+	Render.FilledRect(p_start, p_end, updater.with_alpha(bg_base, bg_alpha), radius)
+	Render.Rect(p_start, p_end, updater.with_alpha(outline, (outline.a or 180) * a), radius, Enum.DrawFlags.None, 1)
 
 	local icon_x = math.floor(x + (w - img_w) * 0.5)
-	local icon_y = y + 20
+	local icon_y = y + top_pad
 	if updater.hero_img and updater.hero_img ~= 0 then
-		local r = updater.hero_is_portrait and 8 or 12
+		local r = math.floor((updater.hero_is_portrait and 8 or 12) * s + 0.5)
 		Render.Image(updater.hero_img, Vec2(icon_x, icon_y), Vec2(img_w, img_h), Color(255, 255, 255, math.floor(255 * a)), r)
 		if updater.hero_is_portrait then
 			Render.Rect(Vec2(icon_x, icon_y), Vec2(icon_x + img_w, icon_y + img_h), updater.with_alpha(outline, (outline.a or 180) * a), r, Enum.DrawFlags.None, 1)
@@ -4310,23 +4320,24 @@ function updater.draw_panel()
 	end
 
 	local title = "Bex"
-	local title_ts = Render.TextSize(updater.title_font, 20, title)
-	Render.Text(updater.title_font, 20, title, Vec2(math.floor(x + (w - title_ts.x) * 0.5), icon_y + img_h + 8), updater.with_alpha(text_c, (text_c.a or 255) * a))
+	local title_ts = Render.TextSize(updater.title_font, title_sz, title)
+	Render.Text(updater.title_font, title_sz, title, Vec2(math.floor(x + (w - title_ts.x) * 0.5), icon_y + img_h + math.floor(8 * s + 0.5)), updater.with_alpha(text_c, (text_c.a or 255) * a))
 
 	local sub = string.format("%s  ·  v%s", L("bex_upd_panel_sub"), ver)
-	local sub_ts = Render.TextSize(updater.body_font, 13, sub)
+	local sub_ts = Render.TextSize(updater.body_font, sub_sz, sub)
 	local sub_x = math.floor(x + (w - sub_ts.x) * 0.5)
-	local sub_y = icon_y + img_h + 32
-	Render.Text(updater.body_font, 13, sub, Vec2(sub_x, sub_y), updater.with_alpha(primary, (primary.a or 240) * a))
+	local sub_y = icon_y + img_h + math.floor(38 * s + 0.5)
+	Render.Text(updater.body_font, sub_sz, sub, Vec2(sub_x, sub_y), updater.with_alpha(primary, (primary.a or 240) * a))
 
 	updater.prev_rect = nil
 	updater.next_rect = nil
 	local mx, my = Input.GetCursorPos()
 	if total > 1 then
-		local nav_sz = 20
-		local prev_x = sub_x - nav_sz - 10
-		local next_x = sub_x + math.ceil(sub_ts.x) + 10
-		local nav_y = sub_y - 2
+		local nav_sz = math.floor(22 * s + 0.5)
+		local nav_gap = math.floor(10 * s + 0.5)
+		local prev_x = sub_x - nav_sz - nav_gap
+		local next_x = sub_x + math.ceil(sub_ts.x) + nav_gap
+		local nav_y = math.floor(sub_y + (sub_ts.y - nav_sz) * 0.5)
 		local can_prev = idx < total
 		local can_next = idx > 1
 
@@ -4341,42 +4352,45 @@ function updater.draw_panel()
 		local p_a = (can_prev and 220 or 90) * a
 		local n_a = (can_next and 220 or 90) * a
 
-		Render.FilledRect(Vec2(prev_x, nav_y), Vec2(prev_x + nav_sz, nav_y + nav_sz), updater.with_alpha(ph and (Menu.Style("button_active_background") or primary) or btn_bg, (ph and 140 or 80) * a), 5)
-		Render.FilledRect(Vec2(next_x, nav_y), Vec2(next_x + nav_sz, nav_y + nav_sz), updater.with_alpha(nh and (Menu.Style("button_active_background") or primary) or btn_bg, (nh and 140 or 80) * a), 5)
+		local nav_r = math.floor(5 * s + 0.5)
+		Render.FilledRect(Vec2(prev_x, nav_y), Vec2(prev_x + nav_sz, nav_y + nav_sz), updater.with_alpha(ph and (Menu.Style("button_active_background") or primary) or btn_bg, (ph and 140 or 80) * a), nav_r)
+		Render.FilledRect(Vec2(next_x, nav_y), Vec2(next_x + nav_sz, nav_y + nav_sz), updater.with_alpha(nh and (Menu.Style("button_active_background") or primary) or btn_bg, (nh and 140 or 80) * a), nav_r)
 
-		local l_ts = Render.TextSize(updater.title_font, 11, "<")
-		local r_ts = Render.TextSize(updater.title_font, 11, ">")
-		Render.Text(updater.title_font, 11, "<", Vec2(math.floor(prev_x + (nav_sz - l_ts.x) * 0.5), math.floor(nav_y + (nav_sz - l_ts.y) * 0.5)), updater.with_alpha(p_col, p_a))
-		Render.Text(updater.title_font, 11, ">", Vec2(math.floor(next_x + (nav_sz - r_ts.x) * 0.5), math.floor(nav_y + (nav_sz - r_ts.y) * 0.5)), updater.with_alpha(n_col, n_a))
+		local l_ts = Render.TextSize(updater.title_font, nav_font_sz, "<")
+		local r_ts = Render.TextSize(updater.title_font, nav_font_sz, ">")
+		Render.Text(updater.title_font, nav_font_sz, "<", Vec2(math.floor(prev_x + (nav_sz - l_ts.x) * 0.5), math.floor(nav_y + (nav_sz - l_ts.y) * 0.5)), updater.with_alpha(p_col, p_a))
+		Render.Text(updater.title_font, nav_font_sz, ">", Vec2(math.floor(next_x + (nav_sz - r_ts.x) * 0.5), math.floor(nav_y + (nav_sz - r_ts.y) * 0.5)), updater.with_alpha(n_col, n_a))
 	end
 
-	local div_y = icon_y + img_h + 56
-	Render.FilledRect(Vec2(x + 24, div_y), Vec2(x + w - 24, div_y + 1), updater.with_alpha(sep_c, (sep_c.a or 140) * a), 0)
+	local div_y = y + header_h
+	Render.FilledRect(Vec2(x + pad_x, div_y), Vec2(x + w - pad_x, div_y + 1), updater.with_alpha(sep_c, (sep_c.a or 140) * a), 0)
 
-	local ny = div_y + 14
+	local dot_sz = math.max(5, math.floor(5 * s + 0.5))
+	local dot_y_off = math.floor((line_h - dot_sz) * 0.5)
+	local ny = div_y + math.floor(14 * s + 0.5)
 	for i = 1, #wrapped_notes do
 		local lines = wrapped_notes[i]
 		for j = 1, #lines do
 			if j == 1 then
-				Render.FilledRect(Vec2(x + 26, ny + 6), Vec2(x + 31, ny + 11), updater.with_alpha(primary, (primary.a or 235) * a), 2)
+				Render.FilledRect(Vec2(x + pad_x, ny + dot_y_off), Vec2(x + pad_x + dot_sz, ny + dot_y_off + dot_sz), updater.with_alpha(primary, (primary.a or 235) * a), 2)
 			end
-			Render.Text(updater.body_font, 13, lines[j], Vec2(x + 40, ny), updater.with_alpha(dim_c, (dim_c.a or 245) * a))
+			Render.Text(updater.body_font, body_sz, lines[j], Vec2(x + pad_x + text_offset, ny), updater.with_alpha(dim_c, (dim_c.a or 245) * a))
 			ny = ny + line_h
 		end
 		ny = ny + note_gap
 	end
 
-	local btn_w, btn_h = 112, 30
 	local bx = math.floor(x + (w - btn_w) * 0.5)
-	local by = y + h - btn_h - 14
+	local by = y + h - btn_h - math.floor(16 * s + 0.5)
+	local btn_r = math.floor(8 * s + 0.5)
 	updater.close_rect = { x = bx, y = by, w = btn_w, h = btn_h }
 	local hover = point_in_rect(mx, my, updater.close_rect)
 	local btn_fill = hover and (Menu.Style("button_active_background") or primary) or btn_bg
-	Render.FilledRect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(btn_fill, (btn_fill.a or 140) * a), 8)
-	Render.Rect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(hover and primary or btn_border, (hover and (primary.a or 220) or (btn_border.a or 165)) * a), 8, Enum.DrawFlags.None, 1)
+	Render.FilledRect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(btn_fill, (btn_fill.a or 140) * a), btn_r)
+	Render.Rect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(hover and primary or btn_border, (hover and (primary.a or 220) or (btn_border.a or 165)) * a), btn_r, Enum.DrawFlags.None, 1)
 	local cls = L("bex_upd_panel_close")
-	local cls_ts = Render.TextSize(updater.title_font, 13, cls)
-	Render.Text(updater.title_font, 13, cls, Vec2(math.floor(bx + (btn_w - cls_ts.x) * 0.5), math.floor(by + (btn_h - cls_ts.y) * 0.5)), updater.with_alpha(text_c, (text_c.a or 255) * a))
+	local cls_ts = Render.TextSize(updater.title_font, btn_sz, cls)
+	Render.Text(updater.title_font, btn_sz, cls, Vec2(math.floor(bx + (btn_w - cls_ts.x) * 0.5), math.floor(by + (btn_h - cls_ts.y) * 0.5)), updater.with_alpha(text_c, (text_c.a or 255) * a))
 end
 
 function updater.handle_key(data)
