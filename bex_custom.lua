@@ -474,8 +474,8 @@ local localization = qLocalization.new({
 		bex_tip_grasp_target = "Friendly unit to cast Eldritch Grasp on\n(enemies are pulled toward that unit)",
 		bex_tip_shriek_turn = "Turns Shriek smoothly toward the target\nwhile channeling",
 		bex_tip_tendril_enemies = "Minimum enemies within 800 range\nto place Scepter Tendril",
-		bex_tip_ult_enemies = "Minimum enemies nearby\nto cast Howling Mass",
-		bex_tip_ult_hp = "Casts Howling Mass only when\nBex HP is below this threshold",
+		bex_tip_ult_enemies = "Minimum enemies nearby to cast Howling Mass\n(works with OR logic alongside HP threshold)",
+		bex_tip_ult_hp = "Casts Howling Mass when Bex HP is below this\n(works with OR logic alongside min enemies)",
 		bex_tip_engorge_enemies = "Minimum enemies in 350 radius\nto cast Engorge during ultimate",
 		bex_tip_distance = "Blink landing offset relative to attack range\n(negative is closer, positive is farther)",
 		bex_tip_hurricane = "Push enemy away or close the gap\nto finish the target",
@@ -631,8 +631,8 @@ local localization = qLocalization.new({
 		bex_tip_grasp_target = "Союзная цель для Eldritch Grasp\n(врагов притягивает к этому юниту)",
 		bex_tip_shriek_turn = "Плавно поворачивает Shriek вслед за целью\nво время применения",
 		bex_tip_tendril_enemies = "Минимум врагов в радиусе 800\nдля установки щупальца с Аганимом",
-		bex_tip_ult_enemies = "Минимум врагов рядом\nдля активации Howling Mass",
-		bex_tip_ult_hp = "Нажимает ульту только если здоровье Bex\nниже указанного порога",
+		bex_tip_ult_enemies = "Минимум врагов рядом для Howling Mass\n(достаточно любого из условий: враги или HP)",
+		bex_tip_ult_hp = "Нажимает ульту если HP Bex ниже порога\n(достаточно любого из условий: враги или HP)",
 		bex_tip_engorge_enemies = "Минимум врагов в радиусе 350\nдля нажатия Engorge во время ульты",
 		bex_tip_distance = "Смещение точки прыжка относительно дальности атаки\n(минус ближе, плюс дальше)",
 		bex_tip_hurricane = "Оттолкнуть врага от себя\nили сократить дистанцию для добивания",
@@ -1178,6 +1178,8 @@ local combat = {
 	next_units = 0,
 	next_shriek_turn = 0,
 	shriek_lost_at = nil,
+	engorge_until = 0,
+	fountain_pos = nil,
 }
 
 local function clear_match()
@@ -1190,6 +1192,8 @@ local function clear_match()
 	combat.next_units = 0
 	combat.next_shriek_turn = 0
 	combat.shriek_lost_at = nil
+	combat.engorge_until = 0
+	combat.fountain_pos = nil
 	state.hero = nil
 	state.target = nil
 	state.swallow_key = nil
@@ -2167,6 +2171,132 @@ local function pick_grasp_unit(me, target, grasp)
 	return best
 end
 
+local function has_modifier_fragment(unit, fragment)
+	local mods = NPC.GetModifiers(unit)
+	if not mods then return false end
+	for i = 1, #mods do
+		local name = Modifier.GetName(mods[i])
+		if name and name:find(fragment, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function is_in_howling_mass(me)
+	local engorge = NPC.GetAbility(me, "bex_engorge")
+	if engorge and not Ability.IsHidden(engorge) then
+		return true
+	end
+	return has_modifier_fragment(me, "bex_howling_mass")
+end
+
+local function is_engorging(me, now)
+	if now < combat.engorge_until then
+		return true
+	end
+	if has_modifier_fragment(me, "engorge") then
+		return true
+	end
+	local near = enemies_in_radius(me, Entity.GetAbsOrigin(me), 450, true)
+	for i = 1, #near do
+		if has_modifier_fragment(near[i], "engorge") then
+			return true
+		end
+	end
+	return false
+end
+
+local function get_ally_fountain_pos(me)
+	if combat.fountain_pos then return combat.fountain_pos end
+	local all = NPCs.GetAll()
+	for i = 1, #all do
+		local u = all[i]
+		if Entity.IsSameTeam(me, u) then
+			local name = NPC.GetUnitName(u)
+			if name and name:find("fountain", 1, true) then
+				combat.fountain_pos = Entity.GetAbsOrigin(u)
+				return combat.fountain_pos
+			end
+		end
+	end
+	local team = Entity.GetTeamNum(me)
+	if team == Enum.TeamNum.TEAM_DIRE then
+		combat.fountain_pos = Vector(7200, 6800, 384)
+	else
+		combat.fountain_pos = Vector(-7200, -6800, 384)
+	end
+	return combat.fountain_pos
+end
+
+local function find_pull_destination(me)
+	local fountain = get_ally_fountain_pos(me)
+	local allies = allies_in_radius(me, Entity.GetAbsOrigin(me), 2500, true)
+	local best_ally, best_score
+	for i = 1, #allies do
+		local ally = allies[i]
+		if ally ~= me and Entity.IsAlive(ally) then
+			local d_self = dist_entities(me, ally)
+			local ally_pos = Entity.GetAbsOrigin(ally)
+			local d_base = dist_xy(ally_pos.x, ally_pos.y, fountain.x, fountain.y)
+			local score = d_self + d_base * 0.25
+			if not best_score or score < best_score then
+				best_ally, best_score = ally_pos, score
+			end
+		end
+	end
+	return best_ally or fountain
+end
+
+local function handle_howling_mass(me, target, now)
+	if not is_in_howling_mass(me) then return false end
+	local player = Players.GetLocal()
+	if not player then return true end
+	local my_pos = Entity.GetAbsOrigin(me)
+
+	if is_engorging(me, now) then
+		if now >= combat.next_move then
+			local dest = find_pull_destination(me)
+			Player.PrepareUnitOrders(
+				player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, dest,
+				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+				false, false, false, false, "bex_engorge_pull", false
+			)
+			combat.next_move = now + 0.12
+		end
+		return true
+	end
+
+	local engorge = NPC.GetAbility(me, "bex_engorge")
+	if spell_on("bex_engorge") and can_ability(me, engorge) and now >= combat.next_order then
+		local r = special(engorge, "radius", 350)
+		if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
+			Ability.CastNoTarget(engorge)
+			combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
+			delay_order(now, engorge, 0.15)
+			log("cast: bex_engorge")
+			return true
+		end
+	end
+
+	if target and now >= combat.next_move then
+		local aim = predict_pos(target, 0.25 + latency()) or Entity.GetAbsOrigin(target)
+		local dx, dy = aim.x - my_pos.x, aim.y - my_pos.y
+		local len = math.sqrt(dx * dx + dy * dy)
+		local roll_dest = aim
+		if len > 1 then
+			roll_dest = Vector(aim.x + (dx / len) * 220, aim.y + (dy / len) * 220, aim.z)
+		end
+		Player.PrepareUnitOrders(
+			player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, roll_dest,
+			nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+			false, false, false, false, "bex_ult_roll", false
+		)
+		combat.next_move = now + 0.12
+	end
+	return true
+end
+
 local function try_bex_abilities(me, target, now)
 	if NPC.IsSilenced(me) then return false end
 	local my_pos = Entity.GetAbsOrigin(me)
@@ -2179,6 +2309,7 @@ local function try_bex_abilities(me, target, now)
 		local r = special(engorge, "radius", 350)
 		if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
 			Ability.CastNoTarget(engorge)
+			combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
 			delay_order(now, engorge, 0.15)
 			log("cast: bex_engorge")
 			return true
@@ -2187,7 +2318,9 @@ local function try_bex_abilities(me, target, now)
 
 	local ult = NPC.GetAbility(me, "bex_howling_mass")
 	if spell_on("bex_howling_mass") and can_ability(me, ult) then
-		if hp_percent(me) <= ui.ult_hp:Get() and #enemies_in_radius(me, my_pos, 800, true) >= ui.ult_enemies:Get() then
+		local hp_ok = hp_percent(me) <= ui.ult_hp:Get()
+		local enemies_ok = #enemies_in_radius(me, my_pos, 800, true) >= ui.ult_enemies:Get()
+		if hp_ok or enemies_ok then
 			Ability.CastNoTarget(ult)
 			delay_order(now, ult, 0.35)
 			log("cast: bex_howling_mass")
@@ -2459,6 +2592,11 @@ local function run_combo(me, target, now)
 	update_motion(me, now)
 
 	if handle_shriek_channel(me, target, now) then
+		control_units(me, target, now)
+		return
+	end
+
+	if handle_howling_mass(me, target, now) then
 		control_units(me, target, now)
 		return
 	end
