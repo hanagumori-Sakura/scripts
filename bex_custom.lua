@@ -440,8 +440,8 @@ local localization = qLocalization.new({
 		bex_units_search_range = "Search range",
 		bex_unit_abilities = "Abilities",
 		bex_bodyblock = "Bodyblock enemies in combo",
-		bex_gear_bodyblock = "Bodyblock",
-		bex_bodyblock_range = "Block range",
+		bex_gear_bodyblock = "Bodyblock enemies in combo",
+		bex_surround_enemy = "Surround enemy",
 
 		bex_grp_hnr = "Hit & Run",
 		bex_hnr_enable = "Enabled",
@@ -567,7 +567,7 @@ local localization = qLocalization.new({
 		bex_unit_abilities = "Способности",
 		bex_bodyblock = "Блок врагов в комбо",
 		bex_gear_bodyblock = "Блок врагов в комбо",
-		bex_bodyblock_range = "Радиус блока",
+		bex_surround_enemy = "Окружать врага",
 
 		bex_grp_hnr = "Hit & Run",
 		bex_hnr_enable = "Включено",
@@ -952,8 +952,7 @@ do
 
 	ui.bodyblock = units_grp:Switch("bex_bodyblock", true, "\u{f554}")
 	local g_bodyblock = ui.bodyblock:Gear("bex_gear_bodyblock")
-	ui.bodyblock_range = g_bodyblock:Slider("bex_bodyblock_range", 100, 600, 250, "%d")
-	ui.bodyblock_range:Icon("\u{e024}")
+	ui.surround_enemy = g_bodyblock:Switch("bex_surround_enemy", false, "\u{f0c0}")
 
 	ui.hit_and_run = hnr_grp:Switch("bex_hnr_enable", true, "\u{f554}")
 	ui.auto_attack = hnr_grp:Switch("bex_auto_attack", true, "\u{f71c}")
@@ -996,7 +995,7 @@ do
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
 		ui.move_to_cursor, ui.include_units, ui.unsafe_target,
-		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.bodyblock_range,
+		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.surround_enemy,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
 		ui.keep_distance, ui.min_move_distance, ui.kiting,
 		ui.show_ability_ind, ui.show_item_ind, lbl_hotkeys, ui.ind_lmb_toggle, ui.ind_mmb_toggle,
