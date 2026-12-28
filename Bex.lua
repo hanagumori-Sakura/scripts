@@ -4,19 +4,17 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.0.0"
+local SCRIPT_VERSION = "1.0.1"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
--- ru: Полное комбо Bex: раздельные настройки вне ульты и во время Howling Mass / Engorge
--- ru: Перекатывание в ульте, утаскивание проглоченных врагов к союзникам или на фонтан
--- ru: Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов с блок/окружением
--- ru: Индикаторы способностей/предметов с переключением ЛКМ/СКМ и блокировкой клика
--- ru: Вкладка Обновление с проверкой GitHub и панелью Что нового?
--- en: Full Bex combo: separate spell order and logic outside and during Howling Mass / Engorge
--- en: Ultimate rolling, pulling engorged enemies to allies or fountain
--- en: Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller with bodyblock/surround
--- en: HUD ability/item pills with LMB/MMB toggle and click blocking
--- en: Update tab with GitHub check and What's new blurred panel
+-- ru: Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?
+-- ru: Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge
+-- ru: Обновлено переключение индикаторов и автопроверка обновлений через GitHub
+-- ru: Удалена лишняя группа История изменений и поправлена контрастность текста
+-- en: Fixed target search at low radius and What's new panel layout
+-- en: Improved combo logic, Howling Mass rolling, and Engorge pull behavior
+-- en: Polished HUD indicator toggling and GitHub auto-update check
+-- en: Removed redundant Changelog group and fixed text contrast
 -- CHANGELOG_END
 
 local qLocalization = (function()
@@ -2878,18 +2876,16 @@ local updater = {
 	remote_notes_ru = {},
 	remote_notes_en = {},
 	local_notes_ru = {
-		"Полное комбо Bex: раздельные настройки вне ульты и во время Howling Mass / Engorge",
-		"Перекатывание в ульте, утаскивание проглоченных врагов к союзникам или на фонтан",
-		"Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов с блок/окружением",
-		"Индикаторы способностей/предметов с переключением ЛКМ/СКМ и блокировкой клика",
-		"Вкладка Обновление с проверкой GitHub и панелью Что нового?",
+		"Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?",
+		"Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge",
+		"Обновлено переключение индикаторов и автопроверка обновлений через GitHub",
+		"Удалена лишняя группа История изменений и поправлена контрастность текста",
 	},
 	local_notes_en = {
-		"Full Bex combo: separate spell order and logic outside and during Howling Mass / Engorge",
-		"Ultimate rolling, pulling engorged enemies to allies or fountain",
-		"Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller with bodyblock/surround",
-		"HUD ability/item pills with LMB/MMB toggle and click blocking",
-		"Update tab with GitHub check and What's new blurred panel",
+		"Fixed target search at low radius and What's new panel layout",
+		"Improved combo logic, Howling Mass rolling, and Engorge pull behavior",
+		"Polished HUD indicator toggling and GitHub auto-update check",
+		"Removed redundant Changelog group and fixed text contrast",
 	},
 	panel_open = false,
 	panel_alpha = 0,
