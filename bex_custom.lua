@@ -802,13 +802,13 @@ do
 	}, 0)
 	ui.target_mode:Icon("\u{f140}")
 	ui.search_radius = target_grp:Slider("bex_search_radius", 400, 2200, 900, "%d")
-	ui.search_radius:Icon("\u{f192}")
-	ui.target_indicator = target_grp:Switch("bex_target_indicator", true, "\u{f05b}")
+	ui.search_radius:Icon("\u{f648}")
+	ui.target_indicator = target_grp:Switch("bex_target_indicator", true, "\u{f648}")
 	ui.ignore_illusions = target_grp:Switch("bex_ignore_illusions", true, "\u{f06e}")
 	ui.debug = target_grp:Switch("bex_debug", false, "\u{f188}")
 
 	ui.hit_and_run = hnr_grp:Switch("bex_hnr_enable", true, "\u{f554}")
-	ui.auto_attack = hnr_grp:Switch("bex_auto_attack", true, "\u{f6e8}")
+	ui.auto_attack = hnr_grp:Switch("bex_auto_attack", true, "\u{f71c}")
 	ui.move_style = hnr_grp:Combo("bex_move_style", {
 		"bex_move_none",
 		"bex_move_enemy",
@@ -819,11 +819,11 @@ do
 		"bex_no_target_none",
 		"bex_no_target_cursor",
 	}, 1)
-	ui.no_target_move:Icon("\u{f245}")
+	ui.no_target_move:Icon("\u{f6b9}")
 
-	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f0e7}")
-	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f290}")
-	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{f11c}")
+	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f890}")
+	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
+	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e41f}")
 	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys")
 	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f245}")
 	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
