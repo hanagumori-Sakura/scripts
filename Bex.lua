@@ -10,10 +10,12 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- ver: 1.4.3
 -- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP
 -- ru: В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)
--- ru: Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, порог 0.9с, приоритет до push-предметов и сохранение цели в Eul's/Wind Waker
+-- ru: Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, ранний каст под выход из короткого контроля (с учётом скорости цели), защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker
+-- ru: Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк
 -- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP
 -- en: Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)
--- en: Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, lowered threshold to 0.9s, casts before push items, and keeps cycloned targets for Eul's/Wind Waker timing
+-- en: Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, casts earlier to land as short CC ends (speed-aware), protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing
+-- en: Made What's new panel more compact (max width 520px) with automatic word wrapping
 -- ver: 1.4.2
 -- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
 -- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
@@ -1471,6 +1473,7 @@ local combat = {
 	next_shriek_turn = 0,
 	next_shriek_cast = 0,
 	shriek_guard_until = 0,
+	meteor_guard_until = 0,
 	push_until = 0,
 	target_push_until = 0,
 	next_target_log = 0,
@@ -1495,6 +1498,7 @@ local function clear_match()
 	combat.next_shriek_turn = 0
 	combat.next_shriek_cast = 0
 	combat.shriek_guard_until = 0
+	combat.meteor_guard_until = 0
 	combat.push_until = 0
 	combat.target_push_until = 0
 	combat.next_target_log = 0
@@ -2689,9 +2693,12 @@ local function try_offensive_items(me, target, now)
 		local in_ult = (engorge_ab and not Ability.IsHidden(engorge_ab)) or has_modifier_fragment(me, "bex_howling_mass")
 		if not in_ult and not is_in_forced_motion(me, now) then
 			local target_pos = Entity.GetAbsOrigin(target)
-			local clump_ok = cc_rem >= 0.4 and target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
-			local cc_ok = cc_rem >= 0.9
-			local safe_hp = hp_percent(me) > 30 or (hp_percent(target) <= 35 and cc_rem >= 1.2)
+			local ms = NPC.GetMoveSpeed(target) or 300
+			local free_time = math.max(0, 2.5 - cc_rem)
+			local reachable = free_time * ms
+			local clump_ok = cc_rem >= 0.25 and target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
+			local cc_ok = cc_rem >= 0.45 and reachable <= 650
+			local safe_hp = hp_percent(me) > 30 or (hp_percent(target) <= 35 and cc_rem >= 1.0)
 			if safe_hp and (cc_ok or clump_ok) and target_pos then
 				for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
 					if item_on(mname) then
@@ -2699,15 +2706,16 @@ local function try_offensive_items(me, target, now)
 						if can_item(me, mitem) and dist <= cast_range(me, mitem, 600) + 30 then
 							local my_pos = Entity.GetAbsOrigin(me)
 							local aim = target_pos
-							if cc_rem < 1.3 then
-								local lead = clamp(2.5 - cc_rem, 0.2, 1.0) * 0.45 + latency()
+							if cc_rem < 1.35 then
+								local lead = clamp(2.5 - cc_rem, 0.2, 1.4) * 0.55 + latency()
 								aim = predict_pos(target, lead) or target_pos
 							end
 							if my_pos then
 								aim = clamp_to_range(my_pos, aim, 0, cast_range(me, mitem, 600))
 							end
 							Ability.CastPosition(mitem, aim)
-							delay_order(now, mitem, 0.25)
+							combat.meteor_guard_until = now + 0.55 + latency()
+							delay_order(now, mitem, 0.45)
 							log("item: " .. mname)
 							return true
 						end
@@ -2782,7 +2790,8 @@ local function try_offensive_items(me, target, now)
 							local my_pos = Entity.GetAbsOrigin(me)
 							local aim = my_pos and clamp_to_range(my_pos, target_pos, 0, cast_range(me, mitem, 600)) or target_pos
 							Ability.CastPosition(mitem, aim)
-							delay_order(now, mitem, 0.25)
+							combat.meteor_guard_until = now + 0.55 + latency()
+							delay_order(now, mitem, 0.45)
 							log("item: " .. mname .. " (cyclone)")
 							return true
 						end
@@ -3607,11 +3616,27 @@ local function control_units(me, target, now)
 	end
 end
 
+local function is_meteor_active(me, now)
+	if now < combat.meteor_guard_until then return true end
+	for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
+		local it = get_item(me, mname)
+		if it and Ability.IsChannelling(it) then
+			return true
+		end
+	end
+	return false
+end
+
 local function run_combo(me, target, now)
 	if not me or not Entity.IsAlive(me) then return end
 	update_motion(me, now)
 
 	if handle_shriek_channel(me, target, now) then
+		control_units(me, target, now)
+		return
+	end
+
+	if is_meteor_active(me, now) then
 		control_units(me, target, now)
 		return
 	end
@@ -3657,12 +3682,14 @@ local updater = {
 			ru = {
 				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP",
 				"В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)",
-				"Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, порог 0.9с, приоритет до push-предметов и сохранение цели в Eul's/Wind Waker",
+				"Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, ранний каст под выход из короткого контроля (с учётом скорости цели), защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker",
+				"Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк",
 			},
 			en = {
 				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP",
 				"Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)",
-				"Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, lowered threshold to 0.9s, casts before push items, and keeps cycloned targets for Eul's/Wind Waker timing",
+				"Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, casts earlier to land as short CC ends (speed-aware), protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing",
+				"Made What's new panel more compact (max width 520px) with automatic word wrapping",
 			},
 		},
 		{
@@ -3954,6 +3981,25 @@ function updater.active_history()
 	return updater.local_history
 end
 
+function updater.wrap_text(font, font_sz, text, max_w)
+	local lines = {}
+	local cur = ""
+	for word in tostring(text or ""):gmatch("%S+") do
+		local cand = cur == "" and word or (cur .. " " .. word)
+		local ts = Render.TextSize(font, font_sz, cand)
+		if cur ~= "" and ts and ts.x > max_w then
+			lines[#lines + 1] = cur
+			cur = word
+		else
+			cur = cand
+		end
+	end
+	if cur ~= "" then
+		lines[#lines + 1] = cur
+	end
+	return #lines > 0 and lines or { "" }
+end
+
 function updater.active_notes()
 	local is_ru = localization.GetLanguage() == "ru"
 	local hist = updater.active_history()
@@ -4091,19 +4137,23 @@ function updater.draw_panel()
 	local a = updater.panel_alpha
 	local notes, ver, idx, total = updater.active_notes()
 
-	local max_note_w = 0
-	for i = 1, #notes do
-		local ts = Render.TextSize(updater.body_font, 13, notes[i])
-		if ts and ts.x > max_note_w then
-			max_note_w = ts.x
-		end
-	end
-
 	local img_w = updater.hero_is_portrait and 128 or 56
 	local img_h = updater.hero_is_portrait and 72 or 56
-	local w = math.floor(math.max(460, math.min(screen.x * 0.9, max_note_w + 76)))
-	local line_h = 24
-	local h = 110 + img_h + math.max(1, #notes) * line_h + 48
+	local w = math.floor(math.max(420, math.min(520, screen.x * 0.85)))
+	local text_max_w = w - 64
+	local wrapped_notes = {}
+	local line_h = 18
+	local note_gap = 6
+	local notes_h = 0
+	for i = 1, #notes do
+		local lines = updater.wrap_text(updater.body_font, 13, notes[i], text_max_w)
+		wrapped_notes[i] = lines
+		notes_h = notes_h + #lines * line_h + note_gap
+	end
+	if #wrapped_notes == 0 then
+		notes_h = line_h + note_gap
+	end
+	local h = 110 + img_h + notes_h + 44
 	local x = math.floor((screen.x - w) * 0.5)
 	local y = math.floor((screen.y - h) * 0.5)
 	local p_start = Vec2(x, y)
@@ -4182,10 +4232,16 @@ function updater.draw_panel()
 	Render.FilledRect(Vec2(x + 24, div_y), Vec2(x + w - 24, div_y + 1), updater.with_alpha(sep_c, (sep_c.a or 140) * a), 0)
 
 	local ny = div_y + 14
-	for i = 1, #notes do
-		Render.FilledRect(Vec2(x + 26, ny + 7), Vec2(x + 31, ny + 12), updater.with_alpha(primary, (primary.a or 235) * a), 2)
-		Render.Text(updater.body_font, 13, notes[i], Vec2(x + 40, ny), updater.with_alpha(dim_c, (dim_c.a or 245) * a))
-		ny = ny + line_h
+	for i = 1, #wrapped_notes do
+		local lines = wrapped_notes[i]
+		for j = 1, #lines do
+			if j == 1 then
+				Render.FilledRect(Vec2(x + 26, ny + 6), Vec2(x + 31, ny + 11), updater.with_alpha(primary, (primary.a or 235) * a), 2)
+			end
+			Render.Text(updater.body_font, 13, lines[j], Vec2(x + 40, ny), updater.with_alpha(dim_c, (dim_c.a or 245) * a))
+			ny = ny + line_h
+		end
+		ny = ny + note_gap
 	end
 
 	local btn_w, btn_h = 112, 30
