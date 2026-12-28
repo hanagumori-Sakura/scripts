@@ -613,6 +613,8 @@ local function item_icon(name)
 	return "panorama/images/items/" .. name:gsub("^item_", "") .. "_png.vtex_c"
 end
 
+local HERO_ICON = "panorama/images/heroes/icons/" .. HERO_NAME .. "_png.vtex_c"
+
 local function ability_rows(list)
 	local out = {}
 	for i = 1, #list do
@@ -645,17 +647,15 @@ do
 	local hero_tab = UI.Find("Heroes", "Hero List", HERO_TAB)
 	if not hero_tab then
 		hero_tab = UI.Create("Heroes", "Hero List", HERO_TAB)
-		local hero_id = Engine.GetHeroIDByName(HERO_NAME) or HERO_ID
-		hero_tab:LinkHero(hero_id, Enum.Attributes.DOTA_ATTRIBUTE_INTELLECT)
 	end
+	hero_tab:Image(HERO_ICON)
+	hero_tab:LinkHero(Engine.GetHeroIDByName(HERO_NAME) or HERO_ID, Enum.Attributes.DOTA_ATTRIBUTE_INTELLECT)
 
 	local main_tab = hero_tab:Create("Custom Main")
-	main_tab:Icon("\u{f013}")
 	local left = main_tab:Create("bex_grp_hero", Enum.GroupSide.Left)
 	local right = main_tab:Create("bex_grp_items", Enum.GroupSide.Right)
 
 	local extra_tab = hero_tab:Create("Custom Extra")
-	extra_tab:Icon("\u{f1de}")
 	local target_grp = extra_tab:Create("bex_grp_target", Enum.GroupSide.Left)
 	local hnr_grp = extra_tab:Create("bex_grp_hnr", Enum.GroupSide.Right)
 	local ind_grp = extra_tab:Create("bex_grp_ind", Enum.GroupSide.Right)
