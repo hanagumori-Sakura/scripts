@@ -429,7 +429,19 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Dartboard",
 		bex_target_eff_ninja = "Ninja",
 		bex_target_ind_color = "Particle color",
+		bex_move_to_cursor = "Move to cursor",
+		bex_include_units = "Include units",
+		bex_unsafe_target = "Unsafe target selection",
 		bex_debug = "Debug logs",
+
+		bex_grp_units = "Units Controller",
+		bex_units_in_combo = "Units in combo",
+		bex_gear_units_range = "Units search range",
+		bex_units_search_range = "Search range",
+		bex_unit_abilities = "Abilities",
+		bex_bodyblock = "Bodyblock enemies in combo",
+		bex_gear_bodyblock = "Bodyblock",
+		bex_bodyblock_range = "Block range",
 
 		bex_grp_hnr = "Hit & Run",
 		bex_hnr_enable = "Enabled",
@@ -441,6 +453,10 @@ local localization = qLocalization.new({
 		bex_no_target_move = "If no target",
 		bex_no_target_none = "Don't move",
 		bex_no_target_cursor = "Move to cursor",
+		bex_keep_distance = "Keep distance",
+		bex_gear_keep_distance = "Keep distance",
+		bex_min_move_distance = "Min move distance",
+		bex_kiting = "Kiting",
 
 		bex_grp_ind = "Abilities & Items Indicator",
 		bex_show_ability_ind = "Abilities indicator",
@@ -539,18 +555,34 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Dartboard",
 		bex_target_eff_ninja = "Ninja",
 		bex_target_ind_color = "Цвет партикла",
+		bex_move_to_cursor = "Перемещение к курсору",
+		bex_include_units = "Работает на",
+		bex_unsafe_target = "Небезопасный выбор",
 		bex_debug = "Логи отладки",
+
+		bex_grp_units = "Контроллер юнитов",
+		bex_units_in_combo = "Юниты в комбо",
+		bex_gear_units_range = "Юниты в комбо",
+		bex_units_search_range = "Радиус поиска",
+		bex_unit_abilities = "Способности",
+		bex_bodyblock = "Блок врагов в комбо",
+		bex_gear_bodyblock = "Блок врагов в комбо",
+		bex_bodyblock_range = "Радиус блока",
 
 		bex_grp_hnr = "Hit & Run",
 		bex_hnr_enable = "Включено",
-		bex_auto_attack = "Атаковать в комбо",
+		bex_auto_attack = "Атака в комбо",
 		bex_move_style = "Стиль движения",
 		bex_move_none = "Не двигаться",
 		bex_move_enemy = "К врагу",
 		bex_move_cursor = "К курсору",
 		bex_no_target_move = "Если нет цели",
 		bex_no_target_none = "Не двигаться",
-		bex_no_target_cursor = "Идти к курсору",
+		bex_no_target_cursor = "Перемещение к курсору",
+		bex_keep_distance = "Сохранять дистанцию",
+		bex_gear_keep_distance = "Сохранять дистанцию",
+		bex_min_move_distance = "Мин. дистанция движения",
+		bex_kiting = "Кайтинг",
 
 		bex_grp_ind = "Индикаторы способностей и предметов",
 		bex_show_ability_ind = "Индикатор способностей",
@@ -649,6 +681,43 @@ local DEFAULT_BREAKER_OFF = {
 	item_harpoon = true,
 }
 
+local UNIT_ABILITIES = {
+	{ id = "big_thunder_lizard_frenzy", tex = "big_thunder_lizard_frenzy" },
+	{ id = "big_thunder_lizard_slam", tex = "big_thunder_lizard_slam" },
+	{ id = "black_dragon_fireball", tex = "black_dragon_fireball" },
+	{ id = "centaur_khan_war_stomp", tex = "centaur_khan_war_stomp" },
+	{ id = "dark_troll_warlord_ensnare", tex = "dark_troll_warlord_ensnare" },
+	{ id = "dark_troll_warlord_raise_dead", tex = "dark_troll_warlord_raise_dead" },
+	{ id = "eimermole_miners_slam", tex = "eimermole_miners_slam" },
+	{ id = "enraged_wildkin_hurricane", tex = "enraged_wildkin_hurricane" },
+	{ id = "enraged_wildkin_tornado", tex = "enraged_wildkin_tornado" },
+	{ id = "fel_beast_haunt", tex = "fel_beast_haunt" },
+	{ id = "forest_troll_high_priest_heal", tex = "forest_troll_high_priest_heal" },
+	{ id = "frogmen_arm_of_the_deep", tex = "frogmen_arm_of_the_deep" },
+	{ id = "frogmen_congregation_of_the_deep", tex = "frogmen_congregation_of_the_deep" },
+	{ id = "frogmen_tendrils_of_the_deep", tex = "frogmen_tendrils_of_the_deep" },
+	{ id = "frogmen_water_bubble_large", tex = "frogmen_water_bubble_large" },
+	{ id = "frogmen_water_bubble_medium", tex = "frogmen_water_bubble_medium" },
+	{ id = "frogmen_water_bubble_small", tex = "frogmen_water_bubble_small" },
+	{ id = "giant_wolf_intimidate", tex = "giant_wolf_intimidate" },
+	{ id = "harpy_storm_chain_lightning", tex = "harpy_storm_chain_lightning" },
+	{ id = "ice_shaman_incendiary_bomb", tex = "ice_shaman_incendiary_bomb" },
+	{ id = "kobold_disarm", tex = "kobold_disarm" },
+	{ id = "lycan_summon_wolves_hightail", tex = "lycan_summon_wolves_hightail" },
+	{ id = "mud_golem_hurl_big_boulder", tex = "mud_golem_hurl_boulder" },
+	{ id = "mud_golem_hurl_boulder", tex = "mud_golem_hurl_boulder" },
+	{ id = "ogre_bruiser_ogre_smash", tex = "ogre_bruiser_ogre_smash" },
+	{ id = "ogre_magi_frost_armor", tex = "ogre_magi_frost_armor" },
+	{ id = "ogre_seal_flop", tex = "ogre_seal_flop" },
+	{ id = "polar_furbolg_ursa_warrior_thunder_clap", tex = "polar_furbolg_ursa_warrior_thunder_clap" },
+	{ id = "radigull_eggstremism", tex = "radigull_eggstremism" },
+	{ id = "satyr_hellcaller_shockwave", tex = "satyr_hellcaller_shockwave" },
+	{ id = "satyr_soulstealer_mana_burn", tex = "satyr_soulstealer_mana_burn" },
+	{ id = "satyr_trickster_purge", tex = "satyr_trickster_purge" },
+	{ id = "spawnlord_master_stomp", tex = "spawnlord_master_stomp" },
+	{ id = "warpine_raider_seed_shot", tex = "odobenus_frostmage_snowball_shot" },
+}
+
 local function ability_icon(name)
 	return "panorama/images/spellicons/" .. name .. "_png.vtex_c"
 end
@@ -699,6 +768,7 @@ do
 
 	local extra_tab = hero_tab:Create("Индивидуальная настройка")
 	local target_grp = extra_tab:Create("bex_grp_target", Enum.GroupSide.Left)
+	local units_grp = extra_tab:Create("bex_grp_units", Enum.GroupSide.Left)
 	local hnr_grp = extra_tab:Create("bex_grp_hnr", Enum.GroupSide.Right)
 	local ind_grp = extra_tab:Create("bex_grp_ind", Enum.GroupSide.Right)
 
@@ -852,6 +922,38 @@ do
 	}, 3)
 	ui.target_ind_effect:Icon("\u{f05b}")
 	ui.target_ind_color = g_target_ind:ColorPicker("bex_target_ind_color", Color(200, 108, 72, 255), "\u{f53f}")
+	ui.move_to_cursor = target_grp:Switch("bex_move_to_cursor", true, "\u{f245}")
+	ui.include_units = target_grp:MultiSelect("bex_include_units", {
+		{ "lone_druid_spirit_bear", ability_icon("lone_druid_spirit_bear"), true },
+		{ "arc_warden_tempest_double", ability_icon("arc_warden_tempest_double"), true },
+		{ "vengefulspirit_command_aura", ability_icon("vengefulspirit_command_aura"), true },
+	}, false)
+	ui.include_units:Icon("\u{f509}")
+	ui.unsafe_target = target_grp:Switch("bex_unsafe_target", true, "\u{f188}")
+	ui.unsafe_target:Unsafe(true)
+
+	ui.units_in_combo = units_grp:MultiCombo("bex_units_in_combo", {
+		"Heroes",
+		"Illusions",
+		"Creeps",
+	}, { "Heroes", "Illusions", "Creeps" })
+	ui.units_in_combo:Icon("\u{f0c0}")
+	local g_units_range = ui.units_in_combo:Gear("bex_gear_units_range")
+	ui.units_search_range = g_units_range:Slider("bex_units_search_range", 400, 2500, 1500, "%d")
+	ui.units_search_range:Icon("\u{e024}")
+
+	local unit_ab_rows = {}
+	for i = 1, #UNIT_ABILITIES do
+		local entry = UNIT_ABILITIES[i]
+		unit_ab_rows[i] = { entry.id, ability_icon(entry.tex), true }
+	end
+	ui.unit_abilities = units_grp:MultiSelect("bex_unit_abilities", unit_ab_rows, false)
+	ui.unit_abilities:Icon("\u{f890}")
+
+	ui.bodyblock = units_grp:Switch("bex_bodyblock", true, "\u{f554}")
+	local g_bodyblock = ui.bodyblock:Gear("bex_gear_bodyblock")
+	ui.bodyblock_range = g_bodyblock:Slider("bex_bodyblock_range", 100, 600, 250, "%d")
+	ui.bodyblock_range:Icon("\u{e024}")
 
 	ui.hit_and_run = hnr_grp:Switch("bex_hnr_enable", true, "\u{f554}")
 	ui.auto_attack = hnr_grp:Switch("bex_auto_attack", true, "\u{f71c}")
@@ -866,6 +968,12 @@ do
 		"bex_no_target_cursor",
 	}, 1)
 	ui.no_target_move:Icon("\u{f6b9}")
+	ui.keep_distance = hnr_grp:Slider("bex_keep_distance", 0, 100, 95, "%d%%")
+	ui.keep_distance:Icon("\u{f337}")
+	local g_keep_dist = ui.keep_distance:Gear("bex_gear_keep_distance")
+	ui.min_move_distance = g_keep_dist:Slider("bex_min_move_distance", 0, 150, 25, "%d")
+	ui.min_move_distance:Icon("\u{f337}")
+	ui.kiting = hnr_grp:Switch("bex_kiting", false, "\u{f554}")
 
 	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f890}")
 	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
@@ -887,7 +995,10 @@ do
 		lbl_linken, ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
+		ui.move_to_cursor, ui.include_units, ui.unsafe_target,
+		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.bodyblock_range,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
+		ui.keep_distance, ui.min_move_distance, ui.kiting,
 		ui.show_ability_ind, ui.show_item_ind, lbl_hotkeys, ui.ind_lmb_toggle, ui.ind_mmb_toggle,
 	}
 end
