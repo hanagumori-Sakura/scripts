@@ -7,14 +7,22 @@
 local SCRIPT_VERSION = "1.0.1"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.0.1
 -- ru: Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?
 -- ru: Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge
--- ru: Обновлено переключение индикаторов и автопроверка обновлений через GitHub
--- ru: Удалена лишняя группа История изменений и поправлена контрастность текста
+-- ru: Полная синхронизация панели с темой чита, прозрачностью и Menu Blur Factor
+-- ru: Добавлено переключение истории версий прямо в панели Что нового?
 -- en: Fixed target search at low radius and What's new panel layout
 -- en: Improved combo logic, Howling Mass rolling, and Engorge pull behavior
--- en: Polished HUD indicator toggling and GitHub auto-update check
--- en: Removed redundant Changelog group and fixed text contrast
+-- en: Full panel sync with cheat theme colors, opacity, and Menu Blur Factor
+-- en: Added version history navigation inside What's new panel
+-- ver: 1.0.0
+-- ru: Первый релиз Bex: меню, раздельный порядок скиллов вне и во время ульты
+-- ru: Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов
+-- ru: HUD-индикаторы с переключением ЛКМ/СКМ и автообновление через GitHub
+-- en: Initial Bex release: menu, separate spell order outside and during ultimate
+-- en: Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller
+-- en: HUD indicators with LMB/MMB toggle and GitHub auto-updater
 -- CHANGELOG_END
 
 local qLocalization = (function()
@@ -2873,24 +2881,44 @@ local updater = {
 	checked = false,
 	remote_ver = nil,
 	remote_body = nil,
-	remote_notes_ru = {},
-	remote_notes_en = {},
-	local_notes_ru = {
-		"Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?",
-		"Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge",
-		"Обновлено переключение индикаторов и автопроверка обновлений через GitHub",
-		"Удалена лишняя группа История изменений и поправлена контрастность текста",
+	remote_history = {},
+	local_history = {
+		{
+			ver = "1.0.1",
+			ru = {
+				"Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?",
+				"Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge",
+				"Полная синхронизация панели с темой чита, прозрачностью и Menu Blur Factor",
+				"Добавлено переключение истории версий прямо в панели Что нового?",
+			},
+			en = {
+				"Fixed target search at low radius and What's new panel layout",
+				"Improved combo logic, Howling Mass rolling, and Engorge pull behavior",
+				"Full panel sync with cheat theme colors, opacity, and Menu Blur Factor",
+				"Added version history navigation inside What's new panel",
+			},
+		},
+		{
+			ver = "1.0.0",
+			ru = {
+				"Первый релиз Bex: меню, раздельный порядок скиллов вне и во время ульты",
+				"Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов",
+				"HUD-индикаторы с переключением ЛКМ/СКМ и автообновление через GitHub",
+			},
+			en = {
+				"Initial Bex release: menu, separate spell order outside and during ultimate",
+				"Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller",
+				"HUD indicators with LMB/MMB toggle and GitHub auto-updater",
+			},
+		},
 	},
-	local_notes_en = {
-		"Fixed target search at low radius and What's new panel layout",
-		"Improved combo logic, Howling Mass rolling, and Engorge pull behavior",
-		"Polished HUD indicator toggling and GitHub auto-update check",
-		"Removed redundant Changelog group and fixed text contrast",
-	},
+	history_index = 1,
 	panel_open = false,
 	panel_alpha = 0,
 	panel_rect = nil,
 	close_rect = nil,
+	prev_rect = nil,
+	next_rect = nil,
 	hero_img = nil,
 	title_font = nil,
 	body_font = nil,
@@ -2915,25 +2943,45 @@ function updater.compare_versions(a, b)
 end
 
 function updater.parse_changelog(text)
-	local ru, en = {}, {}
+	local entries = {}
 	local block = text and text:match("%-%-%s*CHANGELOG_START(.-)%-%-%s*CHANGELOG_END") or nil
-	if not block then return ru, en end
+	if not block then return entries end
+	local current
 	for line in block:gmatch("[^\r\n]+") do
-		local r = line:match("^%s*%-%-%s*ru:%s*(.+)%s*$")
-		local e = line:match("^%s*%-%-%s*en:%s*(.+)%s*$")
-		if r and r ~= "" then ru[#ru + 1] = r end
-		if e and e ~= "" then en[#en + 1] = e end
+		local v = line:match("^%s*%-%-%s*ver:%s*([%d%.]+)%s*$")
+		if v then
+			current = { ver = v, ru = {}, en = {} }
+			entries[#entries + 1] = current
+		else
+			if not current then
+				current = { ver = updater.parse_version(text) or SCRIPT_VERSION, ru = {}, en = {} }
+				entries[#entries + 1] = current
+			end
+			local r = line:match("^%s*%-%-%s*ru:%s*(.+)%s*$")
+			local e = line:match("^%s*%-%-%s*en:%s*(.+)%s*$")
+			if r and r ~= "" then current.ru[#current.ru + 1] = r end
+			if e and e ~= "" then current.en[#current.en + 1] = e end
+		end
 	end
-	return ru, en
+	return entries
+end
+
+function updater.active_history()
+	if #updater.remote_history > 0 and updater.remote_ver and updater.compare_versions(updater.remote_ver, SCRIPT_VERSION) >= 0 then
+		return updater.remote_history
+	end
+	return updater.local_history
 end
 
 function updater.active_notes()
 	local is_ru = localization.GetLanguage() == "ru"
-	if updater.remote_ver and updater.compare_versions(updater.remote_ver, SCRIPT_VERSION) > 0 then
-		local list = is_ru and updater.remote_notes_ru or updater.remote_notes_en
-		if #list > 0 then return list, updater.remote_ver end
-	end
-	return is_ru and updater.local_notes_ru or updater.local_notes_en, SCRIPT_VERSION
+	local hist = updater.active_history()
+	local idx = clamp(updater.history_index, 1, math.max(1, #hist))
+	updater.history_index = idx
+	local entry = hist[idx]
+	if not entry then return {}, SCRIPT_VERSION, idx, 0 end
+	local list = is_ru and entry.ru or entry.en
+	return list, entry.ver, idx, #hist
 end
 
 function updater.refresh_labels()
@@ -2974,7 +3022,8 @@ function updater.check()
 		end
 		updater.remote_ver = remote_ver
 		updater.remote_body = body
-		updater.remote_notes_ru, updater.remote_notes_en = updater.parse_changelog(body)
+		updater.remote_history = updater.parse_changelog(body)
+		updater.history_index = 1
 		if updater.compare_versions(remote_ver, SCRIPT_VERSION) > 0 then
 			updater.status_key = "bex_upd_available"
 			ui.upd_apply_btn:Disabled(false)
@@ -3043,13 +3092,15 @@ function updater.draw_panel()
 	if updater.panel_alpha < 0.02 then
 		updater.panel_rect = nil
 		updater.close_rect = nil
+		updater.prev_rect = nil
+		updater.next_rect = nil
 		return
 	end
 
 	updater.ensure_assets()
 	local screen = Render.ScreenSize()
 	local a = updater.panel_alpha
-	local notes, ver = updater.active_notes()
+	local notes, ver, idx, total = updater.active_notes()
 
 	local max_note_w = 0
 	for i = 1, #notes do
@@ -3098,7 +3149,40 @@ function updater.draw_panel()
 
 	local sub = string.format("%s  ·  v%s", L("bex_upd_panel_sub"), ver)
 	local sub_ts = Render.TextSize(updater.body_font, 13, sub)
-	Render.Text(updater.body_font, 13, sub, Vec2(math.floor(x + (w - sub_ts.x) * 0.5), icon_y + icon_sz + 32), updater.with_alpha(primary, (primary.a or 240) * a))
+	local sub_x = math.floor(x + (w - sub_ts.x) * 0.5)
+	local sub_y = icon_y + icon_sz + 32
+	Render.Text(updater.body_font, 13, sub, Vec2(sub_x, sub_y), updater.with_alpha(primary, (primary.a or 240) * a))
+
+	updater.prev_rect = nil
+	updater.next_rect = nil
+	local mx, my = Input.GetCursorPos()
+	if total > 1 then
+		local nav_sz = 20
+		local prev_x = sub_x - nav_sz - 10
+		local next_x = sub_x + math.ceil(sub_ts.x) + 10
+		local nav_y = sub_y - 2
+		local can_prev = idx < total
+		local can_next = idx > 1
+
+		updater.prev_rect = { x = prev_x, y = nav_y, w = nav_sz, h = nav_sz }
+		updater.next_rect = { x = next_x, y = nav_y, w = nav_sz, h = nav_sz }
+
+		local ph = can_prev and point_in_rect(mx, my, updater.prev_rect)
+		local nh = can_next and point_in_rect(mx, my, updater.next_rect)
+
+		local p_col = can_prev and (ph and primary or text_c) or dim_c
+		local n_col = can_next and (nh and primary or text_c) or dim_c
+		local p_a = (can_prev and 220 or 90) * a
+		local n_a = (can_next and 220 or 90) * a
+
+		Render.FilledRect(Vec2(prev_x, nav_y), Vec2(prev_x + nav_sz, nav_y + nav_sz), updater.with_alpha(ph and (Menu.Style("button_active_background") or primary) or btn_bg, (ph and 140 or 80) * a), 5)
+		Render.FilledRect(Vec2(next_x, nav_y), Vec2(next_x + nav_sz, nav_y + nav_sz), updater.with_alpha(nh and (Menu.Style("button_active_background") or primary) or btn_bg, (nh and 140 or 80) * a), 5)
+
+		local l_ts = Render.TextSize(updater.title_font, 11, "<")
+		local r_ts = Render.TextSize(updater.title_font, 11, ">")
+		Render.Text(updater.title_font, 11, "<", Vec2(math.floor(prev_x + (nav_sz - l_ts.x) * 0.5), math.floor(nav_y + (nav_sz - l_ts.y) * 0.5)), updater.with_alpha(p_col, p_a))
+		Render.Text(updater.title_font, 11, ">", Vec2(math.floor(next_x + (nav_sz - r_ts.x) * 0.5), math.floor(nav_y + (nav_sz - r_ts.y) * 0.5)), updater.with_alpha(n_col, n_a))
+	end
 
 	local div_y = icon_y + icon_sz + 56
 	Render.FilledRect(Vec2(x + 24, div_y), Vec2(x + w - 24, div_y + 1), updater.with_alpha(sep_c, (sep_c.a or 140) * a), 0)
@@ -3114,7 +3198,6 @@ function updater.draw_panel()
 	local bx = math.floor(x + (w - btn_w) * 0.5)
 	local by = y + h - btn_h - 14
 	updater.close_rect = { x = bx, y = by, w = btn_w, h = btn_h }
-	local mx, my = Input.GetCursorPos()
 	local hover = point_in_rect(mx, my, updater.close_rect)
 	local btn_fill = hover and (Menu.Style("button_active_background") or primary) or btn_bg
 	Render.FilledRect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(btn_fill, (btn_fill.a or 140) * a), 8)
@@ -3131,10 +3214,36 @@ function updater.handle_key(data)
 		updater.panel_open = false
 		return false
 	end
+	if data.key == Enum.ButtonCode.KEY_LEFT then
+		local hist = updater.active_history()
+		if updater.history_index < #hist then
+			updater.history_index = updater.history_index + 1
+		end
+		return false
+	end
+	if data.key == Enum.ButtonCode.KEY_RIGHT then
+		if updater.history_index > 1 then
+			updater.history_index = updater.history_index - 1
+		end
+		return false
+	end
 	if data.key == Enum.ButtonCode.KEY_MOUSE1 then
 		local cx, cy = Input.GetCursorPos()
 		if updater.close_rect and point_in_rect(cx, cy, updater.close_rect) then
 			updater.panel_open = false
+			return false
+		end
+		if updater.prev_rect and point_in_rect(cx, cy, updater.prev_rect) then
+			local hist = updater.active_history()
+			if updater.history_index < #hist then
+				updater.history_index = updater.history_index + 1
+			end
+			return false
+		end
+		if updater.next_rect and point_in_rect(cx, cy, updater.next_rect) then
+			if updater.history_index > 1 then
+				updater.history_index = updater.history_index - 1
+			end
 			return false
 		end
 		if updater.panel_rect and point_in_rect(cx, cy, updater.panel_rect) then
