@@ -4,9 +4,20 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.1"
+local SCRIPT_VERSION = "1.4.2"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.2
+-- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
+-- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
+-- ru: Усилена логика боя: Linken не блокирует остальные предметы, разделены Linken и Lotus/Counterspell, убран авто-сайленс от Mask of Madness
+-- ru: Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail
+-- ru: Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril
+-- en: Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)
+-- en: Fixed hud_cache reset in clear_match, Ability0..6 slot indexing, overwritten language callback, and RU LMB label typo
+-- en: Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence
+-- en: Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail
+-- en: Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd
 -- ver: 1.4.1
 -- ru: Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости
 -- en: Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability
@@ -433,7 +444,14 @@ local qLocalization = (function()
 			for methods in pairs(state.instances) do
 				methods.update(language_index)
 			end
+			if state.on_change then
+				state.on_change(language_index)
+			end
 		end, true)
+	end
+
+	lib.SetOnChange = function(fn)
+		state.on_change = fn
 	end
 
 	return lib
@@ -755,7 +773,7 @@ local localization = qLocalization.new({
 		bex_show_item_ind = "Индикатор предметов",
 		bex_lbl_hotkeys = "Горячие клавиши",
 		bex_gear_hotkeys = "Горячие клавиши",
-		bex_ind_lmb_toggle = 'ЛКМ для "ВЫК/ВЫКЛ"',
+		bex_ind_lmb_toggle = 'ЛКМ для "ВКЛ/ВЫКЛ"',
 		bex_ind_mmb_toggle = "Колесом мыши по иконке",
 
 		bex_ind_on = "Вкл",
@@ -1356,11 +1374,6 @@ end
 ui.enabled:SetCallback(refresh_disabled, true)
 refresh_bind_name()
 
-local lang_widget = Menu.Find("SettingsHidden", "", "", "", "Main", "Language")
-if lang_widget then
-	lang_widget:SetCallback(refresh_bind_name)
-end
-
 local indicator_font = Render.LoadFont("Arial", Enum.FontCreate.FONTFLAG_ANTIALIAS, 700)
 local text_size_cache = {}
 local hud_cache = { at = 0, w = 0, h = 0, abilities = {}, items = {}, neutral = nil }
@@ -1457,6 +1470,14 @@ local function clear_match()
 	state.target = nil
 	state.swallow_key = nil
 	ui._indicator_hits = {}
+	hud_cache.ready = false
+	hud_cache.at = 0
+	hud_cache.w = 0
+	hud_cache.h = 0
+	hud_cache.ab_count = 0
+	hud_cache.abilities = {}
+	hud_cache.items = {}
+	hud_cache.neutral = nil
 end
 
 local function is_bex_hero(hero)
@@ -1723,7 +1744,7 @@ local function refresh_hud_bounds(screen, ab_count)
 
 	local found_ab = false
 	local top_row_y = hud_cache.items[0] and hud_cache.items[0].y or nil
-	for i = 0, 5 do
+	for i = 0, 6 do
 		local rect = panel_rect("Ability" .. i, { "AbilityImage", "AbilityButton" })
 		if rect and top_row_y and rect.y < top_row_y - 20 then
 			rect.y = top_row_y
@@ -1846,7 +1867,7 @@ local function draw_indicators(me)
 			if ab and not Ability.IsHidden(ab) then
 				local name = Ability.GetName(ab)
 				if name and name ~= "generic_hidden" then
-					visible_abs[#visible_abs + 1] = name
+					visible_abs[#visible_abs + 1] = { idx = idx, name = name }
 				end
 			end
 		end
@@ -1875,9 +1896,10 @@ local function draw_indicators(me)
 			local icon_y = screen.y - 134 * s
 
 			for i = 1, count do
-				local name = visible_abs[i]
+				local entry = visible_abs[i]
+				local name = entry.name
 				if ui._spell_ids[name] then
-					local rect = hud_cache.abilities[i - 1]
+					local rect = hud_cache.abilities[entry.idx]
 					if not rect then
 						rect = { x = start_x + (i - 1) * (slot_w + gap), y = icon_y, w = slot_w, h = slot_w }
 					end
@@ -1938,7 +1960,7 @@ local function draw_indicators(me)
 					w = 42 * s,
 					h = 42 * s,
 				}
-				local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, item_on(key), on_txt, off_txt, font_sz, s)
+				local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, item_on(key), on_txt, off_txt, font_sz, s, theme)
 				ui._indicator_hits[#ui._indicator_hits + 1] = {
 					widget = widget,
 					key = key,
@@ -2022,7 +2044,6 @@ local BREAKER_SPEC = {
 	item_force_staff = { pierce = false, mode = "target" },
 	item_caduceus = { pierce = false, mode = "target" },
 	item_rod_of_atos = { pierce = false, mode = "target" },
-	item_gungir = { pierce = false, mode = "position" },
 	item_dagon = { pierce = false, mode = "target" },
 	item_ethereal_blade = { pierce = false, mode = "target" },
 	item_harpoon = { pierce = false, mode = "target" },
@@ -2178,7 +2199,7 @@ local function delay_order(now, ab, min_delay)
 	if ab then
 		local name = Ability.GetName(ab)
 		if name then
-			combat.item_cd[name] = now + math.max(0.42, cp + 0.35) + lat
+			combat.item_cd[name] = now + math.max(0.22, cp + 0.18) + lat
 		end
 	end
 	if cp <= 0.01 then
@@ -2292,9 +2313,8 @@ end
 
 local function needs_linken_break(target)
 	if NPC.IsLinkensProtected(target) then return true end
-	if not ui.break_lotus:Get() then return false end
-	if NPC.IsMirrorProtected(target) then return true end
-	return NPC.HasAnyModifier(target, REFLECT_MODIFIERS)
+	if ui.break_lotus:Get() and NPC.IsMirrorProtected(target) then return true end
+	return false
 end
 
 local function try_linken_break(me, target, now)
@@ -2395,7 +2415,7 @@ local function try_team_and_hp_items(me, target, now)
 	end
 
 	local function cast_ally_item(name, ally)
-		if not ally then return false end
+		if not ally or not item_on(name) then return false end
 		local item = get_item(me, name)
 		if not can_item(me, item) then return false end
 		Ability.CastTarget(item, ally)
@@ -2450,7 +2470,7 @@ local function try_team_and_hp_items(me, target, now)
 	end
 
 	if hp <= ui.satanic_hp:Get() and cast_nt("item_satanic") then return true end
-	if hp <= ui.bloodstone_hp:Get() and cast_nt("item_bloodstone") then return true end
+	if hp <= ui.bloodstone_hp:Get() and target and dist_entities(me, target) <= 600 and cast_nt("item_bloodstone") then return true end
 	if hp >= ui.soul_ring_hp:Get() and mp <= 85 and cast_nt("item_soul_ring") then return true end
 
 	if target and dist_entities(me, target) <= 900 then
@@ -2463,13 +2483,28 @@ local function try_team_and_hp_items(me, target, now)
 		if cast_nt("item_blade_mail") then return true end
 		if cast_nt("item_phase_boots") then return true end
 		if cast_nt("item_armlet") then return true end
-		if cast_nt("item_mask_of_madness") then return true end
+		if item_on("item_mask_of_madness") then
+			local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
+			local shriek = NPC.GetAbility(me, "bex_shriek")
+			local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
+			local ready_spell = can_ability(me, cosmic) or can_ability(me, shriek) or can_ability(me, grasp)
+			if not ready_spell and cast_nt("item_mask_of_madness") then return true end
+		end
 		if cast_nt("item_ancient_janggo") then return true end
 		if cast_nt("item_ash_legion_shield") then return true end
 		if cast_nt("item_kobold_cup") then return true end
 		if cast_nt("item_demonicon") then return true end
 		if cast_nt("item_idol_of_screeauk") then return true end
 		if cast_nt("item_berserkers_sabatons") then return true end
+	end
+
+	if item_on("item_refresher") and target and dist_entities(me, target) <= 900 then
+		local ult = NPC.GetAbility(me, "bex_howling_mass")
+		local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
+		if ult and Ability.GetLevel(ult) > 0 and not can_ability(me, ult)
+			and (not cosmic or not can_ability(me, cosmic)) then
+			if cast_nt("item_refresher") then return true end
+		end
 	end
 
 	return false
@@ -2502,8 +2537,10 @@ end
 
 local function try_offensive_items(me, target, now)
 	if NPC.HasState(me, S.MODIFIER_STATE_MUTED) then return false end
-	if needs_linken_break(target) then
-		return try_linken_break(me, target, now)
+	local reflect_up = NPC.HasAnyModifier(target, REFLECT_MODIFIERS)
+	local linken_up = needs_linken_break(target)
+	if linken_up then
+		if try_linken_break(me, target, now) then return true end
 	end
 
 	local dist = dist_entities(me, target)
@@ -2549,7 +2586,7 @@ local function try_offensive_items(me, target, now)
 		end
 	end
 
-	if not immune then
+	if not immune and not linken_up and not reflect_up then
 		if can_cc and cast_tgt("item_sheepstick") then return true end
 
 		local target_stunned = NPC.HasState(target, S.MODIFIER_STATE_STUNNED)
@@ -2569,14 +2606,14 @@ local function try_offensive_items(me, target, now)
 
 		if cast_tgt("item_disperser") then return true end
 		if cast_tgt("item_diffusal_blade") then return true end
-		if cast_pos("item_veil_of_discord", 1800) then return true end
+		if not NPC.HasModifier(target, "modifier_item_veil_of_discord_debuff") and cast_pos("item_veil_of_discord", 1800) then return true end
 		if cast_tgt("item_ethereal_blade") then return true end
 		if cast_tgt("item_skypiercer") then return true end
 		if cast_tgt("item_dagon") then return true end
-		if cast_pos("item_blood_grenade", 1200) then return true end
+		if not NPC.HasModifier(target, "modifier_item_blood_grenade_debuff") and cast_pos("item_blood_grenade", 1200) then return true end
 		if cast_tgt("item_bloodslinger") then return true end
-		if cast_tgt("item_spirit_vessel") then return true end
-		if cast_tgt("item_urn_of_shadows") then return true end
+		if not NPC.HasModifier(target, "modifier_item_spirit_vessel_damage") and cast_tgt("item_spirit_vessel") then return true end
+		if not NPC.HasModifier(target, "modifier_item_urn_damage") and cast_tgt("item_urn_of_shadows") then return true end
 		if cast_tgt("item_solar_crest") then return true end
 		if cast_tgt("item_starforge") then return true end
 		if cast_tgt("item_essence_distiller") then return true end
@@ -2590,7 +2627,7 @@ local function try_offensive_items(me, target, now)
 			if cast_tgt("item_heavens_halberd") then return true end
 		end
 		if cast_pos("item_fallen_sky", 1400) then return true end
-		if can_cc and not is_in_forced_motion(me, now) and cast_pos("item_meteor_hammer", 1000) then return true end
+		if disable_rem >= 1.2 and not is_in_forced_motion(me, now) and cast_pos("item_meteor_hammer", 1000) then return true end
 
 		for _, push_name in ipairs({ "item_hurricane_pike", "item_force_staff", "item_caduceus" }) do
 			if item_on(push_name) then
@@ -2686,10 +2723,7 @@ local function pick_grasp_unit(me, target, grasp, mode_override)
 			end
 		end
 	end
-	if not best and mode == 2 and valid_anchor(me) then
-		return me
-	end
-	if not best and valid_anchor(me) then
+	if not best and mode == 0 and valid_anchor(me) then
 		return me
 	end
 	return best
@@ -2831,7 +2865,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 			local r = special(engorge, "radius", 350)
 			if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
 				Ability.CastNoTarget(engorge)
-				combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
+				combat.engorge_until = now + (Ability.GetCastPoint(engorge, true) or 0) + latency() + 0.25
 				delay_order(now, engorge, 0.15)
 				log(tag .. id)
 				return true
@@ -2929,10 +2963,11 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					if is_no_target then
 						Ability.CastNoTarget(shriek)
 					else
-						Ability.CastPosition(shriek, target_pos)
+						local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
+						Ability.CastPosition(shriek, aim)
 					end
-					combat.next_shriek_cast = now + 0.8
-					delay_order(now, shriek, 0.25)
+					combat.next_shriek_cast = now + 0.6
+					delay_order(now, shriek, 0.2)
 					log(tag .. id .. " (no_target=" .. tostring(is_no_target) .. ")")
 					return true
 				end
@@ -2948,10 +2983,10 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					local aim = predict_pos(aim_target, 0.3 + aim_dist / 1500 + latency()) or aim_pos
 					local cp = Ability.GetCastPoint(shriek, true) or 0.3
 					Ability.CastPosition(shriek, aim)
-					combat.next_shriek_cast = now + 0.8
+					combat.next_shriek_cast = now + 0.55
 					combat.next_shriek_turn = 0
-					combat.shriek_guard_until = now + cp + latency() + 0.45
-					delay_order(now, shriek, 0.25)
+					combat.shriek_guard_until = now + cp + latency() + 0.12
+					delay_order(now, shriek, 0.2)
 					log(tag .. id)
 					return true
 				end
@@ -3016,20 +3051,22 @@ local function try_pull_escape_items(me, dest, now)
 		return true
 	end
 
-	if not NPC.HasState(me, S.MODIFIER_STATE_MAGIC_IMMUNE) and not NPC.HasState(me, S.MODIFIER_STATE_DEBUFF_IMMUNE) then
+	local near_enemies = #enemies_in_radius(me, my_pos, 850, true)
+	local threat = near_enemies > 0 or hp_percent(me) <= 75
+	if threat and not NPC.HasState(me, S.MODIFIER_STATE_MAGIC_IMMUNE) and not NPC.HasState(me, S.MODIFIER_STATE_DEBUFF_IMMUNE) then
 		if cast_nt("item_black_king_bar") then return true end
 		if cast_nt("item_minotaur_horn") then return true end
 	end
 
-	if cast_self("item_disperser") then return true end
-	if cast_nt("item_manta") then return true end
+	if threat and cast_self("item_disperser") then return true end
+	if threat and cast_nt("item_manta") then return true end
 	if cast_nt("item_phase_boots") then return true end
 	if cast_nt("item_boots_of_bearing") then return true end
 	if cast_nt("item_ancient_janggo") then return true end
 	if cast_nt("item_crellas_crozier") then return true end
 	if cast_nt("item_kobold_cup") then return true end
-	if cast_nt("item_ash_legion_shield") then return true end
-	if cast_nt("item_idol_of_screeauk") then return true end
+	if threat and cast_nt("item_ash_legion_shield") then return true end
+	if threat and cast_nt("item_idol_of_screeauk") then return true end
 
 	if cast_pos("item_blink", 1200, 280) then return true end
 	if cast_pos("item_fallen_sky", 1600, 350) then return true end
@@ -3047,13 +3084,13 @@ local function try_pull_escape_items(me, dest, now)
 		end
 	end
 
-	if cast_nt("item_silver_edge") then return true end
-	if cast_nt("item_invis_sword") then return true end
-	if cast_self("item_solar_crest") then return true end
-	if cast_nt("item_guardian_greaves") then return true end
-	if cast_nt("item_mekansm") then return true end
-	if cast_nt("item_pipe") then return true end
-	if cast_nt("item_crimson_guard") then return true end
+	if threat and cast_nt("item_silver_edge") then return true end
+	if threat and cast_nt("item_invis_sword") then return true end
+	if threat and cast_self("item_solar_crest") then return true end
+	if threat and cast_nt("item_guardian_greaves") then return true end
+	if threat and cast_nt("item_mekansm") then return true end
+	if threat and cast_nt("item_pipe") then return true end
+	if threat and cast_nt("item_crimson_guard") then return true end
 
 	return false
 end
@@ -3087,10 +3124,12 @@ local function handle_howling_mass(me, target, now)
 		return true
 	end
 
-	if can_act and allow_reflect and target then
+	if can_act and target then
 		if try_team_and_hp_items(me, target, now) then return true end
-		if try_offensive_items(me, target, now) then return true end
-		if try_ult_spells(me, target, now, false, nil) then return true end
+		if allow_reflect then
+			if try_offensive_items(me, target, now) then return true end
+			if try_ult_spells(me, target, now, false, nil) then return true end
+		end
 	end
 
 	if not busy and now >= combat.next_move then
@@ -3230,7 +3269,8 @@ local function do_hit_and_run(me, target, now)
 	end
 
 	local invis_block = blocked_by_invis(me)
-	local can_atk = ui.auto_attack:Get() and not invis_block and not NPC.HasState(me, S.MODIFIER_STATE_DISARMED)
+	local reflect_block = not ui.combo_in_reflect:Get() and NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS)
+	local can_atk = ui.auto_attack:Get() and not invis_block and not reflect_block and not NPC.HasState(me, S.MODIFIER_STATE_DISARMED)
 	local spa = math.max(0.25, NPC.GetSecondsPerAttack(me, false) or 1.2)
 	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
 
@@ -3272,9 +3312,9 @@ local function do_hit_and_run(me, target, now)
 		local len = math.sqrt(dx * dx + dy * dy)
 		if len < 1 then len = 1 end
 		local nx, ny = dx / len, dy / len
-		if ui.kiting:Get() and dist < keep_dist then
+		if ui.kiting:Get() and dist < keep_dist - 35 then
 			dest = Vector(target_pos.x + nx * keep_dist, target_pos.y + ny * keep_dist, target_pos.z)
-		elseif dist > keep_dist then
+		elseif dist > keep_dist + 35 then
 			dest = Vector(target_pos.x + nx * math.max(120, keep_dist - 40), target_pos.y + ny * math.max(120, keep_dist - 40), target_pos.z)
 		end
 	end
@@ -3341,10 +3381,12 @@ local function control_units(me, target, now)
 			and dist_entities(target, u) <= search_r then
 			local uname = NPC.GetUnitName(u)
 			if uname == "npc_dota_bex_tendril" then
+				local uid = Entity.GetIndex(u)
 				local strike = NPC.GetAbility(u, "bex_tendril_strike")
-				if strike and Ability.IsCastable(strike, 0) and dist_entities(u, target) <= 800 then
+				if strike and now >= (combat.unit_cd[uid] or 0) and Ability.IsCastable(strike, 0) and dist_entities(u, target) <= 800 then
 					local aim = predict_pos(target, 0.36 + latency()) or target_pos
 					Ability.CastPosition(strike, aim)
+					combat.unit_cd[uid] = now + 0.5
 				end
 			else
 				local cast_done = false
@@ -3369,7 +3411,8 @@ local function control_units(me, target, now)
 								elseif (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_POINT) ~= 0 then
 									local r = cast_range(u, ab, 600)
 									if d <= r then
-										Ability.CastPosition(ab, target_pos)
+										local aim = predict_pos(target, 0.25 + latency()) or target_pos
+										Ability.CastPosition(ab, aim)
 										combat.unit_cd[uid] = now + 0.5
 										cast_done = true
 										break
@@ -3455,15 +3498,15 @@ local function run_combo(me, target, now)
 
 	control_units(me, target, now)
 
-	if not ui.combo_in_reflect:Get() and NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS) then
-		return
-	end
+	local allow_reflect = ui.combo_in_reflect:Get() or not NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS)
 
 	if now >= combat.next_order and not NPC.IsChannellingAbility(me) and not is_casting_phase(me) and not NPC.IsStunned(me) then
-		if try_blink(me, target, now) then return end
+		if allow_reflect and try_blink(me, target, now) then return end
 		if try_team_and_hp_items(me, target, now) then return end
-		if try_offensive_items(me, target, now) then return end
-		if try_bex_abilities(me, target, now) then return end
+		if allow_reflect then
+			if try_offensive_items(me, target, now) then return end
+			if try_bex_abilities(me, target, now) then return end
+		end
 	end
 
 	if not is_casting_phase(me) then
@@ -3478,6 +3521,23 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.2",
+			ru = {
+				"Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)",
+				"Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ",
+				"Усилена логика боя: Linken не блокирует остальные предметы, разделены Linken и Lotus/Counterspell, убран авто-сайленс от Mask of Madness",
+				"Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail",
+				"Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril",
+			},
+			en = {
+				"Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)",
+				"Fixed hud_cache reset in clear_match, Ability0..6 slot indexing, overwritten language callback, and RU LMB label typo",
+				"Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence",
+				"Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail",
+				"Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd",
+			},
+		},
 		{
 			ver = "1.4.1",
 			ru = {
@@ -4034,9 +4094,7 @@ local function on_language_changed()
 	updater.refresh_labels()
 end
 
-if lang_widget then
-	lang_widget:SetCallback(on_language_changed)
-end
+qLocalization.SetOnChange(on_language_changed)
 
 local script = {}
 
