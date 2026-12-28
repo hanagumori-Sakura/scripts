@@ -448,7 +448,7 @@ local localization = qLocalization.new({
 		bex_lbl_hotkeys = "Toggle hotkeys",
 		bex_gear_hotkeys = "Toggle hotkeys",
 		bex_ind_lmb_toggle = "LMB for ON/OFF",
-		bex_ind_mmb_toggle = "Middle Mouse on icon",
+		bex_ind_mmb_toggle = "Mouse wheel on icon",
 
 		bex_ind_on = "On",
 		bex_ind_off = "Off",
@@ -557,8 +557,8 @@ local localization = qLocalization.new({
 		bex_show_item_ind = "Индикатор предметов",
 		bex_lbl_hotkeys = "Горячие клавиши",
 		bex_gear_hotkeys = "Горячие клавиши",
-		bex_ind_lmb_toggle = "ЛКМ для Вкл/Выкл",
-		bex_ind_mmb_toggle = "СКМ по иконке",
+		bex_ind_lmb_toggle = 'ЛКМ для "ВЫК/ВЫКЛ"',
+		bex_ind_mmb_toggle = "Колесом мыши по иконке",
 
 		bex_ind_on = "Вкл",
 		bex_ind_off = "Выкл",
@@ -708,9 +708,9 @@ do
 
 	ui.enabled = left:Switch("bex_enable", true, "\u{f00c}")
 	local g_enable = ui.enabled:Gear("bex_gear_enable")
-	ui.combo_in_reflect = g_enable:Switch("bex_combo_in_reflect", false, "\u{f3ed}")
+	ui.combo_in_reflect = g_enable:Switch("bex_combo_in_reflect", false, "\u{f7a9}")
 	ui.debug = g_enable:Switch("bex_debug", false, "\u{f188}")
-	ui.combo_key = left:Bind("bex_combo_key", Enum.ButtonCode.BUTTON_CODE_INVALID, "\u{e1c0}")
+	ui.combo_key = left:Bind("bex_combo_key", Enum.ButtonCode.BUTTON_CODE_INVALID, "\u{e1c1}")
 	ui.combo_key:ShowInBindIsland(false)
 
 	for i = 1, #BEX_ABILITIES do
@@ -806,7 +806,7 @@ do
 		{ "item_bloodthorn", item_icon("item_bloodthorn"), true },
 		{ "item_orchid", item_icon("item_orchid"), false },
 	}, false)
-	ui.use_in_stun:Icon("\u{f11a}")
+	ui.use_in_stun:Icon("\u{e3a5}")
 	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 1, 100, 25, "%d%%")
 	ui.satanic_hp:Image(item_icon("item_satanic"))
 	ui.bloodstone_hp = g_cond:Slider("bex_bloodstone_hp", 1, 100, 25, "%d%%")
@@ -869,10 +869,10 @@ do
 
 	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f890}")
 	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
-	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c0}")
+	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c1}")
 	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys")
-	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f245}")
-	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
+	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{e7cd}")
+	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{e7cd}")
 
 	ui._lockable = {
 		ui.combo_in_reflect, ui.debug,
