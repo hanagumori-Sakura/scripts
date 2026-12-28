@@ -1123,18 +1123,44 @@ local indicator_font = Render.LoadFont("Arial", Enum.FontCreate.FONTFLAG_ANTIALI
 local text_size_cache = {}
 local hud_cache = { at = 0, w = 0, h = 0, abilities = {}, items = {}, neutral = nil }
 
+local LINE_HEIGHT = 80
+local COMBO_LINE_PATHS = {
+	[1] = "materials/ensage_ui/particles/target.vpcf",
+	[2] = "particles/stranger_move/stranger_move.vpcf",
+}
+local TARGET_MARK_PATHS = {
+	[1] = "particles/particle_get_target/particle_get_target.vpcf",
+	[2] = "particles/particle_get_target/particle_get_target_2.vpcf",
+	[3] = "particles/particle_get_target/particle_get_target_3.vpcf",
+	[4] = "particles/particle_get_target/particle_get_target_5.vpcf",
+	[5] = "particles/particle_get_target/particle_get_target_6.vpcf",
+}
+
 local state = {
 	hero = nil,
 	target = nil,
-	target_particle = nil,
+	line_particle = nil,
+	mark_particle = nil,
 	next_combo_at = 0,
 }
 
-local function destroy_target_particle()
-	if state.target_particle then
-		Particle.Destroy(state.target_particle)
-		state.target_particle = nil
+local function destroy_line_particle()
+	if state.line_particle then
+		Particle.Destroy(state.line_particle.index)
+		state.line_particle = nil
 	end
+end
+
+local function destroy_mark_particle()
+	if state.mark_particle then
+		Particle.Destroy(state.mark_particle.index)
+		state.mark_particle = nil
+	end
+end
+
+local function destroy_target_particle()
+	destroy_line_particle()
+	destroy_mark_particle()
 end
 
 local function update_bind_island(visible)
@@ -1245,30 +1271,77 @@ local function select_target(me)
 	return best
 end
 
-local function update_target_particle(me, active_target)
-	if ui.enabled:Get() and ui.target_indicator:Get()
-		and ui.target_ind_style:Get() > 0
-		and ui.combo_key:IsDown()
-		and me and Entity.IsAlive(me)
-		and active_target and Entity.IsAlive(active_target)
-		and not Entity.IsDormant(active_target) then
-		local c = ui.target_ind_color:Get()
-		local cv = Vector(c.r, c.g, c.b)
-		if not state.target_particle then
-			state.target_particle = Particle.Create("particles/ui_mouseactions/range_finder_tower_aoe.vpcf")
-			Particle.SetControlPoint(state.target_particle, 3, Vector(260, 0, 0))
-			Particle.SetControlPoint(state.target_particle, 6, Vector(1, 0, 0))
-		end
-		Particle.SetControlPoint(state.target_particle, 4, cv)
-		Particle.SetControlPoint(state.target_particle, 5, cv)
-		local my_pos = Entity.GetAbsOrigin(me)
-		local target_pos = Entity.GetAbsOrigin(active_target)
-		Particle.SetControlPoint(state.target_particle, 0, target_pos)
-		Particle.SetControlPoint(state.target_particle, 2, my_pos)
-		Particle.SetControlPoint(state.target_particle, 7, target_pos)
-	else
-		destroy_target_particle()
+local function update_line_particle(me, target_pos, color)
+	local style_index = ui.target_ind_style:Get()
+	local path = COMBO_LINE_PATHS[style_index]
+	if not path then
+		destroy_line_particle()
+		return
 	end
+	local entry = state.line_particle
+	if entry and entry.path ~= path then
+		destroy_line_particle()
+		entry = nil
+	end
+	if not entry then
+		local index = Particle.Create(path, Enum.ParticleAttachment.PATTACH_WORLDORIGIN, me)
+		if not index or index == 0 then return end
+		entry = { index = index, path = path }
+		state.line_particle = entry
+	end
+	local lift = Vector(0, 0, LINE_HEIGHT)
+	local from_pos = Entity.GetAbsOrigin(me) + lift
+	local to_pos = target_pos + lift
+	if style_index == 1 then
+		Particle.SetControlPoint(entry.index, 2, from_pos)
+		Particle.SetControlPoint(entry.index, 5, Vector(color.r, color.g, color.b))
+		Particle.SetControlPoint(entry.index, 6, Vector(1, 0, 0))
+		Particle.SetControlPoint(entry.index, 7, to_pos)
+	else
+		Particle.SetControlPoint(entry.index, 0, from_pos)
+		Particle.SetControlPoint(entry.index, 1, to_pos)
+		Particle.SetControlPoint(entry.index, 3, Vector(color.r, color.g, color.b))
+		Particle.SetControlPoint(entry.index, 4, Vector(0, color.a, 0))
+	end
+end
+
+local function update_mark_particle(target, color)
+	local mark_index = ui.target_ind_effect:Get()
+	local path = TARGET_MARK_PATHS[mark_index]
+	if not path then
+		destroy_mark_particle()
+		return
+	end
+	local target_index = Entity.GetIndex(target)
+	local entry = state.mark_particle
+	if entry and (entry.path ~= path or entry.target_index ~= target_index) then
+		destroy_mark_particle()
+		entry = nil
+	end
+	if not entry then
+		local index = Particle.Create(path, Enum.ParticleAttachment.PATTACH_POINT_FOLLOW, target)
+		if not index or index == 0 then return end
+		Particle.SetControlPointEnt(index, 1, target, Enum.ParticleAttachment.PATTACH_POINT_FOLLOW, "attach_hitloc", Vector(0, 0, 0), false)
+		entry = { index = index, path = path, target_index = target_index }
+		state.mark_particle = entry
+	end
+	Particle.SetControlPoint(entry.index, 2, Vector(color.r, color.g, color.b))
+	Particle.SetControlPoint(entry.index, 3, Vector(0, color.a, 0))
+end
+
+local function update_target_particle(me, active_target)
+	if not ui.enabled:Get() or not ui.target_indicator:Get()
+		or not ui.combo_key:IsDown()
+		or not me or not Entity.IsAlive(me)
+		or not active_target or not Entity.IsAlive(active_target)
+		or Entity.IsDormant(active_target) then
+		destroy_target_particle()
+		return
+	end
+	local color = ui.target_ind_color:Get()
+	local target_pos = Entity.GetAbsOrigin(active_target)
+	update_line_particle(me, target_pos, color)
+	update_mark_particle(active_target, color)
 end
 
 local function read_panel_bounds(panel)
