@@ -595,23 +595,23 @@ local K = {
 	EXPANDED_LYR_BTN = 24,
 	LYRICS_PANEL_RADIUS = 18,
 	LYRICS_PANEL_GAP = 10,
-	LYRICS_PANEL_PAD_X = 16,
-	LYRICS_PANEL_PAD_Y = 12,
+	LYRICS_PANEL_PAD_X = 12,
+	LYRICS_PANEL_PAD_Y = 10,
 	LYRICS_ACTIVE_GAP = 6,
-	LYRICS_PILL_PAD_X = 14,
+	LYRICS_PILL_PAD_X = 10,
 	PROGRESS_H = 4,
 	CONTROL_BTN = 28,
 	PLAY_BTN = 34,
-	FONT_TITLE = 13,
-	FONT_SUB = 11,
-	FONT_TIME = 10,
-	FONT_CLOCK = 11,
-	FONT_LYRIC_COMPACT = 12,
+	FONT_TITLE = 14,
+	FONT_SUB = 12,
+	FONT_TIME = 11,
+	FONT_CLOCK = 12,
+	FONT_LYRIC_COMPACT = 13,
 	FONT_LYRIC_ACTIVE = 13,
 	FONT_LYRIC_DIM = 11,
-	BASE_BG_R = 10,
-	BASE_BG_G = 10,
-	BASE_BG_B = 13,
+	BASE_BG_R = 12,
+	BASE_BG_G = 12,
+	BASE_BG_B = 16,
 	IMAGES_DIR = Engine.GetCheatDirectory():gsub("[\\/]+$", "") .. "\\images",
 }
 
@@ -1616,7 +1616,7 @@ do
 
 	ui.blur = g_disp:Switch("di_blur", true, "\u{f042}")
 	local g_look = ui.blur:Gear("di_gear_look")
-	ui.scale = g_look:Slider("di_scale", 70, 160, 100, "%d%%")
+	ui.scale = g_look:Slider("di_scale", 70, 180, 100, "%d%%")
 	ui.scale:Icon("\u{f065}")
 	ui.pos_x = g_look:Slider("di_pos_x", 0, 100, type(storage.island_x_pct) == "number" and math.floor(storage.island_x_pct + 0.5) or 50, "%d%%")
 	ui.pos_x:Icon("\u{f337}")
@@ -1667,17 +1667,23 @@ local function refresh_disabled()
 	ui.lyrics_y:Visible(custom_pos)
 	ui.lyrics_x:Disabled(not custom_pos)
 	ui.lyrics_y:Disabled(not custom_pos)
+	local sub_mode = ui.lyrics_mode:Get() == 1
+	ui.lyrics_lines:Visible(not sub_mode)
 	ui.lyrics_lines:Disabled(not sep)
 	ui.lyrics_width:Disabled(not sep)
 	ui.lyrics_compact:Disabled(not lyr)
 	ui.lyrics_offset:Disabled(not lyr)
+	ui.lyric_width:Visible(lyr and ui.lyrics_compact:Get())
 	ui.lyric_width:Disabled(not on)
 	ui.cover_art:Disabled(not on)
 	ui.cover_accent:Disabled(not on)
 	ui.accent_color:Disabled(not on)
 	ui.show_clock:Disabled(not on)
 	local wave_on = on and ui.audio_wave:Get()
+	local wave_col_mode = ui.wave_color_mode:Get()
+	local wave_style = ui.wave_style:Get()
 	ui.audio_wave:Disabled(not on)
+	ui.wave_custom_color:Visible(wave_col_mode == 1 or wave_col_mode == 2)
 	ui.wave_custom_color:Disabled(not wave_on)
 	ui.wave_style:Disabled(not wave_on)
 	ui.wave_color_mode:Disabled(not wave_on)
@@ -1689,6 +1695,7 @@ local function refresh_disabled()
 	ui.wave_count:Disabled(not wave_on)
 	ui.wave_thickness:Disabled(not wave_on)
 	ui.wave_offset:Disabled(not wave_on)
+	ui.wave_length:Visible(wave_style == 0 or wave_style == 2 or wave_style == 5)
 	ui.wave_length:Disabled(not wave_on)
 	ui.hide_idle:Disabled(not on)
 	ui.blur:Disabled(not on)
@@ -1708,7 +1715,11 @@ end
 
 ui.enable:SetCallback(refresh_disabled, true)
 ui.audio_wave:SetCallback(refresh_disabled)
+ui.wave_style:SetCallback(refresh_disabled)
+ui.wave_color_mode:SetCallback(refresh_disabled)
 ui.lyrics_separate:SetCallback(refresh_disabled)
+ui.lyrics_mode:SetCallback(refresh_disabled)
+ui.lyrics_compact:SetCallback(refresh_disabled)
 ui.lyrics_place:SetCallback(function()
 	storage.lyrics_custom = ui.lyrics_place:Get() == 2
 	refresh_disabled()
@@ -1949,6 +1960,113 @@ function renderer.wave_color(mode, ar, ag, ab, idx, total, phase, bass)
 	return ar, ag, ab
 end
 
+renderer.perim_cache = {}
+renderer.perim_cache_order = {}
+
+function renderer.get_perim_shape(w, h, r)
+	local key = string.format("%d:%d:%d", math.floor(w + 0.5), math.floor(h + 0.5), math.floor(r + 0.5))
+	local cached = renderer.perim_cache[key]
+	if cached then return cached end
+
+	local rc = util.clamp(r, 0, math.min(w, h) / 2)
+	local straight_h = math.max(0, w - 2 * rc)
+	local straight_v = math.max(0, h - 2 * rc)
+	local h_steps = util.clamp(math.floor(straight_h / 18 + 0.5), 2, 20)
+	local v_steps = util.clamp(math.floor(straight_v / 18 + 0.5), 1, 8)
+	local arc_steps = rc > 1 and 14 or 1
+
+	local pts = {}
+	local function push(bx, by, nx, ny)
+		pts[#pts + 1] = { bx = bx, by = by, nx = nx, ny = ny, t = 0 }
+	end
+
+	for i = 0, h_steps - 1 do
+		push(rc + (straight_h * i) / h_steps, 0, 0, -1)
+	end
+	for i = 0, arc_steps - 1 do
+		local ang = -math.pi * 0.5 + (i / arc_steps) * (math.pi * 0.5)
+		local ca, sa = math.cos(ang), math.sin(ang)
+		push(w - rc + ca * rc, rc + sa * rc, ca, sa)
+	end
+	for i = 0, v_steps - 1 do
+		push(w, rc + (straight_v * i) / v_steps, 1, 0)
+	end
+	for i = 0, arc_steps - 1 do
+		local ang = (i / arc_steps) * (math.pi * 0.5)
+		local ca, sa = math.cos(ang), math.sin(ang)
+		push(w - rc + ca * rc, h - rc + sa * rc, ca, sa)
+	end
+	for i = 0, h_steps - 1 do
+		push(w - rc - (straight_h * i) / h_steps, h, 0, 1)
+	end
+	for i = 0, arc_steps - 1 do
+		local ang = math.pi * 0.5 + (i / arc_steps) * (math.pi * 0.5)
+		local ca, sa = math.cos(ang), math.sin(ang)
+		push(rc + ca * rc, h - rc + sa * rc, ca, sa)
+	end
+	for i = 0, v_steps - 1 do
+		push(0, h - rc - (straight_v * i) / v_steps, -1, 0)
+	end
+	for i = 0, arc_steps - 1 do
+		local ang = math.pi + (i / arc_steps) * (math.pi * 0.5)
+		local ca, sa = math.cos(ang), math.sin(ang)
+		push(rc + ca * rc, rc + sa * rc, ca, sa)
+	end
+
+	local count = #pts
+	for i = 1, count do
+		pts[i].t = (i - 1) / math.max(1, count)
+	end
+
+	if #renderer.perim_cache_order >= 24 then
+		local oldest = table.remove(renderer.perim_cache_order, 1)
+		renderer.perim_cache[oldest] = nil
+	end
+	renderer.perim_cache[key] = pts
+	renderer.perim_cache_order[#renderer.perim_cache_order + 1] = key
+	return pts
+end
+
+function renderer.smooth_band_value(t, shift)
+	local b_pos = (t * 8 + shift) % 8
+	if b_pos < 0 then b_pos = b_pos + 8 end
+	local i1 = math.floor(b_pos) + 1
+	local i2 = (i1 % 8) + 1
+	local f = b_pos - math.floor(b_pos)
+	local sf = (1 - math.cos(f * math.pi)) * 0.5
+	local v1 = anim.bands[i1] or 0
+	local v2 = anim.bands[i2] or 0
+	return v1 * (1 - sf) + v2 * sf
+end
+
+function renderer.draw_quad(p1, p2, p3, p4, col)
+	Render.FilledTriangle({ p1, p2, p3 }, col)
+	Render.FilledTriangle({ p1, p3, p4 }, col)
+end
+
+function renderer.draw_colored_ribbon(xs, ys, nxs, nys, half_ws, colors, closed)
+	local count = #xs
+	local segs = closed and count or (count - 1)
+	if segs < 1 then return end
+	for i = 1, segs do
+		local j = (i % count) + 1
+		local col = colors[i]
+		if col and col.a > 2 then
+			local hi = half_ws[i]
+			local hj = half_ws[j]
+			local nxi, nyi = nxs[i], nys[i]
+			local nxj, nyj = nxs[j], nys[j]
+			renderer.draw_quad(
+				Vec2(xs[i] - nxi * hi, ys[i] - nyi * hi),
+				Vec2(xs[i] + nxi * hi, ys[i] + nyi * hi),
+				Vec2(xs[j] + nxj * hj, ys[j] + nyj * hj),
+				Vec2(xs[j] - nxj * hj, ys[j] - nyj * hj),
+				col
+			)
+		end
+	end
+end
+
 function renderer.draw_kick_rings(px, py, pw, ph, radius, scale, alpha_mul, ar, ag, ab, col_mode)
 	if #state.wave_rings == 0 then return end
 	local op = ui.wave_opacity:Get() / 100
@@ -1957,13 +2075,19 @@ function renderer.draw_kick_rings(px, py, pw, ph, radius, scale, alpha_mul, ar, 
 	for i = 1, #state.wave_rings do
 		local ring = state.wave_rings[i]
 		local p = util.ease_out_cubic(ring.t)
-		local exp = base_gap + p * (22 * scale * ring.pow)
+		local exp = base_gap + p * (24 * scale * ring.pow)
 		local fade = (1 - ring.t) * (1 - ring.t)
 		local a = renderer.a(195 * fade * ring.pow, alpha_mul * op)
 		if a > 3 then
 			local rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, i, 3, state.wave_phase, ring.pow)
 			local r_exp = radius + exp
-			Render.Rect(Vec2(px - exp, py - exp), Vec2(px + pw + exp, py + ph + exp), Color(rr, rg, rb, a), r_exp, K.ROUND_ALL, math.max(1, thick * (0.9 - 0.35 * p)))
+			local pa = Vec2(px - exp, py - exp)
+			local pb = Vec2(px + pw + exp, py + ph + exp)
+			local a_glow = math.floor(a * 0.22 + 0.5)
+			if a_glow > 2 then
+				Render.Rect(pa, pb, Color(rr, rg, rb, a_glow), r_exp, K.ROUND_ALL, math.max(1.5, thick * 2.4 * (1 - 0.3 * p)))
+			end
+			Render.Rect(pa, pb, Color(rr, rg, rb, a), r_exp, K.ROUND_ALL, math.max(1, thick * (0.95 - 0.4 * p)))
 		end
 	end
 end
@@ -1996,73 +2120,78 @@ function renderer.draw_audio_waves(px, py, pw, ph, radius, scale, alpha_mul, ar,
 	local draw_halo = (style == 4)
 
 	if draw_halo then
-		local exp = gap_out + bass * 4.5 * scale
-		local rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, 1, 1, state.wave_phase, bass)
-		local a_halo = renderer.a(145 + math.min(1, bass) * 95, base_vis)
-		Render.Rect(Vec2(px - exp, py - exp), Vec2(px + pw + exp, py + ph + exp), Color(rr, rg, rb, a_halo), radius + exp, K.ROUND_ALL, base_thick * (0.9 + math.min(1, bass) * 0.5))
-		if bass > 0.25 then
-			local exp2 = exp + (4 + bass * 4) * scale
-			local r2, g2, b2 = renderer.wave_color(col_mode, ar, ag, ab, 2, 2, state.wave_phase, bass)
-			local a2 = renderer.a(90 * math.min(1, bass), base_vis)
-			Render.Rect(Vec2(px - exp2, py - exp2), Vec2(px + pw + exp2, py + ph + exp2), Color(r2, g2, b2, a2), radius + exp2, K.ROUND_ALL, math.max(1, base_thick * 0.7))
+		local pulse = math.min(1, bass)
+		local r1, g1, b1 = renderer.wave_color(col_mode, ar, ag, ab, 1, 3, state.wave_phase, bass)
+		local exp1 = gap_out + pulse * 3.5 * scale
+		local a1 = renderer.a(175 + pulse * 70, base_vis)
+		if a1 > 2 then
+			Render.Rect(Vec2(px - exp1, py - exp1), Vec2(px + pw + exp1, py + ph + exp1), Color(r1, g1, b1, a1), radius + exp1, K.ROUND_ALL, math.max(1.2, base_thick * (0.95 + pulse * 0.45)))
+		end
+		local exp2 = gap_out + (4.5 + pulse * 5.5) * scale
+		local a2 = renderer.a(58 + pulse * 55, base_vis)
+		if a2 > 2 then
+			Render.Rect(Vec2(px - exp2, py - exp2), Vec2(px + pw + exp2, py + ph + exp2), Color(r1, g1, b1, a2), radius + exp2, K.ROUND_ALL, math.max(1.8, base_thick * 1.9))
+		end
+		local exp3 = gap_out + (9.5 + pulse * 9.0) * scale
+		local a3 = renderer.a(26 + pulse * 30, base_vis)
+		if a3 > 2 then
+			Render.Rect(Vec2(px - exp3, py - exp3), Vec2(px + pw + exp3, py + ph + exp3), Color(r1, g1, b1, a3), radius + exp3, K.ROUND_ALL, math.max(2.4, base_thick * 3.2))
 		end
 	end
 
 	if draw_perim then
-		local straight_h = math.max(0, pw - 2 * radius)
-		local straight_v = math.max(0, ph - 2 * radius)
-		local perim = 2 * straight_h + 2 * straight_v + 2 * math.pi * radius
-		if perim > 20 then
-			local layers = is_lyrics and math.min(count, 3) or util.clamp(count, 2, 5)
-			local segs = 96
-			local ds = perim / segs
+		local shape = renderer.get_perim_shape(pw, ph, radius)
+		local n = #shape
+		if n >= 8 then
+			local layers = is_lyrics and math.min(count, 2) or util.clamp(count, 2, 4)
 			for l = 1, layers do
 				local dir = (l % 2 == 0) and -1 or 1
-				local freq = 6 + (l - 1) * 2
-				local phase = state.wave_phase * (3.4 + l * 0.65) * dir + l * 1.35
-				local band_shift = (l - 1) * 2
-				local layer_gap = gap_out + (l - 1) * (4.5 + bass * 2.0) * scale
-				local layer_a = math.max(0.28, 1.0 - (l - 1) * 0.18)
-				local layer_t = math.max(0.55, 1.0 - (l - 1) * 0.11)
-				local layer_amp = (8.5 - (l - 1) * 0.9) * intensity * scale
+				local freq = 4 + (l - 1) * 2
+				local phase = state.wave_phase * (2.6 + l * 0.45) * dir + l * 1.2
+				local band_shift = (l - 1) * 1.75
+				local layer_gap = gap_out + (l - 1) * (5.2 + bass * 2.2) * scale
+				local layer_a = math.max(0.28, 1.0 - (l - 1) * 0.22)
+				local layer_t = math.max(0.58, 1.0 - (l - 1) * 0.12)
+				local layer_amp = (4.2 - (l - 1) * 0.55) * intensity * scale
 				local layer_vis = base_vis * layer_a
-				local prev_x, prev_y = nil, nil
-				local first_x, first_y = nil, nil
 				local r_use, g_use, b_use = renderer.wave_color(col_mode, ar, ag, ab, l, layers, state.wave_phase, bass)
 
-				for i = 0, segs do
-					local s_pos = i * ds
-					local t = i / segs
-					local b_pos = (t * 8 + band_shift) % 8
-					local bi1 = math.floor(b_pos) + 1
-					local bi2 = (bi1 % 8) + 1
-					local bf = b_pos - math.floor(b_pos)
-					local bv = anim.bands[bi1] * (1 - bf) + anim.bands[bi2] * bf
-					local ripple = math.sin(t * math.pi * 2 * freq + phase) * 0.42 + 0.58
-					local out_d = layer_gap + (bv * layer_amp * ripple + bass * (2.6 - l * 0.25) * intensity * scale)
-					local bx, by, nx, ny = renderer.rounded_rect_point(px, py, pw, ph, radius, s_pos)
-					local ox = bx + nx * out_d
-					local oy = by + ny * out_d
-					if i == 0 then
-						first_x, first_y = ox, oy
-					else
-						local rr, rg, rb = r_use, g_use, b_use
-						if col_mode == 3 or col_mode == 4 then
-							rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, i + l * 16, segs, state.wave_phase * dir, bv)
-						end
-						local a_seg = renderer.a(140 + math.min(1, bv) * 110, layer_vis)
-						if a_seg > 3 then
-							Render.Line(Vec2(prev_x, prev_y), Vec2(ox, oy), Color(rr, rg, rb, a_seg), base_thick * layer_t * (0.72 + math.min(1, bv) * 0.48))
-						end
-					end
-					prev_x, prev_y = ox, oy
+				local raw_disp = {}
+				for i = 1, n do
+					local pt = shape[i]
+					local bv = renderer.smooth_band_value(pt.t, band_shift)
+					local ripple = math.sin(pt.t * math.pi * 2 * freq + phase) * 0.5 + 0.5
+					raw_disp[i] = layer_gap + (bv * layer_amp * (0.45 + 0.55 * ripple) + bass * (1.8 - (l - 1) * 0.2) * intensity * scale)
 				end
-				if first_x and prev_x then
-					local a_close = renderer.a(165, layer_vis)
-					if a_close > 3 then
-						Render.Line(Vec2(prev_x, prev_y), Vec2(first_x, first_y), Color(r_use, g_use, b_use, a_close), base_thick * layer_t * 0.8)
+
+				local xs, ys, nxs, nys, half_core, half_glow, core_cols, glow_cols = {}, {}, {}, {}, {}, {}, {}, {}
+				local hc = math.max(0.55, base_thick * layer_t * 0.48 * (0.85 + math.min(1, bass) * 0.28))
+				local hg = hc * 2.5
+				for i = 1, n do
+					local prev_i = i == 1 and n or (i - 1)
+					local next_i = i == n and 1 or (i + 1)
+					local d = raw_disp[prev_i] * 0.25 + raw_disp[i] * 0.5 + raw_disp[next_i] * 0.25
+					local pt = shape[i]
+					xs[i] = px + pt.bx + pt.nx * d
+					ys[i] = py + pt.by + pt.ny * d
+					nxs[i] = pt.nx
+					nys[i] = pt.ny
+					half_core[i] = hc
+					half_glow[i] = hg
+
+					local bv = renderer.smooth_band_value(pt.t, band_shift)
+					local rr, rg, rb = r_use, g_use, b_use
+					if col_mode == 3 or col_mode == 4 then
+						rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, i + l * 16, n, state.wave_phase * dir, bv)
 					end
+					local a_core = renderer.a(140 + math.min(1, bv) * 100, layer_vis)
+					local a_glow = math.floor(a_core * 0.16 + 0.5)
+					core_cols[i] = Color(rr, rg, rb, a_core)
+					glow_cols[i] = Color(rr, rg, rb, a_glow)
 				end
+
+				renderer.draw_colored_ribbon(xs, ys, nxs, nys, half_glow, glow_cols, true)
+				renderer.draw_colored_ribbon(xs, ys, nxs, nys, half_core, core_cols, true)
 			end
 		end
 	end
@@ -2073,33 +2202,38 @@ function renderer.draw_audio_waves(px, py, pw, ph, radius, scale, alpha_mul, ar,
 		local perim = 2 * straight_h + 2 * straight_v + 2 * math.pi * radius
 		if perim > 20 then
 			local seg_count = is_lyrics and math.min(count, 4) or count
-			local ribbon_len = math.min(perim / math.max(1.4, seg_count * 0.85), (46 + bass * 38) * len_mul * scale)
+			local ribbon_len = math.min(perim / math.max(1.35, seg_count * 0.85), (52 + bass * 42) * len_mul * scale)
 			local steps = 16
 			local step_ds = ribbon_len / steps
-			local thick = base_thick * (0.85 + math.min(1.0, bass * 0.65))
+			local half_core_base = base_thick * 0.52 * (0.85 + math.min(1.0, bass) * 0.55)
 
 			for ri = 1, seg_count do
 				local band_v = anim.bands[((ri - 1) * 2) % 8 + 1] or bass
-				local start_s = state.wave_phase * (38 + (ri % 2) * 14) + ((ri - 1) / seg_count) * perim
-				local out_d = gap_out + (bass * 6.0 + band_v * 3.0 * intensity) * scale
+				local start_s = state.wave_phase * (42 + (ri % 2) * 14) + ((ri - 1) / seg_count) * perim
+				local out_d = gap_out + (bass * 5.0 + band_v * 2.5 * intensity) * scale
 				local rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, ri, seg_count, state.wave_phase, band_v)
-				local prev_x, prev_y = nil, nil
+
+				local xs, ys, nxs, nys, half_core, half_glow, core_cols, glow_cols = {}, {}, {}, {}, {}, {}, {}, {}
 				for st = 0, steps do
+					local idx = st + 1
 					local t = st / steps
 					local env = math.sin(t * math.pi)
-					local swell = out_d * (0.65 + 0.35 * env)
-					local s_pos = start_s + st * step_ds
-					local bx, by, nx, ny = renderer.rounded_rect_point(px, py, pw, ph, radius, s_pos)
-					local ox = bx + nx * swell
-					local oy = by + ny * swell
-					if prev_x then
-						local a_seg = renderer.a(225 * env * (0.55 + 0.45 * math.min(1, bass)), base_vis)
-						if a_seg > 4 then
-							Render.Line(Vec2(prev_x, prev_y), Vec2(ox, oy), Color(rr, rg, rb, a_seg), thick * (0.6 + 0.4 * env))
-						end
-					end
-					prev_x, prev_y = ox, oy
+					local swell = out_d * (0.72 + 0.28 * env)
+					local bx, by, nx, ny = renderer.rounded_rect_point(px, py, pw, ph, radius, start_s + st * step_ds)
+					xs[idx] = bx + nx * swell
+					ys[idx] = by + ny * swell
+					nxs[idx] = nx
+					nys[idx] = ny
+					local hw = half_core_base * (0.2 + 0.8 * env)
+					half_core[idx] = hw
+					half_glow[idx] = hw * 2.6
+					local a_core = renderer.a(225 * env * (0.55 + 0.45 * math.min(1, bass)), base_vis)
+					local a_glow = math.floor(a_core * 0.18 + 0.5)
+					core_cols[idx] = Color(rr, rg, rb, a_core)
+					glow_cols[idx] = Color(rr, rg, rb, a_glow)
 				end
+				renderer.draw_colored_ribbon(xs, ys, nxs, nys, half_glow, glow_cols, false)
+				renderer.draw_colored_ribbon(xs, ys, nxs, nys, half_core, core_cols, false)
 			end
 		end
 	end
@@ -2112,11 +2246,12 @@ function renderer.draw_audio_waves(px, py, pw, ph, radius, scale, alpha_mul, ar,
 		local cy = py + ph / 2
 		local max_h = math.max(12 * scale, ph * 0.62)
 		local out_x = gap_out + (2 + bass * 3.5) * scale
+		local glow_pad = math.max(1.5, bar_w * 0.7)
 
 		for side = -1, 1, 2 do
 			for i = 1, bar_count do
 				local b_idx = side == -1 and (bar_count - i + 1) or i
-				local bv = util.clamp((anim.bands[((b_idx - 1) % 8) + 1] or 0) * intensity, 0, 1.2)
+				local bv = util.clamp(renderer.smooth_band_value((b_idx - 1) / math.max(1, bar_count), 0) * intensity, 0, 1.2)
 				local bh = math.max(bar_w, (4 * scale) + bv * (max_h - 4 * scale))
 				local bx
 				if side == -1 then
@@ -2126,8 +2261,12 @@ function renderer.draw_audio_waves(px, py, pw, ph, radius, scale, alpha_mul, ar,
 				end
 				local by = cy - bh / 2
 				local rr, rg, rb = renderer.wave_color(col_mode, ar, ag, ab, b_idx, bar_count, state.wave_phase, bv)
-				local a_bar = renderer.a(220 * (0.35 + 0.65 * math.min(1, bv)), base_vis)
+				local a_bar = renderer.a(225 * (0.35 + 0.65 * math.min(1, bv)), base_vis)
 				if a_bar > 4 then
+					local a_glow = math.floor(a_bar * 0.18 + 0.5)
+					if a_glow > 2 then
+						Render.FilledRect(Vec2(bx - glow_pad, by - glow_pad), Vec2(bx + bar_w + glow_pad, by + bh + glow_pad), Color(rr, rg, rb, a_glow), (bar_w + glow_pad * 2) / 2, K.ROUND_ALL)
+					end
 					Render.FilledRect(Vec2(bx, by), Vec2(bx + bar_w, by + bh), Color(rr, rg, rb, a_bar), bar_w / 2, K.ROUND_ALL)
 				end
 			end
@@ -2153,15 +2292,17 @@ end
 function renderer.draw_glass_card(pa, pb, radius, alpha_mul, ar, ag, ab, highlight_rim)
 	local focus_op = ui.idle_opacity:Get() + (ui.opacity:Get() - ui.idle_opacity:Get()) * anim.focus
 	local bg_alpha = (focus_op / 100) * 244 * alpha_mul
-	if ui.blur:Get() then
+	local blur_on = ui.blur:Get()
+	if blur_on then
 		Render.Blur(pa, pb, alpha_mul * 0.9, alpha_mul, radius, K.ROUND_ALL)
 	end
-	local tint = 0.05
+	local tint = blur_on and 0.08 or 0.05
 	local bg_r = math.floor(K.BASE_BG_R + (ar - K.BASE_BG_R) * tint + 0.5)
 	local bg_g = math.floor(K.BASE_BG_G + (ag - K.BASE_BG_G) * tint + 0.5)
 	local bg_b = math.floor(K.BASE_BG_B + (ab - K.BASE_BG_B) * tint + 0.5)
 	Render.FilledRect(pa, pb, Color(bg_r, bg_g, bg_b, util.clamp(math.floor(bg_alpha + 0.5), 0, 255)), radius, K.ROUND_ALL)
-	local rim_col = highlight_rim and Color(ar, ag, ab, renderer.a(160, alpha_mul)) or Color(255, 255, 255, renderer.a(28, alpha_mul))
+	local rim_a = blur_on and 42 or 28
+	local rim_col = highlight_rim and Color(ar, ag, ab, renderer.a(160, alpha_mul)) or Color(255, 255, 255, renderer.a(rim_a, alpha_mul))
 	Render.Rect(pa, pb, rim_col, radius, K.ROUND_ALL, 1)
 end
 
@@ -2498,7 +2639,7 @@ function renderer.draw_lyrics_panel(island_px, island_py, island_pw, island_ph, 
 	local pill_pad_x = K.LYRICS_PILL_PAD_X * scale
 	local max_panel_w = math.floor(util.clamp(math.max(ui.lyrics_width:Get() * scale, sub_mode and 200 * scale or island_pw), 220 * scale, screen.x - 16) + 0.5)
 
-	local base_fs = ui.lyrics_font_size:Get()
+	local base_fs = ui.lyrics_font_size:Get() + 1
 	local fs_active = base_fs * scale
 	local fs_pair = math.max(9, base_fs - 2.5) * scale
 	local fs_dim = math.max(9, base_fs - 2) * scale
@@ -2746,7 +2887,7 @@ function script.OnUpdateEx()
 		bridge.poll(false)
 	end
 	if ui.audio_wave:Get() and now >= state.next_audio_at then
-		state.next_audio_at = now + 0.048
+		state.next_audio_at = now + 0.032
 		bridge.poll_audio()
 	end
 end
