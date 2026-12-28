@@ -10,11 +10,11 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- ver: 1.4.3
 -- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP
 -- ru: В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)
--- ru: Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, ранний каст под выход из короткого контроля (с учётом скорости цели), защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker
+-- ru: Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick), любой контроль/замедление, полёт Gleipnir/Atos, кластер >=2 врагов, защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker
 -- ru: Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк
 -- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP
 -- en: Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)
--- en: Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, casts earlier to land as short CC ends (speed-aware), protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing
+-- en: Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick), any CC/slow, incoming Gleipnir/Atos root, 2+ enemy clumps, protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing
 -- en: Made What's new panel more compact (max width 520px) with automatic word wrapping
 -- ver: 1.4.2
 -- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
@@ -1474,6 +1474,7 @@ local combat = {
 	next_shriek_cast = 0,
 	shriek_guard_until = 0,
 	meteor_guard_until = 0,
+	root_cast_until = 0,
 	push_until = 0,
 	target_push_until = 0,
 	next_target_log = 0,
@@ -1499,6 +1500,7 @@ local function clear_match()
 	combat.next_shriek_cast = 0
 	combat.shriek_guard_until = 0
 	combat.meteor_guard_until = 0
+	combat.root_cast_until = 0
 	combat.push_until = 0
 	combat.target_push_until = 0
 	combat.next_target_log = 0
@@ -2661,8 +2663,14 @@ local function try_offensive_items(me, target, now)
 		end
 
 		if immobile_rem <= 0.35 then
-			if cast_pos("item_gungir", 1600) then return true end
-			if cast_tgt("item_rod_of_atos") then return true end
+			if cast_pos("item_gungir", 1600) then
+				combat.root_cast_until = now + dist / 1600 + 0.35 + latency()
+				return true
+			end
+			if cast_tgt("item_rod_of_atos") then
+				combat.root_cast_until = now + dist / 1600 + 0.35 + latency()
+				return true
+			end
 		end
 
 		if cast_tgt("item_disperser") then return true end
@@ -2693,20 +2701,21 @@ local function try_offensive_items(me, target, now)
 		local in_ult = (engorge_ab and not Ability.IsHidden(engorge_ab)) or has_modifier_fragment(me, "bex_howling_mass")
 		if not in_ult and not is_in_forced_motion(me, now) then
 			local target_pos = Entity.GetAbsOrigin(target)
+			local base_ms = NPC.GetBaseSpeed(target) or 300
 			local ms = NPC.GetMoveSpeed(target) or 300
-			local free_time = math.max(0, 2.5 - cc_rem)
-			local reachable = free_time * ms
-			local clump_ok = cc_rem >= 0.25 and target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
-			local cc_ok = cc_rem >= 0.45 and reachable <= 650
-			local safe_hp = hp_percent(me) > 30 or (hp_percent(target) <= 35 and cc_rem >= 1.0)
-			if safe_hp and (cc_ok or clump_ok) and target_pos then
+			local slowed = ms <= 280 or (base_ms > 0 and ms <= base_ms * 0.92)
+			local root_flying = now < combat.root_cast_until
+			local clump_ok = target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
+			local cc_ok = cc_rem > 0 or root_flying
+			local safe_hp = hp_percent(me) > 25 or (hp_percent(target) <= 40 and cc_rem > 0)
+			if safe_hp and (cc_ok or slowed or clump_ok) and target_pos then
 				for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
 					if item_on(mname) then
 						local mitem = get_item(me, mname)
 						if can_item(me, mitem) and dist <= cast_range(me, mitem, 600) + 30 then
 							local my_pos = Entity.GetAbsOrigin(me)
 							local aim = target_pos
-							if cc_rem < 1.35 then
+							if cc_rem < 1.35 and not root_flying then
 								local lead = clamp(2.5 - cc_rem, 0.2, 1.4) * 0.55 + latency()
 								aim = predict_pos(target, lead) or target_pos
 							end
@@ -3682,13 +3691,13 @@ local updater = {
 			ru = {
 				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP",
 				"В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)",
-				"Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, ранний каст под выход из короткого контроля (с учётом скорости цели), защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker",
+				"Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick), любой контроль/замедление, полёт Gleipnir/Atos, кластер >=2 врагов, защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker",
 				"Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк",
 			},
 			en = {
 				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP",
 				"Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)",
-				"Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, casts earlier to land as short CC ends (speed-aware), protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing",
+				"Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick), any CC/slow, incoming Gleipnir/Atos root, 2+ enemy clumps, protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing",
 				"Made What's new panel more compact (max width 520px) with automatic word wrapping",
 			},
 		},
