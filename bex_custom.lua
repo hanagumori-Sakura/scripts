@@ -1198,7 +1198,6 @@ local state = {
 	line_particle = nil,
 	mark_particle = nil,
 	swallow_key = nil,
-	next_combo_at = 0,
 }
 
 local function destroy_line_particle()
@@ -1235,7 +1234,10 @@ local combat = {
 	next_shriek_turn = 0,
 	shriek_lost_at = nil,
 	engorge_until = 0,
+	engorge_check_at = 0,
+	engorge_cached = false,
 	fountain_pos = nil,
+	unit_cd = {},
 }
 
 local function clear_match()
@@ -1249,11 +1251,13 @@ local function clear_match()
 	combat.next_shriek_turn = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_until = 0
+	combat.engorge_check_at = 0
+	combat.engorge_cached = false
 	combat.fountain_pos = nil
+	combat.unit_cd = {}
 	state.hero = nil
 	state.target = nil
 	state.swallow_key = nil
-	state.next_combo_at = 0
 	ui._indicator_hits = {}
 end
 
@@ -1286,24 +1290,6 @@ local function hp_percent(unit)
 	local max_hp = Entity.GetMaxHealth(unit)
 	if not max_hp or max_hp <= 0 then return 100 end
 	return (Entity.GetHealth(unit) / max_hp) * 100
-end
-
-local function valid_enemy(unit, ignore_illusions)
-	if not unit or not Entity.IsAlive(unit) then return false end
-	if ignore_illusions and NPC.IsIllusion(unit) then return false end
-	return true
-end
-
-local function cursor_target(me, ignore_illusions, max_cursor_dist)
-	local target = Input.GetNearestHeroToCursor(Entity.GetTeamNum(me), Enum.TeamType.TEAM_ENEMY)
-	if not valid_enemy(target, ignore_illusions) then return nil end
-	local cursor = Input.GetWorldCursorPos()
-	local tx, ty = Entity.GetAbsOriginXYZ(target)
-	if not tx or not cursor then return target end
-	if dist_xy(cursor.x, cursor.y, tx, ty) <= max_cursor_dist then
-		return target
-	end
-	return nil
 end
 
 local function select_target(me)
@@ -1519,6 +1505,9 @@ end
 local function normalize_item_key(name)
 	if not name then return nil end
 	if name:find("^item_dagon_") then return "item_dagon" end
+	if name == "item_overwhelming_blink" or name == "item_swift_blink" or name == "item_arcane_blink" then
+		return "item_blink"
+	end
 	return name
 end
 
@@ -2014,6 +2003,26 @@ local function try_team_and_hp_items(me, target, now)
 		return true
 	end
 
+	if item_on("item_manta") and (NPC.IsSilenced(me) or NPC.HasState(me, S.MODIFIER_STATE_ROOTED)) then
+		local manta = get_item(me, "item_manta")
+		if can_item(me, manta) then
+			Ability.CastNoTarget(manta)
+			delay_order(now, manta, 0.08)
+			log("item: item_manta")
+			return true
+		end
+	end
+
+	if item_on("item_disperser") and (NPC.IsSilenced(me) or NPC.HasState(me, S.MODIFIER_STATE_ROOTED)) then
+		local disp = get_item(me, "item_disperser")
+		if can_item(me, disp) then
+			Ability.CastTarget(disp, me)
+			delay_order(now, disp, 0.08)
+			log("item: item_disperser")
+			return true
+		end
+	end
+
 	if allies >= ui.team_pipe:Get() and cast_nt("item_pipe") then return true end
 	if allies >= ui.team_crimson:Get() and cast_nt("item_crimson_guard") then return true end
 	if allies >= ui.team_bearing:Get() and cast_nt("item_boots_of_bearing") then return true end
@@ -2265,15 +2274,22 @@ local function is_engorging(me, now)
 	if now < combat.engorge_until then
 		return true
 	end
+	if now < combat.engorge_check_at then
+		return combat.engorge_cached
+	end
+	combat.engorge_check_at = now + 0.06
 	if has_modifier_fragment(me, "engorge") then
+		combat.engorge_cached = true
 		return true
 	end
 	local near = enemies_in_radius(me, Entity.GetAbsOrigin(me), 450, true)
 	for i = 1, #near do
 		if has_modifier_fragment(near[i], "engorge") then
+			combat.engorge_cached = true
 			return true
 		end
 	end
+	combat.engorge_cached = false
 	return false
 end
 
@@ -2350,6 +2366,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 			local enemies_ok = #enemies_in_radius(me, my_pos, 800, true) >= ui.ult_enemies:Get()
 			if hp_ok or enemies_ok then
 				Ability.CastNoTarget(ult)
+				combat.next_move = 0
 				delay_order(now, ult, 0.35)
 				log(tag .. id)
 				return true
@@ -2438,11 +2455,15 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 end
 
 local function try_ult_spells(me, target, now, engorging, pull_dest)
-	if NPC.IsSilenced(me) or not target then return false end
+	if NPC.IsSilenced(me) then return false end
+	if not target and not engorging then return false end
 	local order = ui.order_ult:ListEnabled()
 	for i = 1, #order do
-		if cast_spell_by_id(me, target, now, order[i], true, engorging, pull_dest) then
-			return true
+		local id = order[i]
+		if target or id == "bex_tendril" or id == "bex_cosmic_horrors" then
+			if cast_spell_by_id(me, target or me, now, id, true, engorging, pull_dest) then
+				return true
+			end
 		end
 	end
 	return false
@@ -2658,31 +2679,47 @@ local function control_units(me, target, now)
 				end
 			else
 				local cast_done = false
-				for idx = 0, 3 do
-					local ab = NPC.GetAbilityByIndex(u, idx)
-					if ab and can_ability(u, ab) then
-						local aname = Ability.GetName(ab)
-						if ui.unit_abilities:Get(aname) then
-							local beh = Ability.GetBehavior(ab, false) or 0
-							local d = dist_entities(u, target)
-							if (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0 then
-								local aoer = special(ab, "radius", 250)
-								if d <= aoer then
-									Ability.CastNoTarget(ab)
+				local uid = Entity.GetIndex(u)
+				if now >= (combat.unit_cd[uid] or 0) then
+					for idx = 0, 3 do
+						local ab = NPC.GetAbilityByIndex(u, idx)
+						if ab and can_ability(u, ab) then
+							local aname = Ability.GetName(ab)
+							if ui.unit_abilities:Get(aname) then
+								local beh = Ability.GetBehavior(ab, false) or 0
+								local tteam = Ability.GetTargetTeam(ab, false) or 0
+								local d = dist_entities(u, target)
+								if (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0 then
+									local aoer = special(ab, "radius", 250)
+									if d <= aoer then
+										Ability.CastNoTarget(ab)
+										combat.unit_cd[uid] = now + 0.5
+										cast_done = true
+										break
+									end
+								elseif (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_POINT) ~= 0 then
+									local r = cast_range(u, ab, 600)
+									if d <= r then
+										Ability.CastPosition(ab, target_pos)
+										combat.unit_cd[uid] = now + 0.5
+										cast_done = true
+										break
+									end
+								elseif (tteam & Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_FRIENDLY) ~= 0 then
+									if dist_entities(u, me) <= cast_range(u, ab, 600) then
+										if aname ~= "forest_troll_high_priest_heal" or hp_percent(me) < 95 then
+											Ability.CastTarget(ab, me)
+											combat.unit_cd[uid] = now + 0.5
+											cast_done = true
+											break
+										end
+									end
+								elseif d <= cast_range(u, ab, 600) then
+									Ability.CastTarget(ab, target)
+									combat.unit_cd[uid] = now + 0.5
 									cast_done = true
 									break
 								end
-							elseif (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_POINT) ~= 0 then
-								local r = cast_range(u, ab, 600)
-								if d <= r then
-									Ability.CastPosition(ab, target_pos)
-									cast_done = true
-									break
-								end
-							elseif d <= cast_range(u, ab, 600) then
-								Ability.CastTarget(ab, target)
-								cast_done = true
-								break
 							end
 						end
 					end
