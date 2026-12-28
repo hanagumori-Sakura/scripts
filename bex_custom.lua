@@ -935,12 +935,6 @@ do
 	}, 0)
 	ui.ult_grasp_target:ToolTip("bex_tip_grasp_target")
 	ui.ult_grasp_target:Image(ability_icon("bex_eldritch_grasp"))
-	ui.ult_shriek_turn = g_ult:Switch("bex_shriek_turn", true, "\u{f01e}")
-	ui.ult_shriek_turn:ToolTip("bex_tip_shriek_turn")
-	ui.ult_shriek_turn:Image(ability_icon("bex_shriek"))
-	ui.ult_shriek_stop = g_ult:Switch("bex_shriek_stop", false, "\u{f28d}")
-	ui.ult_shriek_stop:ToolTip("bex_shriek_stop_tip")
-	ui.ult_shriek_stop:Image(ability_icon("bex_shriek"))
 	ui.ult_tendril_enemies = g_ult:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
 	ui.ult_tendril_enemies:ToolTip("bex_tip_tendril_enemies")
 	ui.ult_tendril_enemies:Image(ability_icon("bex_tendril"))
@@ -1139,7 +1133,7 @@ do
 		ui.combo_key, ui.abilities,
 		lbl_spells, lbl_normal, ui.order_normal, lbl_ult, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
 		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
-		ui.ult_cosmic_predict, ui.ult_grasp_target, ui.ult_shriek_turn, ui.ult_shriek_stop, ui.ult_tendril_enemies,
+		ui.ult_cosmic_predict, ui.ult_grasp_target, ui.ult_tendril_enemies,
 		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
 		ui.distance_from_target, ui.hurricane_mode,
 		lbl_team, ui.team_pipe, ui.team_crimson, ui.team_greaves, ui.team_bearing, ui.team_shivas,
@@ -2512,8 +2506,8 @@ local function handle_shriek_channel(me, target, now)
 		and NPC.IsVisible(target) and not is_immune(target) and dist_entities(me, target) <= shriek_range
 
 	local in_ult = is_in_howling_mass(me)
-	local stop_on = in_ult and ui.ult_shriek_stop:Get() or ui.shriek_stop:Get()
-	local turn_on = in_ult and ui.ult_shriek_turn:Get() or ui.shriek_turn:Get()
+	local stop_on = not in_ult and ui.shriek_stop:Get()
+	local turn_on = not in_ult and ui.shriek_turn:Get()
 
 	if not valid then
 		if stop_on then
