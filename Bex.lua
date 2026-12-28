@@ -4,9 +4,16 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.0"
+local SCRIPT_VERSION = "1.3.1"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.1
+-- ru: Исправлен Контроллер юнитов: курьер больше не участвует в комбо и не бегает к курсору
+-- ru: Убраны ситуативные предметы из Использования предметов (Wand, Stick, Faerie Fire, Holy Locket, Pavise)
+-- ru: Добавлен Crella's Crozier (item_crellas_crozier) в Полу-важные, в комбо и при выносе в Engorge
+-- en: Fixed Unit Controller: courier is no longer controlled in combo or moved to cursor
+-- en: Removed situational items from Items Usage (Wand, Stick, Faerie Fire, Holy Locket, Pavise)
+-- en: Added Crella's Crozier (item_crellas_crozier) to Semi-Important, combo, and Engorge pull escape
 -- ver: 1.3.0
 -- ru: Добавлены Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher
 -- ru: Ускорено комбо: мгновенная связка предметов без пауз через персональный анти-спам combat.item_cd
@@ -798,7 +805,7 @@ local DEFAULT_ITEMS = {
 	semi = {
 		"item_bloodstone", "item_heavens_halberd", "item_shivas_guard", "item_gungir",
 		"item_harpoon", "item_skypiercer", "item_veil_of_discord", "item_ethereal_blade",
-		"item_dagon", "item_rod_of_atos",
+		"item_dagon", "item_rod_of_atos", "item_crellas_crozier",
 	},
 	other = {
 		"item_diffusal_blade", "item_disperser", "item_manta", "item_armlet",
@@ -809,11 +816,10 @@ local DEFAULT_ITEMS = {
 	},
 	extra = {
 		"item_soul_ring", "item_hurricane_pike", "item_force_staff", "item_caduceus",
-		"item_ancient_janggo", "item_boots_of_bearing", "item_solar_crest", "item_pavise",
+		"item_ancient_janggo", "item_boots_of_bearing", "item_solar_crest",
 		"item_glimmer_cape", "item_lotus_orb", "item_crimson_guard", "item_pipe",
 		"item_mekansm", "item_urn_of_shadows", "item_spirit_vessel",
-		"item_essence_distiller", "item_guardian_greaves", "item_holy_locket",
-		"item_magic_wand", "item_magic_stick", "item_faerie_fire",
+		"item_essence_distiller", "item_guardian_greaves",
 	},
 	neutral = {
 		"item_jidi_pollen_bag", "item_polliwog_charm", "item_riftshadow_prism",
@@ -2313,6 +2319,10 @@ local function try_team_and_hp_items(me, target, now)
 	if hp <= ui.bloodstone_hp:Get() and cast_nt("item_bloodstone") then return true end
 	if hp >= ui.soul_ring_hp:Get() and mp <= 85 and cast_nt("item_soul_ring") then return true end
 
+	if target and dist_entities(me, target) <= 900 then
+		if cast_nt("item_crellas_crozier") then return true end
+	end
+
 	if target and dist_entities(me, target) <= 850 then
 		if cast_nt("item_black_king_bar") then return true end
 		if cast_nt("item_minotaur_horn") then return true end
@@ -2835,6 +2845,7 @@ local function try_pull_escape_items(me, dest, now)
 	if cast_nt("item_phase_boots") then return true end
 	if cast_nt("item_boots_of_bearing") then return true end
 	if cast_nt("item_ancient_janggo") then return true end
+	if cast_nt("item_crellas_crozier") then return true end
 	if cast_nt("item_kobold_cup") then return true end
 	if cast_nt("item_ash_legion_shield") then return true end
 	if cast_nt("item_idol_of_screeauk") then return true end
@@ -3082,6 +3093,7 @@ local function control_units(me, target, now)
 				for i = 1, #all do
 					local u = all[i]
 					if u ~= me and Entity.IsAlive(u) and Entity.IsSameTeam(me, u)
+						and not NPC.IsCourier(u)
 						and Entity.IsControllableByPlayer(u, player_id)
 						and NPC.GetUnitName(u) ~= "npc_dota_bex_tendril" then
 						Player.PrepareUnitOrders(
@@ -3109,6 +3121,7 @@ local function control_units(me, target, now)
 	for i = 1, #all do
 		local u = all[i]
 		if u ~= me and Entity.IsAlive(u) and Entity.IsSameTeam(me, u)
+			and not NPC.IsCourier(u)
 			and Entity.IsControllableByPlayer(u, player_id)
 			and dist_entities(target, u) <= search_r then
 			local uname = NPC.GetUnitName(u)
@@ -3250,6 +3263,19 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.1",
+			ru = {
+				"Исправлен Контроллер юнитов: курьер больше не участвует в комбо и не бегает к курсору",
+				"Убраны ситуативные предметы из Использования предметов (Wand, Stick, Faerie Fire, Holy Locket, Pavise)",
+				"Добавлен Crella's Crozier (item_crellas_crozier) в Полу-важные, в комбо и при выносе в Engorge",
+			},
+			en = {
+				"Fixed Unit Controller: courier is no longer controlled in combo or moved to cursor",
+				"Removed situational items from Items Usage (Wand, Stick, Faerie Fire, Holy Locket, Pavise)",
+				"Added Crella's Crozier (item_crellas_crozier) to Semi-Important, combo, and Engorge pull escape",
+			},
+		},
 		{
 			ver = "1.3.0",
 			ru = {
