@@ -4,6 +4,21 @@
      ~ author: Hanagumori
 ]]
 
+local SCRIPT_VERSION = "1.0.0"
+local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
+-- CHANGELOG_START
+-- ru: Полное комбо Bex: раздельные настройки вне ульты и во время Howling Mass / Engorge
+-- ru: Перекатывание в ульте, утаскивание проглоченных врагов к союзникам или на фонтан
+-- ru: Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов с блок/окружением
+-- ru: Индикаторы способностей/предметов с переключением ЛКМ/СКМ и блокировкой клика
+-- ru: Вкладка Обновление с проверкой GitHub и панелью Что нового?
+-- en: Full Bex combo: separate spell order and logic outside and during Howling Mass / Engorge
+-- en: Ultimate rolling, pulling engorged enemies to allies or fountain
+-- en: Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller with bodyblock/surround
+-- en: HUD ability/item pills with LMB/MMB toggle and click blocking
+-- en: Update tab with GitHub check and What's new blurred panel
+-- CHANGELOG_END
+
 local qLocalization = (function()
 	local lib = {}
 
@@ -473,6 +488,25 @@ local localization = qLocalization.new({
 		bex_ind_on = "On",
 		bex_ind_off = "Off",
 
+		bex_grp_update = "Update",
+		bex_grp_changelog = "Changelog",
+		bex_upd_version = "Current version: v%s",
+		bex_upd_auto_check = "Auto-check on load",
+		bex_upd_check = "Check for updates",
+		bex_upd_apply = "Update & reload",
+		bex_upd_whats_new = "What's new?",
+		bex_upd_idle = "Status: not checked yet",
+		bex_upd_checking = "Status: checking GitHub...",
+		bex_upd_up_to_date = "Status: you are using the latest version",
+		bex_upd_available = "Status: new version v%s available",
+		bex_upd_downloading = "Status: downloading v%s...",
+		bex_upd_error = "Status: update check failed",
+		bex_upd_write_err = "Status: failed to write Bex.lua",
+		bex_upd_remote_none = "Remote version: not loaded",
+		bex_upd_remote_ver = "Remote version: v%s",
+		bex_upd_panel_close = "Close",
+		bex_upd_panel_sub = "Changelog",
+
 		bex_tip_reflect = "Keeps running combo against Blade Mail\nand other damage return effects",
 		bex_tip_cosmic_predict = "Leads Cosmic Horrors using projectile\ntravel time (0.75s) and target velocity",
 		bex_tip_grasp_target = "Friendly unit to cast Eldritch Grasp on\n(enemies are pulled toward that unit)",
@@ -635,6 +669,25 @@ local localization = qLocalization.new({
 
 		bex_ind_on = "Вкл",
 		bex_ind_off = "Выкл",
+
+		bex_grp_update = "Обновление",
+		bex_grp_changelog = "История изменений",
+		bex_upd_version = "Текущая версия: v%s",
+		bex_upd_auto_check = "Автопроверка при загрузке",
+		bex_upd_check = "Проверить обновления",
+		bex_upd_apply = "Обновить и перезагрузить",
+		bex_upd_whats_new = "Что нового?",
+		bex_upd_idle = "Статус: ещё не проверялось",
+		bex_upd_checking = "Статус: проверка GitHub...",
+		bex_upd_up_to_date = "Статус: используется актуальная версия",
+		bex_upd_available = "Статус: доступна новая версия v%s",
+		bex_upd_downloading = "Статус: загрузка v%s...",
+		bex_upd_error = "Статус: ошибка проверки обновлений",
+		bex_upd_write_err = "Статус: не удалось перезаписать Bex.lua",
+		bex_upd_remote_none = "Версия на GitHub: нет данных",
+		bex_upd_remote_ver = "Версия на GitHub: v%s",
+		bex_upd_panel_close = "Закрыть",
+		bex_upd_panel_sub = "Что нового",
 
 		bex_tip_reflect = "Не останавливает комбо против Blade Mail\nи других эффектов возврата урона",
 		bex_tip_cosmic_predict = "Бросает Cosmic Horrors на упреждение\nс учётом полёта (0.75 с) и скорости цели",
@@ -1127,6 +1180,28 @@ do
 	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys")
 	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f205}")
 	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
+
+	local lang_now = localization.GetLanguage()
+	local update_tab = hero_tab:Create("Обновление")
+	local upd_grp = update_tab:Create("bex_grp_update", Enum.GroupSide.Left)
+	local log_grp = update_tab:Create("bex_grp_changelog", Enum.GroupSide.Right)
+	ui.update_tab = update_tab
+	ui.upd_version_lbl = upd_grp:Label("bex_upd_version", "\u{f05a}")
+	ui.upd_version_lbl:ForceLocalization(string.format(L("bex_upd_version"), SCRIPT_VERSION))
+	ui.upd_status_lbl = upd_grp:Label("bex_upd_idle", "\u{f021}")
+	ui.upd_auto_check = upd_grp:Switch("bex_upd_auto_check", true, "\u{f021}")
+	ui.upd_check_btn = upd_grp:Button("bex_upd_check", function()
+		if ui._on_check_update then ui._on_check_update() end
+	end)
+	ui.upd_apply_btn = upd_grp:Button("bex_upd_apply", function()
+		if ui._on_apply_update then ui._on_apply_update() end
+	end)
+	ui.upd_apply_btn:Disabled(true)
+	ui.upd_whats_new_btn = upd_grp:Button("bex_upd_whats_new", function()
+		if ui._on_toggle_panel then ui._on_toggle_panel() end
+	end)
+	ui.upd_remote_lbl = log_grp:Label("bex_upd_remote_none", "\u{f09b}")
+	ui.upd_notes_lbl = log_grp:Label(lang_now == "ru" and "Изменения загрузятся после проверки" or "Notes will load after checking", "\u{f036}")
 
 	ui._lockable = {
 		ui.combo_in_reflect, ui.debug,
@@ -2799,7 +2874,295 @@ local function run_combo(me, target, now)
 	do_hit_and_run(me, target, now)
 end
 
+local updater = {
+	busy = false,
+	checked = false,
+	remote_ver = nil,
+	remote_body = nil,
+	remote_notes_ru = {},
+	remote_notes_en = {},
+	local_notes_ru = {
+		"Полное комбо Bex: раздельные настройки вне ульты и во время Howling Mass / Engorge",
+		"Перекатывание в ульте, утаскивание проглоченных врагов к союзникам или на фонтан",
+		"Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов с блок/окружением",
+		"Индикаторы способностей/предметов с переключением ЛКМ/СКМ и блокировкой клика",
+		"Вкладка Обновление с проверкой GitHub и панелью Что нового?",
+	},
+	local_notes_en = {
+		"Full Bex combo: separate spell order and logic outside and during Howling Mass / Engorge",
+		"Ultimate rolling, pulling engorged enemies to allies or fountain",
+		"Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller with bodyblock/surround",
+		"HUD ability/item pills with LMB/MMB toggle and click blocking",
+		"Update tab with GitHub check and What's new blurred panel",
+	},
+	panel_open = false,
+	panel_alpha = 0,
+	panel_rect = nil,
+	close_rect = nil,
+	hero_img = nil,
+	title_font = nil,
+	body_font = nil,
+	status_key = "bex_upd_idle",
+}
+
+function updater.parse_version(text)
+	return text and text:match('local%s+SCRIPT_VERSION%s*=%s*"([%d%.]+)"') or nil
+end
+
+function updater.compare_versions(a, b)
+	local pa, pb = {}, {}
+	for n in (a or "0"):gmatch("%d+") do pa[#pa + 1] = tonumber(n) or 0 end
+	for n in (b or "0"):gmatch("%d+") do pb[#pb + 1] = tonumber(n) or 0 end
+	local len = math.max(#pa, #pb)
+	for i = 1, len do
+		local va, vb = pa[i] or 0, pb[i] or 0
+		if va > vb then return 1 end
+		if va < vb then return -1 end
+	end
+	return 0
+end
+
+function updater.parse_changelog(text)
+	local ru, en = {}, {}
+	local block = text and text:match("%-%-%s*CHANGELOG_START(.-)%-%-%s*CHANGELOG_END") or nil
+	if not block then return ru, en end
+	for line in block:gmatch("[^\r\n]+") do
+		local r = line:match("^%s*%-%-%s*ru:%s*(.+)%s*$")
+		local e = line:match("^%s*%-%-%s*en:%s*(.+)%s*$")
+		if r and r ~= "" then ru[#ru + 1] = r end
+		if e and e ~= "" then en[#en + 1] = e end
+	end
+	return ru, en
+end
+
+function updater.active_notes()
+	local is_ru = localization.GetLanguage() == "ru"
+	if updater.remote_ver and updater.compare_versions(updater.remote_ver, SCRIPT_VERSION) > 0 then
+		local list = is_ru and updater.remote_notes_ru or updater.remote_notes_en
+		if #list > 0 then return list, updater.remote_ver end
+	end
+	return is_ru and updater.local_notes_ru or updater.local_notes_en, SCRIPT_VERSION
+end
+
+function updater.refresh_labels()
+	ui.upd_version_lbl:ForceLocalization(string.format(L("bex_upd_version"), SCRIPT_VERSION))
+	if updater.status_key == "bex_upd_available" or updater.status_key == "bex_upd_downloading" then
+		ui.upd_status_lbl:ForceLocalization(string.format(L(updater.status_key), updater.remote_ver or SCRIPT_VERSION))
+	else
+		ui.upd_status_lbl:ForceLocalization(L(updater.status_key))
+	end
+	if updater.remote_ver then
+		ui.upd_remote_lbl:ForceLocalization(string.format(L("bex_upd_remote_ver"), updater.remote_ver))
+	else
+		ui.upd_remote_lbl:ForceLocalization(L("bex_upd_remote_none"))
+	end
+	local notes = updater.active_notes()
+	local first = notes[1] or ""
+	ui.upd_notes_lbl:ForceLocalization(first)
+end
+
+function updater.check()
+	if updater.busy then return end
+	updater.busy = true
+	updater.checked = true
+	updater.status_key = "bex_upd_checking"
+	ui.upd_check_btn:Disabled(true)
+	ui.upd_apply_btn:Disabled(true)
+	updater.refresh_labels()
+
+	HTTP.Request("GET", UPDATE_URL, { timeout = 12 }, function(res)
+		updater.busy = false
+		ui.upd_check_btn:Disabled(false)
+		local code = tonumber(res and res.code) or 0
+		local body = res and res.response or ""
+		if code ~= 200 or #body < 1000 then
+			updater.status_key = "bex_upd_error"
+			updater.refresh_labels()
+			log("update check failed: HTTP " .. tostring(code))
+			return
+		end
+		local remote_ver = updater.parse_version(body)
+		if not remote_ver then
+			updater.status_key = "bex_upd_error"
+			updater.refresh_labels()
+			log("update check failed: version marker not found")
+			return
+		end
+		updater.remote_ver = remote_ver
+		updater.remote_body = body
+		updater.remote_notes_ru, updater.remote_notes_en = updater.parse_changelog(body)
+		if updater.compare_versions(remote_ver, SCRIPT_VERSION) > 0 then
+			updater.status_key = "bex_upd_available"
+			ui.upd_apply_btn:Disabled(false)
+		else
+			updater.status_key = "bex_upd_up_to_date"
+			ui.upd_apply_btn:Disabled(true)
+		end
+		updater.refresh_labels()
+		log("update check done: local=" .. SCRIPT_VERSION .. " remote=" .. remote_ver)
+	end)
+end
+
+function updater.apply()
+	if updater.busy or not updater.remote_body or not updater.remote_ver then return end
+	local body = updater.remote_body
+	if #body < 2000 or not body:find("qLocalization", 1, true) or not body:find("return script", 1, true) then
+		updater.status_key = "bex_upd_error"
+		updater.refresh_labels()
+		return
+	end
+	updater.status_key = "bex_upd_downloading"
+	updater.refresh_labels()
+
+	local cheat_dir = Engine.GetCheatDirectory()
+	local path = (cheat_dir and cheat_dir ~= "" and (cheat_dir .. "/scripts/Bex.lua")) or "scripts/Bex.lua"
+	local file = io.open(path, "wb")
+	if not file then
+		updater.status_key = "bex_upd_write_err"
+		updater.refresh_labels()
+		log("update write failed: " .. path)
+		return
+	end
+	file:write(body)
+	file:close()
+	log("updated to v" .. updater.remote_ver .. ", reloading")
+	Engine.ReloadScriptSystem()
+end
+
+function updater.toggle_panel()
+	updater.panel_open = not updater.panel_open
+end
+
+function updater.with_alpha(c, a)
+	if not c then return Color(255, 255, 255, math.floor(clamp(a, 0, 255))) end
+	return Color(c.r, c.g, c.b, math.floor(clamp(a, 0, 255)))
+end
+
+function updater.ensure_assets()
+	if not updater.hero_img then
+		updater.hero_img = Render.LoadImage(HERO_ICON)
+	end
+	if not updater.title_font then
+		updater.title_font = Render.LoadFont("Inter", Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.BOLD)
+	end
+	if not updater.body_font then
+		updater.body_font = Render.LoadFont("Segoe UI", Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.NORMAL)
+	end
+end
+
+function updater.draw_panel()
+	local dt = math.min(0.1, GlobalVars.GetAbsFrameTime() or 0.016)
+	local target_a = updater.panel_open and 1 or 0
+	updater.panel_alpha = updater.panel_alpha + (target_a - updater.panel_alpha) * (1 - math.exp(-dt * 12))
+	if updater.panel_alpha < 0.02 then
+		updater.panel_rect = nil
+		updater.close_rect = nil
+		return
+	end
+
+	updater.ensure_assets()
+	local screen = Render.ScreenSize()
+	local a = updater.panel_alpha
+	local notes, ver = updater.active_notes()
+
+	local w = math.floor(math.min(460, screen.x * 0.85))
+	local line_h = 24
+	local h = 166 + math.max(1, #notes) * line_h + 48
+	local x = math.floor((screen.x - w) * 0.5)
+	local y = math.floor((screen.y - h) * 0.5)
+	local p_start = Vec2(x, y)
+	local p_end = Vec2(x + w, y + h)
+	updater.panel_rect = { x = x, y = y, w = w, h = h }
+
+	local primary = Menu.Style("primary") or Color(216, 152, 152, 255)
+	local bg_base = Menu.Style("background") or Color(20, 18, 20, 225)
+	local outline = Menu.Style("outline") or Color(70, 62, 66, 180)
+	local text_c = Menu.Style("text") or Color(240, 236, 238, 255)
+	local dim_c = Color(185, 178, 182, 255)
+
+	Render.Blur(p_start, p_end, 1.0, a * 0.92, 12)
+	Render.FilledRect(p_start, p_end, updater.with_alpha(bg_base, 185 * a), 12)
+	Render.Rect(p_start, p_end, updater.with_alpha(outline, 180 * a), 12, Enum.DrawFlags.None, 1)
+
+	local icon_sz = 56
+	local icon_x = math.floor(x + (w - icon_sz) * 0.5)
+	local icon_y = y + 20
+	if updater.hero_img and updater.hero_img ~= 0 then
+		Render.Image(updater.hero_img, Vec2(icon_x, icon_y), Vec2(icon_sz, icon_sz), Color(255, 255, 255, math.floor(255 * a)), 12)
+	end
+
+	local title = "Bex"
+	local title_ts = Render.TextSize(updater.title_font, 20, title)
+	Render.Text(updater.title_font, 20, title, Vec2(math.floor(x + (w - title_ts.x) * 0.5), icon_y + icon_sz + 8), updater.with_alpha(text_c, 255 * a))
+
+	local sub = string.format("%s  ·  v%s", L("bex_upd_panel_sub"), ver)
+	local sub_ts = Render.TextSize(updater.body_font, 13, sub)
+	Render.Text(updater.body_font, 13, sub, Vec2(math.floor(x + (w - sub_ts.x) * 0.5), icon_y + icon_sz + 32), updater.with_alpha(primary, 240 * a))
+
+	local div_y = icon_y + icon_sz + 56
+	Render.FilledRect(Vec2(x + 24, div_y), Vec2(x + w - 24, div_y + 1), updater.with_alpha(outline, 140 * a), 0)
+
+	local ny = div_y + 14
+	for i = 1, #notes do
+		Render.FilledRect(Vec2(x + 26, ny + 7), Vec2(x + 31, ny + 12), updater.with_alpha(primary, 235 * a), 2)
+		Render.Text(updater.body_font, 13, notes[i], Vec2(x + 40, ny), updater.with_alpha(dim_c, 245 * a))
+		ny = ny + line_h
+	end
+
+	local btn_w, btn_h = 112, 30
+	local bx = math.floor(x + (w - btn_w) * 0.5)
+	local by = y + h - btn_h - 14
+	updater.close_rect = { x = bx, y = by, w = btn_w, h = btn_h }
+	Render.FilledRect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(primary, 52 * a), 8)
+	Render.Rect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(primary, 165 * a), 8, Enum.DrawFlags.None, 1)
+	local cls = L("bex_upd_panel_close")
+	local cls_ts = Render.TextSize(updater.title_font, 13, cls)
+	Render.Text(updater.title_font, 13, cls, Vec2(math.floor(bx + (btn_w - cls_ts.x) * 0.5), math.floor(by + (btn_h - cls_ts.y) * 0.5)), updater.with_alpha(text_c, 255 * a))
+end
+
+function updater.handle_key(data)
+	if not updater.panel_open then return true end
+	if data.event ~= Enum.EKeyEvent.EKeyEvent_KEY_DOWN then return true end
+	if data.key == Enum.ButtonCode.KEY_ESCAPE then
+		updater.panel_open = false
+		return false
+	end
+	if data.key == Enum.ButtonCode.KEY_MOUSE1 then
+		local cx, cy = Input.GetCursorPos()
+		if updater.close_rect and point_in_rect(cx, cy, updater.close_rect) then
+			updater.panel_open = false
+			return false
+		end
+		if updater.panel_rect and not point_in_rect(cx, cy, updater.panel_rect) then
+			updater.panel_open = false
+			return false
+		end
+		return false
+	end
+	return true
+end
+
+ui._on_check_update = updater.check
+ui._on_apply_update = updater.apply
+ui._on_toggle_panel = updater.toggle_panel
+updater.refresh_labels()
+
+local function on_language_changed()
+	refresh_bind_name()
+	updater.refresh_labels()
+end
+
+if lang_widget then
+	lang_widget:SetCallback(on_language_changed)
+end
+
 local script = {}
+
+function script.OnUpdateEx()
+	if not updater.checked and ui.upd_auto_check:Get() then
+		updater.check()
+	end
+end
 
 function script.OnUpdate()
 	local me = Heroes.GetLocal()
@@ -2836,7 +3199,12 @@ function script.OnUpdate()
 end
 
 function script.OnKeyEvent(data)
+	if not updater.handle_key(data) then return false end
 	return handle_indicator_key(data)
+end
+
+function script.OnFrame()
+	updater.draw_panel()
 end
 
 function script.OnDraw()
