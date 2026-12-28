@@ -1,0 +1,1283 @@
+--[[
+     ~ Bex Custom
+     ~ Меню и каркас кастомного комбо-скрипта для героя Bex
+     ~ author: Hanagumori
+]]
+
+local qLocalization = (function()
+	local lib = {}
+
+	local a = function(...)
+		return ...
+	end
+
+	local state = {
+		lang = Menu.Find("SettingsHidden", "", "", "", "Main", "Language"),
+		instances = {},
+	}
+
+	local setters = {
+		ToolTip = "tooltip",
+	}
+
+	local helpers
+	do
+		helpers = {
+			resolve = a(function(root, path)
+				if type(path) ~= "string" or path == "" or path:sub(1, 1) == "." or path:sub(-1) == "." or path:find("..", 1, true) then
+					return nil
+				end
+
+				for key in path:gmatch("[^.]+") do
+					if type(root) ~= "table" then
+						return nil
+					end
+
+					root = root[key]
+				end
+
+				if type(root) == "string" then return root end
+				return nil
+			end),
+
+			is_object = a(function(value)
+				return type(value) == "table" or type(value) == "userdata"
+			end),
+
+			has_method = a(function(object, name)
+				return helpers.is_object(object) and type(object[name]) == "function"
+			end),
+
+			is_menu_object = a(function(value)
+				return helpers.has_method(value, "Name") and helpers.has_method(value, "Type")
+			end),
+
+			is_list = a(function(value)
+				if type(value) ~= "table" or #value == 0 then
+					return false
+				end
+
+				for i = 1, #value do
+					if type(value[i]) ~= "string" then
+						return false
+					end
+				end
+
+				return true
+			end),
+
+			is_indexed_list = a(function(object)
+				return helpers.has_method(object, "List") and not helpers.has_method(object, "ListEnabled")
+			end),
+		}
+	end
+
+	function lib.new(translations)
+		local languages = {}
+
+		for i, name in ipairs(state.lang and state.lang:List() or {}) do
+			local code = name:match("%a+")
+			if code then languages[i - 1] = code end
+		end
+
+		local localization = {
+			translations = translations,
+			languages = languages,
+			objects = {},
+			targets = setmetatable({}, { __mode = "k" }),
+		}
+
+		local methods
+		do
+			methods = {
+				get_language = a(function(language_index)
+					if language_index == nil and state.lang then
+						language_index = state.lang:Get()
+					end
+
+					local code = localization.languages[language_index]
+					if not code then return "en" end
+					if localization.translations[code] then return code end
+					code = code:lower()
+					if localization.translations[code] then return code end
+					code = code:sub(1, 2)
+					return localization.translations[code] and code or "en"
+				end),
+
+				localize = a(function(path, language_index)
+					if type(path) ~= "string" then
+						return path
+					end
+
+					local language = methods.get_language(language_index)
+
+					return helpers.resolve(localization.translations[language], path)
+						or helpers.resolve(localization.translations.en, path)
+						or path
+				end),
+
+				has = a(function(path)
+					if type(path) ~= "string" or path == "" then return false end
+					for _, dictionary in pairs(localization.translations) do
+						if helpers.resolve(dictionary, path) ~= nil then return true end
+					end
+					return false
+				end),
+
+				localize_items = a(function(items, language_index)
+					local result, localized = {}, false
+
+					for i = 1, #items do
+						local value = items[i]
+
+						if methods.has(value) then
+							result[i] = methods.localize(value, language_index)
+							localized = true
+						else
+							result[i] = value
+						end
+					end
+
+					return result, localized
+				end),
+
+				apply = a(function(object, kind, path, language_index)
+					if kind == "label" then
+						if methods.has(path) then
+							object:ForceLocalization(methods.localize(path, language_index))
+						end
+					elseif kind == "tooltip" then
+						object:ToolTip(methods.localize(path, language_index))
+					elseif kind == "items" then
+						local value = object:Get()
+
+						object:Update((methods.localize_items(path, language_index)))
+						object:Set(value)
+					end
+				end),
+
+				track = a(function(object, kind, path, apply_now)
+					local record = localization.objects[object]
+
+					if path == nil then
+						if record then
+							record[kind] = nil
+							if next(record) == nil then localization.objects[object] = nil end
+						end
+						return
+					end
+
+					if record == nil then
+						record = {}
+						localization.objects[object] = record
+					end
+
+					record[kind] = path
+
+					if apply_now then
+						methods.apply(object, kind, path)
+					end
+				end),
+
+				register = a(function(object, path)
+					object = localization.targets[object] or object
+					if type(path) ~= "string" or path == "" or not helpers.has_method(object, "ForceLocalization") then
+						return
+					end
+
+					methods.track(object, "label", path, true)
+				end),
+
+				update = a(function(language_index)
+					for object, record in pairs(localization.objects) do
+						for kind, path in pairs(record) do
+							methods.apply(object, kind, path, language_index)
+						end
+					end
+				end),
+
+				wrap = a(function(target, bind_self)
+					if not helpers.is_object(target) then
+						return target
+					end
+					target = localization.targets[target] or target
+
+					local proxy
+
+					proxy = setmetatable({}, {
+						__index = function(_, key)
+							local member = target[key]
+
+							if type(member) ~= "function" then
+								return member
+							end
+
+							return function(...)
+								local args = table.pack(...)
+
+								if bind_self and args[1] == proxy then
+									table.move(args, 2, args.n, 1)
+									args[args.n] = nil
+									args.n = args.n - 1
+								end
+
+								if key == "Switch" and args.n < 2 then
+									args[2] = false
+									args.n = 2
+								end
+
+								local name_path, item_paths, setter_path
+								local update_items = key == "Update" and helpers.is_indexed_list(target)
+
+								if setters[key] then
+									if methods.has(args[1]) then
+										setter_path = args[1]
+										args[1] = methods.localize(args[1])
+									end
+								else
+									local name_index = bind_self and 1 or args.n
+
+									if methods.has(args[name_index]) then
+										name_path = args[name_index]
+									end
+
+									local items_index
+
+									if key == "Combo" then
+										items_index = 2
+									elseif update_items then
+										items_index = 1
+									end
+
+									if items_index ~= nil and helpers.is_list(args[items_index]) then
+										local items, localized = methods.localize_items(args[items_index])
+
+										if localized then
+											item_paths = table.move(args[items_index], 1, #items, 1, {})
+											args[items_index] = items
+										end
+									end
+								end
+
+								local results
+
+								if bind_self then
+									results = table.pack(member(target, table.unpack(args, 1, args.n)))
+								else
+									results = table.pack(member(table.unpack(args, 1, args.n)))
+								end
+
+								if setters[key] and args.n > 0 then
+									methods.track(target, setters[key], setter_path, false)
+								elseif update_items and args.n > 0 then
+									methods.track(target, "items", item_paths, false)
+									item_paths = nil
+								end
+
+								for i = 1, results.n do
+									local result = results[i]
+
+									if helpers.is_menu_object(result) then
+										if name_path then
+											methods.register(result, name_path)
+										end
+
+										if item_paths then
+											methods.track(result, "items", item_paths, false)
+											item_paths = nil
+										end
+
+										results[i] = methods.wrap(result, true)
+									end
+								end
+
+								if item_paths then
+									methods.track(target, "items", item_paths, false)
+								end
+
+								return table.unpack(results, 1, results.n)
+							end
+						end,
+
+						__newindex = function(_, key, value)
+							target[key] = value
+						end,
+					})
+
+					localization.targets[proxy] = target
+					return proxy
+				end),
+			}
+		end
+
+		state.instances[methods] = true
+
+		return {
+			GetLanguage = methods.get_language,
+
+			Get = methods.localize,
+			Localize = methods.localize,
+
+			Update = methods.update,
+			Register = methods.register,
+
+			Wrap = methods.wrap,
+
+			WrapLibrary = function(library)
+				return methods.wrap(library, false)
+			end,
+		}
+	end
+
+	if state.lang then
+		state.lang:SetCallback(function(this)
+			local language_index = this:Get()
+
+			for methods in pairs(state.instances) do
+				methods.update(language_index)
+			end
+		end, true)
+	end
+
+	return lib
+end)()
+
+local localization = qLocalization.new({
+	en = {
+		bex_grp_hero = "Hero Settings",
+		bex_enable = "Enable",
+		bex_combo_key = "Combo Key",
+		bex_bind_name = "Bex Combo",
+		bex_disable_native = "Disable native Bex",
+		bex_disable_native_tip = "Turns off the built-in Bex script while this script is enabled",
+		bex_abilities = "Abilities",
+		bex_lbl_spells = "Ability Settings",
+		bex_gear_spells = "Ability Settings",
+		bex_cosmic_predict = "Predict Cosmic Horrors",
+		bex_grasp_target = "Eldritch Grasp target",
+		bex_grasp_nearest_unit = "Nearest unit",
+		bex_grasp_self = "Self",
+		bex_grasp_nearest_ally = "Nearest ally",
+		bex_grasp_closest_to_target = "Closest to target",
+		bex_shriek_turn = "Turn Shriek to target",
+		bex_shriek_stop = "Auto stop Shriek",
+		bex_shriek_stop_tip = "Stops Shriek when the target is lost or dead",
+		bex_tendril_enemies = "Tendril min enemies",
+		bex_ult_enemies = "Howling Mass min enemies",
+		bex_ult_hp = "Howling Mass below HP",
+		bex_engorge_enemies = "Engorge min enemies",
+
+		bex_grp_items = "Items Settings",
+		bex_lbl_usage = "Items Usage",
+		bex_gear_usage = "Items Usage",
+		bex_items_important = "Important",
+		bex_items_semi = "Semi-important",
+		bex_items_other = "Other",
+		bex_items_extra = "Additional",
+		bex_items_neutral = "Neutrals",
+
+		bex_lbl_team = "Team Items",
+		bex_gear_team = "Team Items",
+		bex_team_pipe = "Pipe of Insight (allies)",
+		bex_team_crimson = "Crimson Guard (allies)",
+		bex_team_greaves = "Mek / Greaves (allies)",
+		bex_team_bearing = "Boots of Bearing (allies)",
+		bex_team_shivas = "Shiva's Guard (enemies)",
+
+		bex_lbl_cond = "Items Conditions",
+		bex_gear_cond = "Items Conditions",
+		bex_use_items = "Enable item usage",
+		bex_bkb_hp = "BKB below HP",
+		bex_bkb_enemies = "BKB min enemies",
+		bex_satanic_hp = "Satanic below HP",
+		bex_wand_hp = "Wand / Locket below HP",
+		bex_blade_mail_hp = "Blade Mail below HP",
+
+		bex_lbl_linken = "Linken Breaker",
+		bex_gear_linken = "Linken Breaker",
+		bex_break_lotus = "Include Lotus & Mirror Shield",
+		bex_linken = "Breaker Priority",
+
+		bex_grp_target = "Target Selector",
+		bex_target_style = "Style",
+		bex_target_style_free = "Free",
+		bex_target_style_locked = "Locked",
+		bex_target_mode = "Target priority",
+		bex_target_mode_cursor = "Cursor target first",
+		bex_target_mode_closest = "Closest enemy",
+		bex_target_mode_lowest = "Lowest HP enemy",
+		bex_search_radius = "Search radius",
+		bex_target_indicator = "Target indicator",
+		bex_ignore_illusions = "Ignore illusions",
+		bex_debug = "Debug logs",
+
+		bex_grp_hnr = "Hit & Run",
+		bex_hnr_enable = "Enabled",
+		bex_auto_attack = "Attack in combo",
+		bex_move_style = "Move style",
+		bex_move_none = "Don't move",
+		bex_move_enemy = "To enemy",
+		bex_move_cursor = "To cursor",
+		bex_no_target_move = "If no target",
+		bex_no_target_none = "Don't move",
+		bex_no_target_cursor = "Move to cursor",
+
+		bex_grp_ind = "Abilities & Items Indicator",
+		bex_show_ability_ind = "Abilities indicator",
+		bex_show_item_ind = "Items indicator",
+		bex_lbl_hotkeys = "Toggle hotkeys",
+		bex_gear_hotkeys = "Toggle hotkeys",
+		bex_ind_lmb_toggle = "LMB for ON/OFF",
+		bex_ind_mmb_toggle = "Middle Mouse on icon",
+
+		bex_ind_on = "On",
+		bex_ind_off = "Off",
+	},
+	ru = {
+		bex_grp_hero = "Настройки героя",
+		bex_enable = "Включить",
+		bex_combo_key = "Клавиша комбо",
+		bex_bind_name = "Bex Комбо",
+		bex_disable_native = "Отключать встроенного Bex",
+		bex_disable_native_tip = "Выключает встроенный скрипт Bex, пока активен этот скрипт",
+		bex_abilities = "Способности",
+		bex_lbl_spells = "Настройки способностей",
+		bex_gear_spells = "Настройки способностей",
+		bex_cosmic_predict = "Предикт Cosmic Horrors",
+		bex_grasp_target = "Цель Eldritch Grasp",
+		bex_grasp_nearest_unit = "Ближайший юнит",
+		bex_grasp_self = "На себя",
+		bex_grasp_nearest_ally = "Ближайший союзник",
+		bex_grasp_closest_to_target = "Ближайший к цели",
+		bex_shriek_turn = "Поворот Shriek к цели",
+		bex_shriek_stop = "Автостоп Shriek",
+		bex_shriek_stop_tip = "Останавливает Shriek при потере или смерти цели",
+		bex_tendril_enemies = "Tendril мин. врагов",
+		bex_ult_enemies = "Howling Mass мин. врагов",
+		bex_ult_hp = "Howling Mass ниже HP",
+		bex_engorge_enemies = "Engorge мин. врагов",
+
+		bex_grp_items = "Настройки предметов",
+		bex_lbl_usage = "Использование предметов",
+		bex_gear_usage = "Использование предметов",
+		bex_items_important = "Важные",
+		bex_items_semi = "Средней важности",
+		bex_items_other = "Прочие",
+		bex_items_extra = "Дополнительные",
+		bex_items_neutral = "Нейтральные",
+
+		bex_lbl_team = "Командные предметы",
+		bex_gear_team = "Командные предметы",
+		bex_team_pipe = "Pipe of Insight (союзники)",
+		bex_team_crimson = "Crimson Guard (союзники)",
+		bex_team_greaves = "Mek / Greaves (союзники)",
+		bex_team_bearing = "Boots of Bearing (союзники)",
+		bex_team_shivas = "Shiva's Guard (враги)",
+
+		bex_lbl_cond = "Условия предметов",
+		bex_gear_cond = "Условия предметов",
+		bex_use_items = "Использовать предметы",
+		bex_bkb_hp = "BKB ниже HP",
+		bex_bkb_enemies = "BKB мин. врагов",
+		bex_satanic_hp = "Satanic ниже HP",
+		bex_wand_hp = "Wand / Locket ниже HP",
+		bex_blade_mail_hp = "Blade Mail ниже HP",
+
+		bex_lbl_linken = "Сбитие Linken",
+		bex_gear_linken = "Сбитие Linken",
+		bex_break_lotus = "Учитывать Lotus и Mirror Shield",
+		bex_linken = "Приоритет сбития",
+
+		bex_grp_target = "Выбор цели",
+		bex_target_style = "Стиль",
+		bex_target_style_free = "Свободный",
+		bex_target_style_locked = "Фиксация",
+		bex_target_mode = "Приоритет цели",
+		bex_target_mode_cursor = "Сначала у курсора",
+		bex_target_mode_closest = "Ближайший враг",
+		bex_target_mode_lowest = "Меньше всего HP",
+		bex_search_radius = "Радиус поиска",
+		bex_target_indicator = "Индикатор цели",
+		bex_ignore_illusions = "Игнорировать иллюзии",
+		bex_debug = "Логи отладки",
+
+		bex_grp_hnr = "Hit & Run",
+		bex_hnr_enable = "Включено",
+		bex_auto_attack = "Атаковать в комбо",
+		bex_move_style = "Стиль движения",
+		bex_move_none = "Не двигаться",
+		bex_move_enemy = "К врагу",
+		bex_move_cursor = "К курсору",
+		bex_no_target_move = "Если нет цели",
+		bex_no_target_none = "Не двигаться",
+		bex_no_target_cursor = "Идти к курсору",
+
+		bex_grp_ind = "Индикаторы способностей и предметов",
+		bex_show_ability_ind = "Индикатор способностей",
+		bex_show_item_ind = "Индикатор предметов",
+		bex_lbl_hotkeys = "Горячие клавиши",
+		bex_gear_hotkeys = "Горячие клавиши",
+		bex_ind_lmb_toggle = "ЛКМ для Вкл/Выкл",
+		bex_ind_mmb_toggle = "СКМ по иконке",
+
+		bex_ind_on = "Вкл",
+		bex_ind_off = "Выкл",
+	},
+})
+
+local UI = localization.WrapLibrary(Menu)
+local L = localization.Get
+
+local HERO_NAME = "npc_dota_hero_bex"
+local HERO_TAB = "Bex"
+local HERO_ID = 150
+
+local BEX_ABILITIES = {
+	{ id = "bex_cosmic_horrors", enabled = true },
+	{ id = "bex_eldritch_grasp", enabled = true },
+	{ id = "bex_shriek", enabled = true },
+	{ id = "bex_tendril", enabled = true },
+	{ id = "bex_howling_mass", enabled = false },
+	{ id = "bex_engorge", enabled = true },
+}
+
+local DEFAULT_ITEMS = {
+	important = {
+		"item_blink", "item_overwhelming_blink", "item_swift_blink", "item_arcane_blink",
+		"item_diffusal_blade", "item_disperser", "item_orchid", "item_bloodthorn",
+		"item_sheepstick", "item_abyssal_blade", "item_nullifier", "item_rod_of_atos",
+		"item_gungir", "item_harpoon", "item_ethereal_blade", "item_dagon",
+		"item_cyclone", "item_wind_waker",
+	},
+	semi = {
+		"item_manta", "item_satanic", "item_shivas_guard", "item_lotus_orb",
+		"item_blade_mail", "item_spirit_vessel", "item_urn_of_shadows", "item_solar_crest",
+		"item_glimmer_cape", "item_pipe", "item_crimson_guard", "item_heavens_halberd",
+		"item_boots_of_bearing", "item_mjollnir",
+	},
+	other = {
+		"item_black_king_bar", "item_guardian_greaves", "item_mekansm",
+		"item_arcane_boots", "item_phase_boots", "item_soul_ring", "item_refresher",
+		"item_invis_sword", "item_silver_edge", "item_ghost", "item_armlet",
+		"item_mask_of_madness",
+	},
+	extra = {
+		"item_magic_wand", "item_magic_stick", "item_faerie_fire",
+		"item_holy_locket", "item_pavise",
+	},
+	neutral = {
+		"item_minotaur_horn", "item_force_field", "item_fallen_sky",
+		"item_havoc_hammer", "item_essence_ring", "item_ogre_seal_totem",
+		"item_mirror_shield", "item_book_of_shadows", "item_trickster_cloak",
+		"item_psychic_headband",
+	},
+	breakers = {
+		"item_diffusal_blade", "item_disperser", "item_hurricane_pike", "item_rod_of_atos",
+		"item_gungir", "item_dagon", "item_ethereal_blade", "item_harpoon",
+		"item_heavens_halberd", "item_cyclone", "item_wind_waker", "item_orchid",
+		"item_nullifier", "item_sheepstick", "item_bloodthorn", "item_abyssal_blade",
+	},
+}
+
+local DEFAULT_OFF = {
+	item_cyclone = true,
+	item_wind_waker = true,
+	item_refresher = true,
+	item_armlet = true,
+	item_mask_of_madness = true,
+	item_invis_sword = true,
+	item_silver_edge = true,
+	item_ghost = true,
+	item_book_of_shadows = true,
+	item_trickster_cloak = true,
+	item_psychic_headband = true,
+}
+
+local DEFAULT_BREAKER_OFF = {
+	item_heavens_halberd = true,
+	item_cyclone = true,
+	item_wind_waker = true,
+	item_orchid = true,
+	item_nullifier = true,
+	item_sheepstick = true,
+	item_bloodthorn = true,
+	item_abyssal_blade = true,
+	item_harpoon = true,
+}
+
+local function ability_icon(name)
+	return "panorama/images/spellicons/" .. name .. "_png.vtex_c"
+end
+
+local function item_icon(name)
+	return "panorama/images/items/" .. name:gsub("^item_", "") .. "_png.vtex_c"
+end
+
+local function ability_rows(list)
+	local out = {}
+	for i = 1, #list do
+		local a = list[i]
+		out[i] = { a.id, ability_icon(a.id), a.enabled }
+	end
+	return out
+end
+
+local function item_rows(names, off_map)
+	local out = {}
+	for i = 1, #names do
+		local n = names[i]
+		out[i] = { n, item_icon(n), not (off_map and off_map[n]) }
+	end
+	return out
+end
+
+local ui = {
+	_item_owner = {},
+	_spell_ids = {},
+	_lockable = {},
+	_indicator_hits = {},
+	_bind_island_visible = nil,
+}
+
+local native_enable = Menu.Find("Heroes", "Hero List", HERO_TAB, "Main Settings", "Hero Settings", "Enable")
+
+do
+	local hero_tab = UI.Find("Heroes", "Hero List", HERO_TAB)
+	if not hero_tab then
+		hero_tab = UI.Create("Heroes", "Hero List", HERO_TAB)
+		local hero_id = Engine.GetHeroIDByName(HERO_NAME) or HERO_ID
+		hero_tab:LinkHero(hero_id, Enum.Attributes.DOTA_ATTRIBUTE_INTELLECT)
+	end
+
+	local main_tab = hero_tab:Create("Custom Main")
+	main_tab:Icon("\u{f013}")
+	local left = main_tab:Create("bex_grp_hero", Enum.GroupSide.Left)
+	local right = main_tab:Create("bex_grp_items", Enum.GroupSide.Right)
+
+	local extra_tab = hero_tab:Create("Custom Extra")
+	extra_tab:Icon("\u{f1de}")
+	local target_grp = extra_tab:Create("bex_grp_target", Enum.GroupSide.Left)
+	local hnr_grp = extra_tab:Create("bex_grp_hnr", Enum.GroupSide.Right)
+	local ind_grp = extra_tab:Create("bex_grp_ind", Enum.GroupSide.Right)
+
+	ui.tab = hero_tab
+	ui.main_tab = main_tab
+	ui.extra_tab = extra_tab
+
+	ui.enabled = left:Switch("bex_enable", true, "\u{f00c}")
+	ui.combo_key = left:Bind("bex_combo_key", Enum.ButtonCode.BUTTON_CODE_INVALID, "\u{f11c}")
+	ui.combo_key:ShowInBindIsland(false)
+	ui.disable_native = left:Switch("bex_disable_native", true, "\u{f05e}")
+	ui.disable_native:ToolTip("bex_disable_native_tip")
+
+	for i = 1, #BEX_ABILITIES do
+		ui._spell_ids[BEX_ABILITIES[i].id] = true
+	end
+	ui.abilities = left:MultiSelect("bex_abilities", ability_rows(BEX_ABILITIES), true)
+	ui.abilities:Icon("\u{f0e7}")
+
+	local lbl_spells = left:Label("bex_lbl_spells", "\u{f0e7}")
+	local g_spells = lbl_spells:Gear("bex_gear_spells")
+	ui.cosmic_predict = g_spells:Switch("bex_cosmic_predict", true, "\u{f05b}")
+	ui.cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
+	ui.grasp_target = g_spells:Combo("bex_grasp_target", {
+		"bex_grasp_nearest_unit",
+		"bex_grasp_self",
+		"bex_grasp_nearest_ally",
+		"bex_grasp_closest_to_target",
+	}, 0)
+	ui.grasp_target:Image(ability_icon("bex_eldritch_grasp"))
+	ui.shriek_turn = g_spells:Switch("bex_shriek_turn", true, "\u{f01e}")
+	ui.shriek_turn:Image(ability_icon("bex_shriek"))
+	ui.shriek_stop = g_spells:Switch("bex_shriek_stop", false, "\u{f28d}")
+	ui.shriek_stop:ToolTip("bex_shriek_stop_tip")
+	ui.shriek_stop:Image(ability_icon("bex_shriek"))
+	ui.tendril_enemies = g_spells:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
+	ui.tendril_enemies:Image(ability_icon("bex_tendril"))
+	ui.ult_enemies = g_spells:Slider("bex_ult_enemies", 1, 5, 2, "%d")
+	ui.ult_enemies:Image(ability_icon("bex_howling_mass"))
+	ui.ult_hp = g_spells:Slider("bex_ult_hp", 10, 100, 85, "%d%%")
+	ui.ult_hp:Image(ability_icon("bex_howling_mass"))
+	ui.engorge_enemies = g_spells:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
+	ui.engorge_enemies:Image(ability_icon("bex_engorge"))
+
+	local lbl_usage = right:Label("bex_lbl_usage", "\u{f00a}")
+	local g_usage = lbl_usage:Gear("bex_gear_usage")
+	ui.items_important = g_usage:MultiSelect("bex_items_important", item_rows(DEFAULT_ITEMS.important, DEFAULT_OFF), true)
+	ui.items_semi = g_usage:MultiSelect("bex_items_semi", item_rows(DEFAULT_ITEMS.semi, DEFAULT_OFF), true)
+	ui.items_other = g_usage:MultiSelect("bex_items_other", item_rows(DEFAULT_ITEMS.other, DEFAULT_OFF), true)
+	ui.items_extra = g_usage:MultiSelect("bex_items_extra", item_rows(DEFAULT_ITEMS.extra, DEFAULT_OFF), true)
+	ui.items_neutral = g_usage:MultiSelect("bex_items_neutral", item_rows(DEFAULT_ITEMS.neutral, DEFAULT_OFF), true)
+
+	local function register_owner(widget, names)
+		for i = 1, #names do
+			ui._item_owner[names[i]] = widget
+		end
+	end
+	register_owner(ui.items_important, DEFAULT_ITEMS.important)
+	register_owner(ui.items_semi, DEFAULT_ITEMS.semi)
+	register_owner(ui.items_other, DEFAULT_ITEMS.other)
+	register_owner(ui.items_extra, DEFAULT_ITEMS.extra)
+	register_owner(ui.items_neutral, DEFAULT_ITEMS.neutral)
+
+	local lbl_team = right:Label("bex_lbl_team", "\u{f0c0}")
+	local g_team = lbl_team:Gear("bex_gear_team")
+	ui.team_pipe = g_team:Slider("bex_team_pipe", 1, 5, 2, "%d")
+	ui.team_crimson = g_team:Slider("bex_team_crimson", 1, 5, 2, "%d")
+	ui.team_greaves = g_team:Slider("bex_team_greaves", 1, 5, 2, "%d")
+	ui.team_bearing = g_team:Slider("bex_team_bearing", 1, 5, 2, "%d")
+	ui.team_shivas = g_team:Slider("bex_team_shivas", 1, 5, 2, "%d")
+	ui.team_pipe:Image(item_icon("item_pipe"))
+	ui.team_crimson:Image(item_icon("item_crimson_guard"))
+	ui.team_greaves:Image(item_icon("item_guardian_greaves"))
+	ui.team_bearing:Image(item_icon("item_boots_of_bearing"))
+	ui.team_shivas:Image(item_icon("item_shivas_guard"))
+
+	local lbl_cond = right:Label("bex_lbl_cond", "\u{f1de}")
+	local g_cond = lbl_cond:Gear("bex_gear_cond")
+	ui.use_items = g_cond:Switch("bex_use_items", true, "\u{f290}")
+	ui.bkb_hp = g_cond:Slider("bex_bkb_hp", 10, 95, 55, "%d%%")
+	ui.bkb_enemies = g_cond:Slider("bex_bkb_enemies", 1, 5, 2, "%d")
+	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 10, 90, 40, "%d%%")
+	ui.wand_hp = g_cond:Slider("bex_wand_hp", 15, 85, 60, "%d%%")
+	ui.blade_mail_hp = g_cond:Slider("bex_blade_mail_hp", 20, 100, 85, "%d%%")
+	ui.bkb_hp:Image(item_icon("item_black_king_bar"))
+	ui.satanic_hp:Image(item_icon("item_satanic"))
+	ui.wand_hp:Image(item_icon("item_magic_wand"))
+	ui.blade_mail_hp:Image(item_icon("item_blade_mail"))
+
+	local lbl_linken = right:Label("bex_lbl_linken", "\u{f09c}")
+	lbl_linken:Image(item_icon("item_sphere"))
+	local g_linken = lbl_linken:Gear("bex_gear_linken")
+	ui.break_lotus = g_linken:Switch("bex_break_lotus", true, "\u{f0e2}")
+	ui.linken = g_linken:MultiSelect("bex_linken", item_rows(DEFAULT_ITEMS.breakers, DEFAULT_BREAKER_OFF), true)
+	ui.linken:DragAllowed(true)
+
+	ui.target_style = target_grp:Combo("bex_target_style", {
+		"bex_target_style_free",
+		"bex_target_style_locked",
+	}, 1)
+	ui.target_style:Icon("\u{f05b}")
+	ui.target_mode = target_grp:Combo("bex_target_mode", {
+		"bex_target_mode_cursor",
+		"bex_target_mode_closest",
+		"bex_target_mode_lowest",
+	}, 0)
+	ui.target_mode:Icon("\u{f140}")
+	ui.search_radius = target_grp:Slider("bex_search_radius", 400, 2200, 900, "%d")
+	ui.search_radius:Icon("\u{f192}")
+	ui.target_indicator = target_grp:Switch("bex_target_indicator", true, "\u{f05b}")
+	ui.ignore_illusions = target_grp:Switch("bex_ignore_illusions", true, "\u{f06e}")
+	ui.debug = target_grp:Switch("bex_debug", false, "\u{f188}")
+
+	ui.hit_and_run = hnr_grp:Switch("bex_hnr_enable", true, "\u{f554}")
+	ui.auto_attack = hnr_grp:Switch("bex_auto_attack", true, "\u{f6e8}")
+	ui.move_style = hnr_grp:Combo("bex_move_style", {
+		"bex_move_none",
+		"bex_move_enemy",
+		"bex_move_cursor",
+	}, 1)
+	ui.move_style:Icon("\u{f554}")
+	ui.no_target_move = hnr_grp:Combo("bex_no_target_move", {
+		"bex_no_target_none",
+		"bex_no_target_cursor",
+	}, 1)
+	ui.no_target_move:Icon("\u{f245}")
+
+	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f0e7}")
+	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f290}")
+	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{f11c}")
+	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys")
+	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f245}")
+	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
+
+	ui._lockable = {
+		ui.combo_key, ui.disable_native, ui.abilities,
+		lbl_spells, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
+		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
+		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
+		lbl_team, ui.team_pipe, ui.team_crimson, ui.team_greaves, ui.team_bearing, ui.team_shivas,
+		lbl_cond, ui.use_items, ui.bkb_hp, ui.bkb_enemies, ui.satanic_hp, ui.wand_hp, ui.blade_mail_hp,
+		lbl_linken, ui.break_lotus, ui.linken,
+		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator, ui.ignore_illusions, ui.debug,
+		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
+		ui.show_ability_ind, ui.show_item_ind, lbl_hotkeys, ui.ind_lmb_toggle, ui.ind_mmb_toggle,
+	}
+end
+
+local function log(text)
+	if ui.debug:Get() then
+		Log.Write("[Bex Custom] " .. text)
+	end
+end
+
+local function sync_native_disable()
+	if native_enable and ui.enabled:Get() and ui.disable_native:Get() and native_enable:Get() then
+		native_enable:Set(false)
+		log("native Bex disabled")
+	end
+end
+
+local function refresh_disabled()
+	local on = ui.enabled:Get()
+	for i = 1, #ui._lockable do
+		ui._lockable[i]:Disabled(not on)
+	end
+end
+
+local function refresh_bind_name()
+	ui.combo_key:Properties(L("bex_bind_name"))
+end
+
+local function on_enable_changed()
+	sync_native_disable()
+	refresh_disabled()
+end
+
+ui.enabled:SetCallback(on_enable_changed, true)
+ui.disable_native:SetCallback(sync_native_disable)
+refresh_bind_name()
+
+local lang_widget = Menu.Find("SettingsHidden", "", "", "", "Main", "Language")
+if lang_widget then
+	lang_widget:SetCallback(refresh_bind_name)
+end
+
+local indicator_font = Render.LoadFont("Arial", Enum.FontCreate.FONTFLAG_ANTIALIAS, 700)
+local text_size_cache = {}
+local hud_cache = { at = 0, w = 0, h = 0, abilities = {}, items = {}, neutral = nil }
+
+local state = {
+	hero = nil,
+	target = nil,
+	target_particle = nil,
+	next_combo_at = 0,
+}
+
+local function destroy_target_particle()
+	if state.target_particle then
+		Particle.Destroy(state.target_particle)
+		state.target_particle = nil
+	end
+end
+
+local function update_bind_island(visible)
+	if ui._bind_island_visible == visible then return end
+	ui._bind_island_visible = visible
+	ui.combo_key:ShowInBindIsland(visible)
+end
+
+local function clear_match()
+	destroy_target_particle()
+	update_bind_island(false)
+	state.hero = nil
+	state.target = nil
+	state.next_combo_at = 0
+	ui._indicator_hits = {}
+end
+
+local function is_bex_hero(hero)
+	return hero ~= nil and NPC.GetUnitName(hero) == HERO_NAME
+end
+
+local function spell_on(name)
+	return ui._spell_ids[name] and ui.abilities:Get(name) or false
+end
+
+local function item_on(name)
+	if not ui.use_items:Get() then return false end
+	local widget = ui._item_owner[name]
+	return widget ~= nil and widget:Get(name) or false
+end
+
+local function dist_xy(ax, ay, bx, by)
+	local dx, dy = ax - bx, ay - by
+	return math.sqrt(dx * dx + dy * dy)
+end
+
+local function dist_entities(a, b)
+	local ax, ay = Entity.GetAbsOriginXYZ(a)
+	local bx, by = Entity.GetAbsOriginXYZ(b)
+	if not ax or not bx then return math.huge end
+	return dist_xy(ax, ay, bx, by)
+end
+
+local function hp_percent(unit)
+	local max_hp = Entity.GetMaxHealth(unit)
+	if not max_hp or max_hp <= 0 then return 100 end
+	return (Entity.GetHealth(unit) / max_hp) * 100
+end
+
+local function valid_enemy(unit, ignore_illusions)
+	if not unit or not Entity.IsAlive(unit) then return false end
+	if ignore_illusions and NPC.IsIllusion(unit) then return false end
+	return true
+end
+
+local function cursor_target(me, ignore_illusions, max_cursor_dist)
+	local target = Input.GetNearestHeroToCursor(Entity.GetTeamNum(me), Enum.TeamType.TEAM_ENEMY)
+	if not valid_enemy(target, ignore_illusions) then return nil end
+	local cursor = Input.GetWorldCursorPos()
+	local tx, ty = Entity.GetAbsOriginXYZ(target)
+	if not tx or not cursor then return target end
+	if dist_xy(cursor.x, cursor.y, tx, ty) <= max_cursor_dist then
+		return target
+	end
+	return nil
+end
+
+local function select_target(me)
+	local ignore_ill = ui.ignore_illusions:Get()
+	local radius = ui.search_radius:Get()
+	local locked_style = ui.target_style:Get() == 1
+
+	if locked_style and state.target and valid_enemy(state.target, ignore_ill)
+		and not Entity.IsDormant(state.target) and NPC.IsVisible(state.target)
+		and dist_entities(me, state.target) <= math.max(radius + 400, 1600) then
+		return state.target
+	end
+
+	local mode = ui.target_mode:Get()
+	if mode == 0 then
+		local ct = cursor_target(me, ignore_ill, radius)
+		if ct then return ct end
+	end
+
+	local mx, my, mz = Entity.GetAbsOriginXYZ(me)
+	if not mx then return nil end
+
+	local enemies = Heroes.InRadius(
+		Vector(mx, my, mz),
+		math.max(radius, 1400),
+		Entity.GetTeamNum(me),
+		Enum.TeamType.TEAM_ENEMY,
+		ignore_ill,
+		true
+	)
+
+	local best, best_score
+	for i = 1, #enemies do
+		local enemy = enemies[i]
+		if valid_enemy(enemy, ignore_ill) then
+			local d = dist_entities(me, enemy)
+			local score = mode == 2 and (hp_percent(enemy) * 10000 + d) or d
+			if not best_score or score < best_score then
+				best, best_score = enemy, score
+			end
+		end
+	end
+
+	return best
+end
+
+local function update_target_particle(me, active_target)
+	if ui.enabled:Get() and ui.target_indicator:Get()
+		and ui.combo_key:IsDown()
+		and me and Entity.IsAlive(me)
+		and active_target and Entity.IsAlive(active_target)
+		and not Entity.IsDormant(active_target) then
+		if not state.target_particle then
+			state.target_particle = Particle.Create("particles/ui_mouseactions/range_finder_tower_aoe.vpcf")
+			Particle.SetControlPoint(state.target_particle, 3, Vector(260, 0, 0))
+			Particle.SetControlPoint(state.target_particle, 4, Vector(255, 30, 30))
+			Particle.SetControlPoint(state.target_particle, 5, Vector(255, 30, 30))
+			Particle.SetControlPoint(state.target_particle, 6, Vector(1, 0, 0))
+		end
+		local my_pos = Entity.GetAbsOrigin(me)
+		local target_pos = Entity.GetAbsOrigin(active_target)
+		Particle.SetControlPoint(state.target_particle, 0, target_pos)
+		Particle.SetControlPoint(state.target_particle, 2, my_pos)
+		Particle.SetControlPoint(state.target_particle, 7, target_pos)
+	else
+		destroy_target_particle()
+	end
+end
+
+local function read_panel_bounds(panel)
+	if not panel then return nil end
+	local bounds = panel:GetBounds()
+	if bounds and bounds.w and bounds.h and bounds.w > 8 and bounds.h > 8 then
+		return { x = bounds.x, y = bounds.y, w = bounds.w, h = bounds.h }
+	end
+	return nil
+end
+
+local function panel_rect(panel_name, child_names)
+	local panel = Panorama.GetPanelByName(panel_name, false)
+	if not panel then return nil end
+	if child_names then
+		for i = 1, #child_names do
+			local child = panel:FindChildTraverse(child_names[i])
+			local rect = read_panel_bounds(child)
+			if rect then return rect end
+		end
+	end
+	return read_panel_bounds(panel)
+end
+
+local function refresh_hud_bounds(screen)
+	local now = GameRules.GetGameTime()
+	if hud_cache.w == screen.x and hud_cache.h == screen.y and (now - hud_cache.at) < 10.0 then
+		return
+	end
+	hud_cache.at = now
+	hud_cache.w = screen.x
+	hud_cache.h = screen.y
+	hud_cache.abilities = {}
+	hud_cache.items = {}
+
+	for i = 0, 5 do
+		hud_cache.items[i] = panel_rect("inventory_slot_" .. i, { "ItemImage" })
+	end
+	hud_cache.neutral = panel_rect("inventory_neutral_slot", { "ItemImage" })
+
+	local top_row_y = hud_cache.items[0] and hud_cache.items[0].y or nil
+	for i = 0, 5 do
+		local rect = panel_rect("Ability" .. i, { "AbilityImage", "AbilityButton" })
+		if rect and top_row_y and rect.y < top_row_y - 20 then
+			rect.y = top_row_y
+			rect.h = rect.w
+		end
+		hud_cache.abilities[i] = rect
+	end
+end
+
+local function cached_text_size(font_sz, txt)
+	local key = font_sz .. ":" .. txt
+	local ts = text_size_cache[key]
+	if not ts then
+		ts = Render.TextSize(indicator_font, font_sz, txt)
+		text_size_cache[key] = ts
+	end
+	return ts
+end
+
+local function normalize_item_key(name)
+	if not name then return nil end
+	if name:find("^item_dagon_") then return "item_dagon" end
+	return name
+end
+
+local function point_in_rect(px, py, rect)
+	return px >= rect.x and py >= rect.y and px <= (rect.x + rect.w) and py <= (rect.y + rect.h)
+end
+
+local function draw_pill(right_x, top_y, enabled, on_txt, off_txt, font_sz, scale)
+	local txt = enabled and on_txt or off_txt
+	local ts = cached_text_size(font_sz, txt)
+	local pad_x = math.max(3, math.floor(3.5 * scale + 0.5))
+	local pad_y = math.max(1, math.floor(1 * scale + 0.5))
+	local w = math.floor(ts.x + pad_x * 2 + 0.5)
+	local h = math.floor(ts.y + pad_y * 2 + 0.5)
+	local x = math.floor(right_x - w + 0.5)
+	local y = math.floor(top_y + 0.5)
+
+	local bg = Color(12, 14, 18, 220)
+	local border = Color(32, 36, 42, 225)
+	local tc = enabled and Color(76, 232, 102, 255) or Color(235, 72, 72, 255)
+
+	Render.FilledRect(Vec2(x, y), Vec2(x + w, y + h), bg, 2)
+	Render.Rect(Vec2(x, y), Vec2(x + w, y + h), border, 2, Enum.DrawFlags.None, 1)
+	Render.Text(
+		indicator_font,
+		font_sz,
+		txt,
+		Vec2(x + (w - ts.x) * 0.5, y + (h - ts.y) * 0.5),
+		tc
+	)
+
+	return { x = x, y = y, w = w, h = h }
+end
+
+local function handle_indicator_input()
+	if not ui.enabled:Get() or Input.IsInputCaptured() then return end
+	local lmb = ui.ind_lmb_toggle:Get() and Input.IsKeyDownOnce(Enum.ButtonCode.KEY_MOUSE1, false)
+	local mmb = ui.ind_mmb_toggle:Get() and Input.IsKeyDownOnce(Enum.ButtonCode.KEY_MOUSE3, false)
+	if not lmb and not mmb then return end
+
+	local cx, cy = Input.GetCursorPos()
+	local hits = ui._indicator_hits
+	for i = 1, #hits do
+		local hit = hits[i]
+		local matched = (lmb and point_in_rect(cx, cy, hit.pill))
+			or (mmb and (point_in_rect(cx, cy, hit.pill) or point_in_rect(cx, cy, hit.icon)))
+		if matched then
+			hit.widget:Set(hit.key, not hit.widget:Get(hit.key))
+			return
+		end
+	end
+end
+
+local function draw_indicators(me)
+	ui._indicator_hits = {}
+	update_target_particle(me, state.target)
+	if not ui.enabled:Get() or not me or not Entity.IsAlive(me) then return end
+
+	local show_ab = ui.show_ability_ind:Get()
+	local show_it = ui.show_item_ind:Get() and ui.use_items:Get()
+	if not show_ab and not show_it then return end
+
+	local screen = Render.ScreenSize()
+	refresh_hud_bounds(screen)
+
+	local s = screen.y / 1080
+	local cx = screen.x * 0.5
+	local on_txt = L("bex_ind_on")
+	local off_txt = L("bex_ind_off")
+	local font_sz = math.max(9, math.floor(10 * s + 0.5))
+
+	if show_ab then
+		local visible_abs = {}
+		for idx = 0, 6 do
+			local ab = NPC.GetAbilityByIndex(me, idx)
+			if ab and not Ability.IsHidden(ab) then
+				local name = Ability.GetName(ab)
+				if name and name ~= "generic_hidden" then
+					visible_abs[#visible_abs + 1] = name
+				end
+			end
+		end
+
+		local count = #visible_abs
+		if count > 0 then
+			local slot_w = (count >= 6 and 50 or (count == 5 and 56 or 60)) * s
+			local gap = 5 * s
+			local total_w = count * slot_w + (count - 1) * gap
+			local start_x = cx - total_w * 0.5 - 14 * s
+			local icon_y = screen.y - 134 * s
+
+			for i = 1, count do
+				local name = visible_abs[i]
+				if ui._spell_ids[name] then
+					local rect = hud_cache.abilities[i - 1]
+					if not rect then
+						rect = { x = start_x + (i - 1) * (slot_w + gap), y = icon_y, w = slot_w, h = slot_w }
+					end
+					local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, spell_on(name), on_txt, off_txt, font_sz, s)
+					ui._indicator_hits[#ui._indicator_hits + 1] = {
+						widget = ui.abilities,
+						key = name,
+						pill = pill,
+						icon = rect,
+					}
+				end
+			end
+		end
+	end
+
+	if show_it then
+		local inv_x = cx + 188 * s
+		local col_w = 58 * s
+		local row_h = 44 * s
+		local col_gap = 6 * s
+		local row_gap = 4 * s
+		local inv_y = screen.y - 138 * s
+
+		for slot = 0, 5 do
+			local item = NPC.GetItemByIndex(me, slot)
+			if item then
+				local key = normalize_item_key(Ability.GetName(item))
+				local widget = key and ui._item_owner[key] or nil
+				if widget then
+					local rect = hud_cache.items[slot]
+					if not rect then
+						rect = {
+							x = inv_x + (slot % 3) * (col_w + col_gap),
+							y = inv_y + math.floor(slot / 3) * (row_h + row_gap),
+							w = col_w,
+							h = row_h,
+						}
+					end
+					local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, item_on(key), on_txt, off_txt, font_sz, s)
+					ui._indicator_hits[#ui._indicator_hits + 1] = {
+						widget = widget,
+						key = key,
+						pill = pill,
+						icon = rect,
+					}
+				end
+			end
+		end
+
+		local neutral = NPC.GetItemByIndex(me, 16)
+		if neutral then
+			local key = normalize_item_key(Ability.GetName(neutral))
+			local widget = key and ui._item_owner[key] or nil
+			if widget then
+				local rect = hud_cache.neutral or {
+					x = cx + 384 * s,
+					y = screen.y - 116 * s,
+					w = 42 * s,
+					h = 42 * s,
+				}
+				local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, item_on(key), on_txt, off_txt, font_sz, s)
+				ui._indicator_hits[#ui._indicator_hits + 1] = {
+					widget = widget,
+					key = key,
+					pill = pill,
+					icon = rect,
+				}
+			end
+		end
+	end
+end
+
+local function run_combo(me, target, now)
+	if now < state.next_combo_at then return end
+	state.next_combo_at = now + 0.05
+	if not target then
+		return
+	end
+	if not me or not Entity.IsAlive(me) then
+		return
+	end
+end
+
+local script = {}
+
+function script.OnUpdate()
+	local me = Heroes.GetLocal()
+	if not is_bex_hero(me) then
+		if state.hero then clear_match() end
+		return
+	end
+
+	if me ~= state.hero then
+		clear_match()
+		state.hero = me
+		log("active on " .. HERO_NAME)
+	end
+
+	update_bind_island(ui.enabled:Get())
+	if not ui.enabled:Get() then
+		state.target = nil
+		destroy_target_particle()
+		return
+	end
+
+	handle_indicator_input()
+
+	if not ui.combo_key:IsDown() or Input.IsInputCaptured() or not Entity.IsAlive(me) then
+		state.target = nil
+		return
+	end
+
+	local prev = state.target
+	state.target = select_target(me)
+	if state.target ~= prev and state.target then
+		log("target: " .. NPC.GetUnitName(state.target))
+	end
+
+	run_combo(me, state.target, GameRules.GetGameTime())
+end
+
+function script.OnDraw()
+	if not is_bex_hero(state.hero) then return end
+	draw_indicators(state.hero)
+end
+
+function script.OnGameEnd()
+	clear_match()
+end
+
+return script
