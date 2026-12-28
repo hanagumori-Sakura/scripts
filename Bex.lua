@@ -1303,6 +1303,7 @@ local combat = {
 	next_attack = 0,
 	next_units = 0,
 	next_shriek_turn = 0,
+	next_shriek_cast = 0,
 	shriek_lost_at = nil,
 	engorge_until = 0,
 	engorge_check_at = 0,
@@ -1320,6 +1321,7 @@ local function clear_match()
 	combat.next_attack = 0
 	combat.next_units = 0
 	combat.next_shriek_turn = 0
+	combat.next_shriek_cast = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_until = 0
 	combat.engorge_check_at = 0
@@ -1397,9 +1399,10 @@ local function select_target(me)
 		return Entity.IsHero(unit) or is_included_unit(unit)
 	end
 
-	local effective_radius = radius + 60
+	local acquire_radius = radius + 40
+	local keep_radius = locked_style and (radius + 140) or acquire_radius
 	if locked_style and state.target and can_pick(state.target)
-		and dist_entities(me, state.target) <= effective_radius then
+		and dist_entities(me, state.target) <= keep_radius then
 		return state.target
 	end
 
@@ -1411,7 +1414,7 @@ local function select_target(me)
 
 	local enemies = NPCs.InRadius(
 		Vector(mx, my, mz),
-		effective_radius,
+		acquire_radius,
 		Entity.GetTeamNum(me),
 		Enum.TeamType.TEAM_ENEMY,
 		false,
@@ -1917,7 +1920,8 @@ end
 
 local function delay_order(now, ab, min_delay)
 	local cp = ab and Ability.GetCastPoint(ab, true) or 0
-	combat.next_order = now + math.max(min_delay or 0.08, cp + 0.05)
+	local base = math.max(min_delay or 0.12, cp + 0.08)
+	combat.next_order = now + base + latency()
 end
 
 local function enemies_in_radius(me, pos, radius, ignore_ill)
@@ -2508,7 +2512,8 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 
 	if id == "bex_shriek" then
 		local shriek = NPC.GetAbility(me, "bex_shriek")
-		if can_ability(me, shriek) and not immune then
+		if now >= combat.next_shriek_cast and can_ability(me, shriek) and not immune
+			and not Ability.IsChannelling(shriek) and not has_modifier_fragment(me, "shriek") then
 			local beh = Ability.GetBehavior(shriek, false) or 0
 			local is_no_target = (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0
 			if is_no_target or in_ult then
@@ -2519,7 +2524,8 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					else
 						Ability.CastPosition(shriek, target_pos)
 					end
-					delay_order(now, shriek, 0.2)
+					combat.next_shriek_cast = now + 0.8
+					delay_order(now, shriek, 0.25)
 					log(tag .. id)
 					return true
 				end
@@ -2528,6 +2534,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 				if dist <= r then
 					local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
 					Ability.CastPosition(shriek, aim)
+					combat.next_shriek_cast = now + 0.8
 					delay_order(now, shriek, 0.25)
 					log(tag .. id)
 					return true
