@@ -15,6 +15,7 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- ru: Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril
 -- ru: Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга
 -- ru: В панели Что нового? иконка Bex заменена на портрет героя с рамкой
+-- ru: Убран дубль порядка скиллов в Вне ульты: приоритет теперь задаётся перетаскиванием иконок в Способности
 -- en: Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)
 -- en: Fixed hud_cache reset in clear_match, Ability0..6 slot indexing, overwritten language callback, and RU LMB label typo
 -- en: Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence
@@ -22,6 +23,7 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- en: Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd
 -- en: Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing
 -- en: Replaced Bex icon with the framed hero portrait inside the What's new panel
+-- en: Removed duplicate spell order in Outside ultimate: priority is now configured by dragging icons in Abilities
 -- ver: 1.4.1
 -- ru: Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости
 -- en: Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability
@@ -474,7 +476,6 @@ local localization = qLocalization.new({
 		bex_gear_spells = "Ability Settings",
 		bex_order_normal = "Outside ultimate",
 		bex_order_ult = "During ultimate",
-		bex_spell_order = "Spell order",
 		bex_ult_spell_order = "Spell order",
 		bex_cosmic_predict = "Predict Cosmic Horrors",
 		bex_grasp_target = "Eldritch Grasp target",
@@ -661,7 +662,6 @@ local localization = qLocalization.new({
 		bex_gear_spells = "Настройки способностей",
 		bex_order_normal = "Вне ульты",
 		bex_order_ult = "Во время ульты",
-		bex_spell_order = "Порядок способностей",
 		bex_ult_spell_order = "Порядок способностей",
 		bex_cosmic_predict = "Предикт Cosmic Horrors",
 		bex_grasp_target = "Цель Eldritch Grasp",
@@ -1041,22 +1041,14 @@ do
 	end
 	ui.abilities = left:MultiSelect("bex_abilities", ability_rows(BEX_ABILITIES), true)
 	ui.abilities:Icon("\u{f890}")
+	ui.abilities:DragAllowed(true)
+	ui.abilities:ToolTip("bex_tip_order_normal")
 
 	local lbl_spells = left:Label("bex_lbl_spells", "\u{f890}")
 	local g_spells = lbl_spells:Gear("bex_gear_spells")
 
 	local lbl_normal = g_spells:Label("bex_order_normal", "\u{f890}")
 	local g_normal = lbl_normal:Gear("bex_order_normal")
-	ui.order_normal = g_normal:MultiSelect("bex_spell_order", {
-		{ "bex_tendril", ability_icon("bex_tendril"), true },
-		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
-		{ "bex_cosmic_horrors", ability_icon("bex_cosmic_horrors"), true },
-		{ "bex_shriek", ability_icon("bex_shriek"), true },
-		{ "bex_howling_mass", ability_icon("bex_howling_mass"), true },
-	}, true)
-	ui.order_normal:ToolTip("bex_tip_order_normal")
-	ui.order_normal:Icon("\u{f890}")
-	ui.order_normal:DragAllowed(true)
 
 	ui.cosmic_predict = g_normal:Switch("bex_cosmic_predict", true, "\u{f05b}")
 	ui.cosmic_predict:ToolTip("bex_tip_cosmic_predict")
@@ -1339,7 +1331,7 @@ do
 	ui._lockable = {
 		ui.combo_in_reflect, ui.debug,
 		ui.combo_key, ui.abilities,
-		lbl_spells, lbl_normal, ui.order_normal, lbl_ult, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
+		lbl_spells, lbl_normal, lbl_ult, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
 		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
 		ui.ult_cosmic_predict, ui.ult_grasp_target, ui.ult_tendril_enemies,
 		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
@@ -3172,7 +3164,7 @@ end
 
 local function try_bex_abilities(me, target, now)
 	if NPC.IsSilenced(me) then return false end
-	local order = ui.order_normal:ListEnabled()
+	local order = ui.abilities:ListEnabled()
 	for i = 1, #order do
 		if cast_spell_by_id(me, target, now, order[i], false, false, nil) then
 			return true
@@ -3558,6 +3550,7 @@ local updater = {
 				"Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril",
 				"Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга",
 				"В панели Что нового? иконка Bex заменена на портрет героя с рамкой",
+				"Убран дубль порядка скиллов в Вне ульты: приоритет теперь задаётся перетаскиванием иконок в Способности",
 			},
 			en = {
 				"Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)",
@@ -3567,6 +3560,7 @@ local updater = {
 				"Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd",
 				"Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing",
 				"Replaced Bex icon with the framed hero portrait inside the What's new panel",
+				"Removed duplicate spell order in Outside ultimate: priority is now configured by dragging icons in Abilities",
 			},
 		},
 		{
