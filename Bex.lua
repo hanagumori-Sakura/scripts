@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.9"
+local SCRIPT_VERSION = "1.4.0"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.0
+-- ru: Исправлен индикатор способностей и предметов: скрывается при выборе другого юнита/врага/курьера, не сбивает позиции на своём герое и не дёргает Panorama каждые 10 сек (убраны микрофризы)
+-- en: Fixed abilities and items indicator: hides when selecting another unit/enemy/courier, stops misaligning hero slots, and caches Panorama bounds without periodic 10s refreshes (eliminated stutters)
 -- ver: 1.3.9
 -- ru: Улучшена логика Shriek of Shuggoth вне ульты: если на цели уже есть Потеря рассудка, луч переключается на ближайшего врага без него без смены цели комбо, а если таких врагов нет и включён Автостоп Shriek, канал отменяется
 -- en: Improved non-ult Shriek of Shuggoth: if the target already has Madness debuff, aims at the nearest enemy without it without changing combo target, and cancels the channel if none are nearby and Auto-stop Shriek is enabled
@@ -1680,22 +1683,42 @@ local function panel_rect(panel_name, child_names)
 	return read_panel_bounds(panel)
 end
 
-local function refresh_hud_bounds(screen)
+local function is_hero_selected(me)
+	if not me then return false end
+	local player = Players.GetLocal()
+	if not player then return false end
+	local selected = Player.GetSelectedUnits(player)
+	if not selected or #selected == 0 then return false end
+	return selected[1] == me
+end
+
+local function refresh_hud_bounds(screen, ab_count)
+	if hud_cache.ready
+		and hud_cache.w == screen.x
+		and hud_cache.h == screen.y
+		and hud_cache.ab_count == ab_count then
+		return
+	end
 	local now = GameRules.GetGameTime()
-	if hud_cache.w == screen.x and hud_cache.h == screen.y and (now - hud_cache.at) < 10.0 then
+	if (now - hud_cache.at) < 0.25 and hud_cache.w == screen.x and hud_cache.h == screen.y and hud_cache.ab_count == ab_count then
 		return
 	end
 	hud_cache.at = now
 	hud_cache.w = screen.x
 	hud_cache.h = screen.y
+	hud_cache.ab_count = ab_count
 	hud_cache.abilities = {}
 	hud_cache.items = {}
 
+	local found_item = false
 	for i = 0, 5 do
-		hud_cache.items[i] = panel_rect("inventory_slot_" .. i, { "ItemImage" })
+		local rect = panel_rect("inventory_slot_" .. i, { "ItemImage" })
+		hud_cache.items[i] = rect
+		if rect then found_item = true end
 	end
 	hud_cache.neutral = panel_rect("inventory_neutral_slot", { "ItemImage" })
 
+	local found_ab = false
 	local top_row_y = hud_cache.items[0] and hud_cache.items[0].y or nil
 	for i = 0, 5 do
 		local rect = panel_rect("Ability" .. i, { "AbilityImage", "AbilityButton" })
@@ -1704,7 +1727,9 @@ local function refresh_hud_bounds(screen)
 			rect.h = rect.w
 		end
 		hud_cache.abilities[i] = rect
+		if rect then found_ab = true end
 	end
+	hud_cache.ready = found_item and found_ab
 end
 
 local function cached_text_size(font_sz, txt)
@@ -1763,7 +1788,7 @@ local function handle_indicator_key(data)
 		return false
 	end
 	if data.event ~= Enum.EKeyEvent.EKeyEvent_KEY_DOWN then return true end
-	if not is_bex_hero(state.hero) or not ui.enabled:Get() or Input.IsInputCaptured() then return true end
+	if not is_bex_hero(state.hero) or not ui.enabled:Get() or not is_hero_selected(state.hero) or Input.IsInputCaptured() then return true end
 
 	local lmb = data.key == Enum.ButtonCode.KEY_MOUSE1 and ui.ind_lmb_toggle:Get()
 	local mmb = data.key == Enum.ButtonCode.KEY_MOUSE3 and ui.ind_mmb_toggle:Get()
@@ -1788,22 +1813,14 @@ local function draw_indicators(me)
 	ui._indicator_hits = {}
 	update_target_particle(me, state.target)
 	if not ui.enabled:Get() or not me or not Entity.IsAlive(me) then return end
+	if not is_hero_selected(me) then return end
 
 	local show_ab = ui.show_ability_ind:Get()
 	local show_it = ui.show_item_ind:Get()
 	if not show_ab and not show_it then return end
 
-	local screen = Render.ScreenSize()
-	refresh_hud_bounds(screen)
-
-	local s = screen.y / 1080
-	local cx = screen.x * 0.5
-	local on_txt = L("bex_ind_on")
-	local off_txt = L("bex_ind_off")
-	local font_sz = math.max(9, math.floor(10 * s + 0.5))
-
+	local visible_abs = {}
 	if show_ab then
-		local visible_abs = {}
 		for idx = 0, 6 do
 			local ab = NPC.GetAbilityByIndex(me, idx)
 			if ab and not Ability.IsHidden(ab) then
@@ -1813,7 +1830,18 @@ local function draw_indicators(me)
 				end
 			end
 		end
+	end
 
+	local screen = Render.ScreenSize()
+	refresh_hud_bounds(screen, #visible_abs)
+
+	local s = screen.y / 1080
+	local cx = screen.x * 0.5
+	local on_txt = L("bex_ind_on")
+	local off_txt = L("bex_ind_off")
+	local font_sz = math.max(9, math.floor(10 * s + 0.5))
+
+	if show_ab then
 		local count = #visible_abs
 		if count > 0 then
 			local slot_w = (count >= 6 and 50 or (count == 5 and 56 or 60)) * s
@@ -3426,6 +3454,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.0",
+			ru = {
+				"Исправлен индикатор способностей и предметов: скрывается при выборе другого юнита/врага/курьера, не сбивает позиции на своём герое и не дёргает Panorama каждые 10 сек (убраны микрофризы)",
+			},
+			en = {
+				"Fixed abilities and items indicator: hides when selecting another unit/enemy/courier, stops misaligning hero slots, and caches Panorama bounds without periodic 10s refreshes (eliminated stutters)",
+			},
+		},
 		{
 			ver = "1.3.9",
 			ru = {
