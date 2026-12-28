@@ -2303,6 +2303,20 @@ local function try_ult_spells(me, target, now, engorging, pull_dest)
 		end
 	end
 
+	if not engorging then
+		local shriek = NPC.GetAbility(me, "bex_shriek")
+		if spell_on("bex_shriek") and can_ability(me, shriek) and not immune then
+			local r = cast_range(me, shriek, 1100)
+			if dist <= r then
+				local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
+				Ability.CastPosition(shriek, aim)
+				delay_order(now, shriek, 0.25)
+				log("ult cast: bex_shriek")
+				return true
+			end
+		end
+	end
+
 	return false
 end
 
