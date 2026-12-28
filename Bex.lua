@@ -4,9 +4,18 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.0.1"
+local SCRIPT_VERSION = "1.1.0"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.1.0
+-- ru: Поиск цели переведён на радиус от курсора с гистерезисом в режиме Фиксации
+-- ru: Исправлен каст Shriek of Shuggoth (NO_TARGET) во время Howling Mass и спам в логе
+-- ru: Добавлены предметы для быстрого выноса врагов к союзникам/фонтану в Engorge
+-- ru: Учтён пинг в задержках приказов для устранения двойных кастов и убран лишний код
+-- en: Switched target search to cursor-centered radius with Lock-mode hysteresis
+-- en: Fixed Shriek of Shuggoth (NO_TARGET) cast during Howling Mass and log spam
+-- en: Added pull/escape items to carry engorged enemies to allies or fountain
+-- en: Added latency compensation to order delay to stop double-casts and cleaned dead keys
 -- ver: 1.0.1
 -- ru: Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?
 -- ru: Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge
@@ -3001,6 +3010,21 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.1.0",
+			ru = {
+				"Поиск цели переведён на радиус от курсора с гистерезисом в режиме Фиксации",
+				"Исправлен каст Shriek of Shuggoth (NO_TARGET) во время Howling Mass и спам в логе",
+				"Добавлены предметы для быстрого выноса врагов к союзникам/фонтану в Engorge",
+				"Учтён пинг в задержках приказов для устранения двойных кастов и убран лишний код",
+			},
+			en = {
+				"Switched target search to cursor-centered radius with Lock-mode hysteresis",
+				"Fixed Shriek of Shuggoth (NO_TARGET) cast during Howling Mass and log spam",
+				"Added pull/escape items to carry engorged enemies to allies or fountain",
+				"Added latency compensation to order delay to stop double-casts and cleaned dead keys",
+			},
+		},
 		{
 			ver = "1.0.1",
 			ru = {
