@@ -1141,6 +1141,7 @@ local state = {
 	target = nil,
 	line_particle = nil,
 	mark_particle = nil,
+	swallow_key = nil,
 	next_combo_at = 0,
 }
 
@@ -1174,6 +1175,7 @@ local function clear_match()
 	update_bind_island(false)
 	state.hero = nil
 	state.target = nil
+	state.swallow_key = nil
 	state.next_combo_at = 0
 	ui._indicator_hits = {}
 end
@@ -1440,11 +1442,17 @@ local function draw_pill(right_x, top_y, enabled, on_txt, off_txt, font_sz, scal
 	return { x = x, y = y, w = w, h = h }
 end
 
-local function handle_indicator_input()
-	if not ui.enabled:Get() or Input.IsInputCaptured() then return end
-	local lmb = ui.ind_lmb_toggle:Get() and Input.IsKeyDownOnce(Enum.ButtonCode.KEY_MOUSE1, false)
-	local mmb = ui.ind_mmb_toggle:Get() and Input.IsKeyDownOnce(Enum.ButtonCode.KEY_MOUSE3, false)
-	if not lmb and not mmb then return end
+local function handle_indicator_key(data)
+	if data.event == Enum.EKeyEvent.EKeyEvent_KEY_UP and state.swallow_key == data.key then
+		state.swallow_key = nil
+		return false
+	end
+	if data.event ~= Enum.EKeyEvent.EKeyEvent_KEY_DOWN then return true end
+	if not is_bex_hero(state.hero) or not ui.enabled:Get() or Input.IsInputCaptured() then return true end
+
+	local lmb = data.key == Enum.ButtonCode.KEY_MOUSE1 and ui.ind_lmb_toggle:Get()
+	local mmb = data.key == Enum.ButtonCode.KEY_MOUSE3 and ui.ind_mmb_toggle:Get()
+	if not lmb and not mmb then return true end
 
 	local cx, cy = Input.GetCursorPos()
 	local hits = ui._indicator_hits
@@ -1454,9 +1462,11 @@ local function handle_indicator_input()
 			or (mmb and (point_in_rect(cx, cy, hit.pill) or point_in_rect(cx, cy, hit.icon)))
 		if matched then
 			hit.widget:Set(hit.key, not hit.widget:Get(hit.key))
-			return
+			state.swallow_key = data.key
+			return false
 		end
 	end
+	return true
 end
 
 local function draw_indicators(me)
@@ -1606,8 +1616,6 @@ function script.OnUpdate()
 		return
 	end
 
-	handle_indicator_input()
-
 	if not ui.combo_key:IsDown() or Input.IsInputCaptured() or not Entity.IsAlive(me) then
 		state.target = nil
 		return
@@ -1620,6 +1628,10 @@ function script.OnUpdate()
 	end
 
 	run_combo(me, state.target, GameRules.GetGameTime())
+end
+
+function script.OnKeyEvent(data)
+	return handle_indicator_key(data)
 end
 
 function script.OnDraw()
