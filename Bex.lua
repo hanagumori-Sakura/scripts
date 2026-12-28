@@ -495,7 +495,6 @@ local localization = qLocalization.new({
 		bex_ind_off = "Off",
 
 		bex_grp_update = "Update",
-		bex_grp_changelog = "Changelog",
 		bex_upd_version = "Current version: v%s",
 		bex_upd_auto_check = "Auto-check on load",
 		bex_upd_check = "Check for updates",
@@ -508,8 +507,6 @@ local localization = qLocalization.new({
 		bex_upd_downloading = "Status: downloading v%s...",
 		bex_upd_error = "Status: update check failed",
 		bex_upd_write_err = "Status: failed to write Bex.lua",
-		bex_upd_remote_none = "Remote version: not loaded",
-		bex_upd_remote_ver = "Remote version: v%s",
 		bex_upd_panel_close = "Close",
 		bex_upd_panel_sub = "Changelog",
 
@@ -677,7 +674,6 @@ local localization = qLocalization.new({
 		bex_ind_off = "Выкл",
 
 		bex_grp_update = "Обновление",
-		bex_grp_changelog = "История изменений",
 		bex_upd_version = "Текущая версия: v%s",
 		bex_upd_auto_check = "Автопроверка при загрузке",
 		bex_upd_check = "Проверить обновления",
@@ -690,8 +686,6 @@ local localization = qLocalization.new({
 		bex_upd_downloading = "Статус: загрузка v%s...",
 		bex_upd_error = "Статус: ошибка проверки обновлений",
 		bex_upd_write_err = "Статус: не удалось перезаписать Bex.lua",
-		bex_upd_remote_none = "Версия на GitHub: нет данных",
-		bex_upd_remote_ver = "Версия на GitHub: v%s",
 		bex_upd_panel_close = "Закрыть",
 		bex_upd_panel_sub = "Что нового",
 
