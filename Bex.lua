@@ -1498,7 +1498,6 @@ local combat = {
 	fountain_pos = nil,
 	unit_cd = {},
 	item_cd = {},
-	madness_seen = {},
 }
 
 local function clear_match()
@@ -1525,7 +1524,6 @@ local function clear_match()
 	combat.fountain_pos = nil
 	combat.unit_cd = {}
 	combat.item_cd = {}
-	combat.madness_seen = {}
 	state.hero = nil
 	state.target = nil
 	state.swallow_key = nil
@@ -2981,14 +2979,6 @@ local function has_madness_debuff(unit)
 		local m = mods[i]
 		local name = Modifier.GetName(m)
 		if name and name:find("madness", 1, true) then
-			local stacks = Modifier.GetStackCount(m) or 0
-			if ui.debug:Get() then
-				local seen_key = name .. ":" .. tostring(stacks >= 100)
-				if not combat.madness_seen[seen_key] then
-					combat.madness_seen[seen_key] = true
-					log("madness mod: " .. name .. " stacks=" .. tostring(stacks))
-				end
-			end
 			if name:find("debuff", 1, true)
 				or name:find("active", 1, true)
 				or name:find("triggered", 1, true)
@@ -2996,7 +2986,7 @@ local function has_madness_debuff(unit)
 				or name:find("proc", 1, true)
 				or name:find("loss", 1, true)
 				or name:find("berserk", 1, true)
-				or stacks >= 100 then
+				or (Modifier.GetStackCount(m) or 0) >= 100 then
 				return true
 			end
 		end
@@ -3728,24 +3718,6 @@ end
 local function run_combo(me, target, now)
 	if not me or not Entity.IsAlive(me) then return end
 	update_motion(me, now)
-
-	if ui.debug:Get() and target then
-		local mods = NPC.GetModifiers(target)
-		if mods then
-			for i = 1, #mods do
-				local m = mods[i]
-				local name = Modifier.GetName(m)
-				if name and (name:find("bex", 1, true) or name:find("mad", 1, true)) then
-					local stacks = Modifier.GetStackCount(m) or 0
-					local key = "dbg:" .. name .. ":" .. tostring(stacks >= 100)
-					if not combat.madness_seen[key] then
-						combat.madness_seen[key] = true
-						log("target mod: " .. name .. " stacks=" .. tostring(stacks))
-					end
-				end
-			end
-		end
-	end
 
 	if handle_shriek_channel(me, target, now) then
 		control_units(me, target, now)
