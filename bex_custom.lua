@@ -1,6 +1,6 @@
 --[[
-     ~ Bex Custom
-     ~ Меню и каркас кастомного комбо-скрипта для героя Bex
+     ~ Bex
+     ~ Полное комбо, предикт, предметы, контроль юнитов и логика Howling Mass / Engorge для Bex
      ~ author: Hanagumori
 ]]
 
@@ -349,7 +349,7 @@ local localization = qLocalization.new({
 		bex_gear_enable = "Extra",
 		bex_combo_in_reflect = "Combo into damage return",
 		bex_combo_key = "Combo Key",
-		bex_bind_name = "Bex Combo",
+		bex_bind_name = "Bex",
 		bex_abilities = "Abilities",
 		bex_lbl_spells = "Ability Settings",
 		bex_gear_spells = "Ability Settings",
@@ -510,7 +510,7 @@ local localization = qLocalization.new({
 		bex_gear_enable = "Дополнительно",
 		bex_combo_in_reflect = "Комбо в возврат урона",
 		bex_combo_key = "Клавиша комбо",
-		bex_bind_name = "Bex Комбо",
+		bex_bind_name = "Bex",
 		bex_abilities = "Способности",
 		bex_lbl_spells = "Настройки способностей",
 		bex_gear_spells = "Настройки способностей",
@@ -1126,7 +1126,7 @@ end
 
 local function log(text)
 	if ui.debug:Get() then
-		Log.Write("[Bex Custom] " .. text)
+		Log.Write("[Bex] " .. text)
 	end
 end
 
