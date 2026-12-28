@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.2"
+local SCRIPT_VERSION = "1.4.3"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.3
+-- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP
+-- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP
 -- ver: 1.4.2
 -- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
 -- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
@@ -2615,7 +2618,6 @@ local function try_offensive_items(me, target, now)
 		if not NPC.HasModifier(target, "modifier_item_spirit_vessel_damage") and cast_tgt("item_spirit_vessel") then return true end
 		if not NPC.HasModifier(target, "modifier_item_urn_damage") and cast_tgt("item_urn_of_shadows") then return true end
 		if cast_tgt("item_solar_crest") then return true end
-		if cast_tgt("item_starforge") then return true end
 		if cast_tgt("item_essence_distiller") then return true end
 		if cast_tgt("item_jidi_pollen_bag") then return true end
 		if cast_tgt("item_crippling_crossbow") then return true end
@@ -2627,7 +2629,6 @@ local function try_offensive_items(me, target, now)
 			if cast_tgt("item_heavens_halberd") then return true end
 		end
 		if cast_pos("item_fallen_sky", 1400) then return true end
-		if disable_rem >= 1.2 and not is_in_forced_motion(me, now) and cast_pos("item_meteor_hammer", 1000) then return true end
 
 		for _, push_name in ipairs({ "item_hurricane_pike", "item_force_staff", "item_caduceus" }) do
 			if item_on(push_name) then
@@ -2677,6 +2678,42 @@ local function try_offensive_items(me, target, now)
 			Ability.CastTarget(mj, me)
 			delay_order(now, mj, 0.08)
 			return true
+		end
+	end
+
+	local engorge_ab = NPC.GetAbility(me, "bex_engorge")
+	local in_ult = (engorge_ab and not Ability.IsHidden(engorge_ab)) or has_modifier_fragment(me, "bex_howling_mass")
+	if not in_ult and not is_in_forced_motion(me, now) then
+		local cyclone_mod = NPC.GetModifier(target, "modifier_eul_cyclone") or NPC.GetModifier(target, "modifier_wind_waker")
+		local cyclone_rem = cyclone_mod and ((Modifier.GetDieTime(cyclone_mod) or 0) - now) or 0
+		local cyclone_ok = cyclone_rem >= 1.5 and cyclone_rem <= 2.7
+		local target_pos = Entity.GetAbsOrigin(target)
+		local clump_ok = not immune and not linken_up and not reflect_up and immobile_rem >= 0.8
+			and target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
+		local cc_ok = not immune and not linken_up and not reflect_up and immobile_rem >= 1.35
+		local safe_hp = hp_percent(me) > 30 or (hp_percent(target) <= 35 and (immobile_rem >= 1.5 or cyclone_ok))
+
+		if safe_hp and (cyclone_ok or cc_ok or clump_ok) and target_pos then
+			for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
+				if item_on(mname) then
+					local mitem = get_item(me, mname)
+					if can_item(me, mitem) and dist <= cast_range(me, mitem, 600) + 30 then
+						local my_pos = Entity.GetAbsOrigin(me)
+						local aim = target_pos
+						if not cyclone_ok and immobile_rem < 1.5 then
+							local lead = clamp(2.5 - immobile_rem, 0.2, 1.0) * 0.45 + latency()
+							aim = predict_pos(target, lead) or target_pos
+						end
+						if my_pos then
+							aim = clamp_to_range(my_pos, aim, 0, cast_range(me, mitem, 600))
+						end
+						Ability.CastPosition(mitem, aim)
+						delay_order(now, mitem, 0.25)
+						log("item: " .. mname)
+						return true
+					end
+				end
+			end
 		end
 	end
 
@@ -3540,6 +3577,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.3",
+			ru = {
+				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP",
+			},
+			en = {
+				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP",
+			},
+		},
 		{
 			ver = "1.4.2",
 			ru = {
