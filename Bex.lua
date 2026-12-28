@@ -4,29 +4,22 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.5"
+local SCRIPT_VERSION = "1.4.2"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
--- ver: 1.4.5
--- ru: Доработан орб-волк в Hit & Run: OnProjectile дополнительно ловит bex_attack по имени, увеличен запас await_attack_until и убран шаг-рывок на границе atk_range + 40
--- en: Refined Hit & Run orb-walking: OnProjectile also matches bex_attack by name, increased await_attack_until safety window, and tightened attack start range to avoid extra step-cancel
--- ver: 1.4.4
--- ru: Орб-волк в Hit & Run (включая Move style > To cursor) переведён на точный колбэк OnProjectile: движение после тычки стартует сразу после фактического вылета снаряда
--- en: Hit & Run orb-walking (including Move style > To cursor) now uses OnProjectile: movement starts immediately after the attack projectile actually launches
--- ver: 1.4.3
--- ru: Исправлен срыв автоатаки в режиме Move style > To cursor: задержка движения после тычки теперь считается от реального AttackAnimationPoint Bex (0.45 / 1.7), угла поворота и пинга вместо жёсткого лимита 0.28с
--- en: Fixed auto-attack canceling in Move style > To cursor: post-attack move delay now uses Bex's real AttackAnimationPoint ratio (0.45 / 1.7), turn angle, and latency instead of a hard 0.28s cap
 -- ver: 1.4.2
 -- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
 -- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
 -- ru: Усилена логика боя: Linken не блокирует остальные предметы, разделены Linken и Lotus/Counterspell, убран авто-сайленс от Mask of Madness
 -- ru: Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail
 -- ru: Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril
+-- ru: Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга
 -- en: Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)
 -- en: Fixed hud_cache reset in clear_match, Ability0..6 slot indexing, overwritten language callback, and RU LMB label typo
 -- en: Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence
 -- en: Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail
 -- en: Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd
+-- en: Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing
 -- ver: 1.4.1
 -- ru: Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости
 -- en: Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability
@@ -3553,33 +3546,6 @@ local updater = {
 	remote_history = {},
 	local_history = {
 		{
-			ver = "1.4.5",
-			ru = {
-				"Доработан орб-волк в Hit & Run: OnProjectile дополнительно ловит bex_attack по имени, увеличен запас await_attack_until и убран шаг-рывок на границе atk_range + 40",
-			},
-			en = {
-				"Refined Hit & Run orb-walking: OnProjectile also matches bex_attack by name, increased await_attack_until safety window, and tightened attack start range to avoid extra step-cancel",
-			},
-		},
-		{
-			ver = "1.4.4",
-			ru = {
-				"Орб-волк в Hit & Run (включая Move style > To cursor) переведён на точный колбэк OnProjectile: движение после тычки стартует сразу после фактического вылета снаряда",
-			},
-			en = {
-				"Hit & Run orb-walking (including Move style > To cursor) now uses OnProjectile: movement starts immediately after the attack projectile actually launches",
-			},
-		},
-		{
-			ver = "1.4.3",
-			ru = {
-				"Исправлен срыв автоатаки в режиме Move style > To cursor: задержка движения после тычки теперь считается от реального AttackAnimationPoint Bex (0.45 / 1.7), угла поворота и пинга вместо жёсткого лимита 0.28с",
-			},
-			en = {
-				"Fixed auto-attack canceling in Move style > To cursor: post-attack move delay now uses Bex's real AttackAnimationPoint ratio (0.45 / 1.7), turn angle, and latency instead of a hard 0.28s cap",
-			},
-		},
-		{
 			ver = "1.4.2",
 			ru = {
 				"Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)",
@@ -3587,6 +3553,7 @@ local updater = {
 				"Усилена логика боя: Linken не блокирует остальные предметы, разделены Linken и Lotus/Counterspell, убран авто-сайленс от Mask of Madness",
 				"Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail",
 				"Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril",
+				"Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга",
 			},
 			en = {
 				"Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)",
@@ -3594,6 +3561,7 @@ local updater = {
 				"Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence",
 				"Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail",
 				"Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd",
+				"Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing",
 			},
 		},
 		{
