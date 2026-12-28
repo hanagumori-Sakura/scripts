@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.4"
+local SCRIPT_VERSION = "1.4.5"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.5
+-- ru: Доработан орб-волк в Hit & Run: OnProjectile дополнительно ловит bex_attack по имени, увеличен запас await_attack_until и убран шаг-рывок на границе atk_range + 40
+-- en: Refined Hit & Run orb-walking: OnProjectile also matches bex_attack by name, increased await_attack_until safety window, and tightened attack start range to avoid extra step-cancel
 -- ver: 1.4.4
 -- ru: Орб-волк в Hit & Run (включая Move style > To cursor) переведён на точный колбэк OnProjectile: движение после тычки стартует сразу после фактического вылета снаряда
 -- en: Hit & Run orb-walking (including Move style > To cursor) now uses OnProjectile: movement starts immediately after the attack projectile actually launches
@@ -3295,7 +3298,7 @@ local function do_hit_and_run(me, target, now)
 		return
 	end
 
-	if can_atk and now >= combat.next_attack and now >= combat.next_order and dist <= atk_range + 40 then
+	if can_atk and now >= combat.next_attack and now >= combat.await_attack_until and now >= combat.next_order and dist <= atk_range + 20 then
 		Player.PrepareUnitOrders(
 			player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
 			nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
@@ -3312,15 +3315,15 @@ local function do_hit_and_run(me, target, now)
 			if len > 1 then
 				local dot = fwd.x * (dx / len) + fwd.y * (dy / len)
 				if dot < 0 then
-					turn_pad = 0.20
+					turn_pad = 0.22
 				elseif dot < 0.9 then
-					turn_pad = 0.12
+					turn_pad = 0.14
 				end
 			end
 		end
-		local release_time = atk_point + turn_pad + latency() + 0.25
-		combat.next_attack = now + spa * 0.92
-		combat.await_attack_until = now + math.min(spa * 0.95, release_time)
+		local release_time = atk_point + turn_pad + latency() + 0.40
+		combat.next_attack = now + spa
+		combat.await_attack_until = now + release_time
 		combat.next_move = combat.await_attack_until
 		return
 	end
@@ -3549,6 +3552,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.5",
+			ru = {
+				"Доработан орб-волк в Hit & Run: OnProjectile дополнительно ловит bex_attack по имени, увеличен запас await_attack_until и убран шаг-рывок на границе atk_range + 40",
+			},
+			en = {
+				"Refined Hit & Run orb-walking: OnProjectile also matches bex_attack by name, increased await_attack_until safety window, and tightened attack start range to avoid extra step-cancel",
+			},
+		},
 		{
 			ver = "1.4.4",
 			ru = {
@@ -4185,8 +4197,11 @@ function script.OnUpdate()
 end
 
 function script.OnProjectile(data)
-	if not data or not data.isAttack or not state.hero then return end
-	if data.source == state.hero then
+	if not data or not state.hero or data.source ~= state.hero then return end
+	local is_bex_atk = data.isAttack
+		or (data.name and data.name:find("bex_attack", 1, true) ~= nil)
+		or (data.fullName and data.fullName:find("bex_attack", 1, true) ~= nil)
+	if is_bex_atk then
 		combat.await_attack_until = 0
 		combat.next_move = 0
 	end
