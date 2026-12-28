@@ -468,6 +468,37 @@ local localization = qLocalization.new({
 
 		bex_ind_on = "On",
 		bex_ind_off = "Off",
+
+		bex_tip_reflect = "Keeps running combo against Blade Mail\nand other damage return effects",
+		bex_tip_cosmic_predict = "Leads Cosmic Horrors using projectile\ntravel time (0.75s) and target velocity",
+		bex_tip_grasp_target = "Friendly unit to cast Eldritch Grasp on\n(enemies are pulled toward that unit)",
+		bex_tip_shriek_turn = "Turns Shriek smoothly toward the target\nwhile channeling",
+		bex_tip_tendril_enemies = "Minimum enemies within 800 range\nto place Scepter Tendril",
+		bex_tip_ult_enemies = "Minimum enemies nearby\nto cast Howling Mass",
+		bex_tip_ult_hp = "Casts Howling Mass only when\nBex HP is below this threshold",
+		bex_tip_engorge_enemies = "Minimum enemies in 350 radius\nto cast Engorge during ultimate",
+		bex_tip_distance = "Blink landing offset relative to attack range\n(negative is closer, positive is farther)",
+		bex_tip_hurricane = "Push enemy away or close the gap\nto finish the target",
+		bex_tip_attack_invis = "Avoids breaking the selected invisibility\nwith auto-attacks",
+		bex_tip_smart_nullifier = "Casts Nullifier only against save items\nand buffs (Glimmer, Ghost, Eul, Aeon)",
+		bex_tip_brick_mode = "Use Brick always, wait for ready barriers,\nor cast only on active barriers",
+		bex_tip_use_in_stun = "Allows casting Orchid or Bloodthorn\non targets that are already stunned",
+		bex_tip_break_lotus = "Also pops Lotus Orb and Mirror Shield\nin addition to Linken's Sphere",
+		bex_tip_linken = "Item order used to break protection;\ndrag items to reorder priority",
+		bex_tip_target_style = "Free switches targets dynamically;\nLocked keeps one target until lost or dead",
+		bex_tip_target_mode = "Priority when picking a new target:\ncursor, closest enemy, or lowest HP",
+		bex_tip_move_to_cursor = "Walks toward the cursor while holding combo\nif there is no target in range",
+		bex_tip_include_units = "Treats selected summons (Bear, Arc clone,\nVenge illusion) as valid hero targets",
+		bex_tip_unsafe_target = "Allows locking onto targets even when\nthey are protected or in risky positions",
+		bex_tip_units_in_combo = "Which unit types controlled summons\nare allowed to attack during combo",
+		bex_tip_bodyblock = "Moves controlled units ahead of the target\nto block its escape path",
+		bex_tip_surround = "Spreads controlled units around the target\ninstead of stacking on one point",
+		bex_tip_hnr = "Moves between auto-attacks to chase\nor hold position during combo",
+		bex_tip_keep_distance = "Percent of attack range the hero tries\nto maintain from the target",
+		bex_tip_min_move_dist = "Skips move orders shorter than\nthis distance to reduce jitter",
+		bex_tip_kiting = "Steps away during attack cooldown\ninstead of closing in on the target",
+		bex_tip_ability_ind = "Draws On/Off pills over Bex ability icons\non the HUD",
+		bex_tip_item_ind = "Draws On/Off pills over inventory\nand neutral item slots on the HUD",
 	},
 	ru = {
 		bex_grp_hero = "Настройки героя",
@@ -594,6 +625,37 @@ local localization = qLocalization.new({
 
 		bex_ind_on = "Вкл",
 		bex_ind_off = "Выкл",
+
+		bex_tip_reflect = "Не останавливает комбо против Blade Mail\nи других эффектов возврата урона",
+		bex_tip_cosmic_predict = "Бросает Cosmic Horrors на упреждение\nс учётом полёта (0.75 с) и скорости цели",
+		bex_tip_grasp_target = "Союзная цель для Eldritch Grasp\n(врагов притягивает к этому юниту)",
+		bex_tip_shriek_turn = "Плавно поворачивает Shriek вслед за целью\nво время применения",
+		bex_tip_tendril_enemies = "Минимум врагов в радиусе 800\nдля установки щупальца с Аганимом",
+		bex_tip_ult_enemies = "Минимум врагов рядом\nдля активации Howling Mass",
+		bex_tip_ult_hp = "Нажимает ульту только если здоровье Bex\nниже указанного порога",
+		bex_tip_engorge_enemies = "Минимум врагов в радиусе 350\nдля нажатия Engorge во время ульты",
+		bex_tip_distance = "Смещение точки прыжка относительно дальности атаки\n(минус ближе, плюс дальше)",
+		bex_tip_hurricane = "Оттолкнуть врага от себя\nили сократить дистанцию для добивания",
+		bex_tip_attack_invis = "Не сбивает выбранную невидимость\nавтоатакой",
+		bex_tip_smart_nullifier = "Жмёт Nullifier только в сейв-предметы\nи баффы (Glimmer, Ghost, Eul, Aeon)",
+		bex_tip_brick_mode = "Всегда использовать, ждать готовый барьер\nили жать только по активному барьеру",
+		bex_tip_use_in_stun = "Разрешает жать Orchid и Bloodthorn\nпо цели, уже находящейся в стане",
+		bex_tip_break_lotus = "Сбивает Lotus Orb и Mirror Shield\nвместе с Linken's Sphere",
+		bex_tip_linken = "Порядок предметов для сбития защиты,\nможно менять перетаскиванием",
+		bex_tip_target_style = "Свободный меняет цель динамически;\nФиксация держит одну цель до смерти или потери",
+		bex_tip_target_mode = "Приоритет при выборе новой цели:\nу курсора, ближайший враг или меньше HP",
+		bex_tip_move_to_cursor = "Идёт к курсору при зажатом комбо,\nесли цели нет в радиусе",
+		bex_tip_include_units = "Считает выбранных юнитов (медведь, клон Арка,\nиллюзия Венги) полноценными целями",
+		bex_tip_unsafe_target = "Разрешает выбирать цель даже под защитой\nили в опасной позиции",
+		bex_tip_units_in_combo = "Какие типы целей могут атаковать\nподконтрольные юниты в комбо",
+		bex_tip_bodyblock = "Ставит подконтрольных юнитов перед целью,\nперекрывая путь отхода",
+		bex_tip_surround = "Распределяет юнитов вокруг цели,\nа не в одну точку спереди",
+		bex_tip_hnr = "Двигается между автоатаками для погони\nили удержания позиции",
+		bex_tip_keep_distance = "Процент от дальности атаки, который герой\nстарается держать до цели",
+		bex_tip_min_move_dist = "Не отдаёт приказ на шаг короче\nэтой дистанции, чтобы не дёргаться",
+		bex_tip_kiting = "Отходит назад на перезарядке атаки\nвместо сближения с целью",
+		bex_tip_ability_ind = "Рисует плашки Вкл/Выкл поверх иконок\nспособностей Bex на HUD",
+		bex_tip_item_ind = "Рисует плашки Вкл/Выкл поверх слотов\nинвентаря и нейтрального предмета",
 	},
 })
 
@@ -779,6 +841,7 @@ do
 	ui.enabled = left:Switch("bex_enable", true, "\u{f00c}")
 	local g_enable = ui.enabled:Gear("bex_gear_enable")
 	ui.combo_in_reflect = g_enable:Switch("bex_combo_in_reflect", false, "\u{f7a9}")
+	ui.combo_in_reflect:ToolTip("bex_tip_reflect")
 	ui.debug = g_enable:Switch("bex_debug", false, "\u{f188}")
 	ui.combo_key = left:Bind("bex_combo_key", Enum.ButtonCode.BUTTON_CODE_INVALID, "\u{e1c1}")
 	ui.combo_key:ShowInBindIsland(false)
@@ -792,6 +855,7 @@ do
 	local lbl_spells = left:Label("bex_lbl_spells", "\u{f890}")
 	local g_spells = lbl_spells:Gear("bex_gear_spells")
 	ui.cosmic_predict = g_spells:Switch("bex_cosmic_predict", true, "\u{f05b}")
+	ui.cosmic_predict:ToolTip("bex_tip_cosmic_predict")
 	ui.cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
 	ui.grasp_target = g_spells:Combo("bex_grasp_target", {
 		"bex_grasp_nearest_unit",
@@ -799,19 +863,25 @@ do
 		"bex_grasp_nearest_ally",
 		"bex_grasp_closest_to_target",
 	}, 0)
+	ui.grasp_target:ToolTip("bex_tip_grasp_target")
 	ui.grasp_target:Image(ability_icon("bex_eldritch_grasp"))
 	ui.shriek_turn = g_spells:Switch("bex_shriek_turn", true, "\u{f01e}")
+	ui.shriek_turn:ToolTip("bex_tip_shriek_turn")
 	ui.shriek_turn:Image(ability_icon("bex_shriek"))
 	ui.shriek_stop = g_spells:Switch("bex_shriek_stop", false, "\u{f28d}")
 	ui.shriek_stop:ToolTip("bex_shriek_stop_tip")
 	ui.shriek_stop:Image(ability_icon("bex_shriek"))
 	ui.tendril_enemies = g_spells:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
+	ui.tendril_enemies:ToolTip("bex_tip_tendril_enemies")
 	ui.tendril_enemies:Image(ability_icon("bex_tendril"))
 	ui.ult_enemies = g_spells:Slider("bex_ult_enemies", 1, 5, 2, "%d")
+	ui.ult_enemies:ToolTip("bex_tip_ult_enemies")
 	ui.ult_enemies:Image(ability_icon("bex_howling_mass"))
 	ui.ult_hp = g_spells:Slider("bex_ult_hp", 10, 100, 85, "%d%%")
+	ui.ult_hp:ToolTip("bex_tip_ult_hp")
 	ui.ult_hp:Image(ability_icon("bex_howling_mass"))
 	ui.engorge_enemies = g_spells:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
+	ui.engorge_enemies:ToolTip("bex_tip_engorge_enemies")
 	ui.engorge_enemies:Image(ability_icon("bex_engorge"))
 
 	local lbl_usage = right:Label("bex_lbl_usage", "\u{e196}")
@@ -824,11 +894,13 @@ do
 	ui.distance_from_target = g_usage:Slider("bex_distance_from_target", -100, 100, 1, function()
 		return localization.GetLanguage() == "ru" and "АТК %d%%" or "ATK %d%%"
 	end)
+	ui.distance_from_target:ToolTip("bex_tip_distance")
 	ui.distance_from_target:Image(item_icon("item_blink"))
 	ui.hurricane_mode = g_usage:Combo("bex_hurricane_mode", {
 		"bex_hurricane_push",
 		"bex_hurricane_chase",
 	}, 0)
+	ui.hurricane_mode:ToolTip("bex_tip_hurricane")
 	ui.hurricane_mode:Image(item_icon("item_hurricane_pike"))
 
 	local function register_owner(widget, names)
@@ -863,19 +935,23 @@ do
 		{ "modifier_bounty_hunter_wind_walk", ability_icon("bounty_hunter_wind_walk"), true },
 		{ "all_invis", item_icon("item_shadow_amulet"), false },
 	}, true)
+	ui.attack_invis:ToolTip("bex_tip_attack_invis")
 	ui.attack_invis:Icon("\u{f254}")
 	ui.smart_nullifier = g_cond:Switch("bex_smart_nullifier", true, "\u{f00c}")
+	ui.smart_nullifier:ToolTip("bex_tip_smart_nullifier")
 	ui.smart_nullifier:Image(item_icon("item_nullifier"))
 	ui.brick_mode = g_cond:Combo("bex_brick_mode", {
 		"bex_brick_always",
 		"bex_brick_wait",
 		"bex_brick_active",
 	}, 1)
+	ui.brick_mode:ToolTip("bex_tip_brick_mode")
 	ui.brick_mode:Image(item_icon("item_brick"))
 	ui.use_in_stun = g_cond:MultiSelect("bex_use_in_stun", {
 		{ "item_bloodthorn", item_icon("item_bloodthorn"), true },
 		{ "item_orchid", item_icon("item_orchid"), false },
 	}, false)
+	ui.use_in_stun:ToolTip("bex_tip_use_in_stun")
 	ui.use_in_stun:Icon("\u{e3a5}")
 	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 1, 100, 25, "%d%%")
 	ui.satanic_hp:Image(item_icon("item_satanic"))
@@ -888,19 +964,23 @@ do
 	lbl_linken:Image(item_icon("item_sphere"))
 	local g_linken = lbl_linken:Gear("bex_gear_linken")
 	ui.break_lotus = g_linken:Switch("bex_break_lotus", true, "\u{f0e2}")
+	ui.break_lotus:ToolTip("bex_tip_break_lotus")
 	ui.linken = g_linken:MultiSelect("bex_linken", item_rows(DEFAULT_ITEMS.breakers, DEFAULT_BREAKER_OFF), true)
+	ui.linken:ToolTip("bex_tip_linken")
 	ui.linken:DragAllowed(true)
 
 	ui.target_style = target_grp:Combo("bex_target_style", {
 		"bex_target_style_free",
 		"bex_target_style_locked",
 	}, 1)
+	ui.target_style:ToolTip("bex_tip_target_style")
 	ui.target_style:Icon("\u{f05b}")
 	ui.target_mode = target_grp:Combo("bex_target_mode", {
 		"bex_target_mode_cursor",
 		"bex_target_mode_closest",
 		"bex_target_mode_lowest",
 	}, 0)
+	ui.target_mode:ToolTip("bex_tip_target_mode")
 	ui.target_mode:Icon("\u{e4bd}")
 	ui.search_radius = target_grp:Slider("bex_search_radius", 400, 2200, 900, "%d")
 	ui.search_radius:Icon("\u{e024}")
@@ -923,13 +1003,16 @@ do
 	ui.target_ind_effect:Icon("\u{f05b}")
 	ui.target_ind_color = g_target_ind:ColorPicker("bex_target_ind_color", Color(200, 108, 72, 255), "\u{f53f}")
 	ui.move_to_cursor = target_grp:Switch("bex_move_to_cursor", true, "\u{f245}")
+	ui.move_to_cursor:ToolTip("bex_tip_move_to_cursor")
 	ui.include_units = target_grp:MultiSelect("bex_include_units", {
 		{ "lone_druid_spirit_bear", ability_icon("lone_druid_spirit_bear"), true },
 		{ "arc_warden_tempest_double", ability_icon("arc_warden_tempest_double"), true },
 		{ "vengefulspirit_command_aura", ability_icon("vengefulspirit_command_aura"), true },
 	}, false)
+	ui.include_units:ToolTip("bex_tip_include_units")
 	ui.include_units:Icon("\u{f509}")
 	ui.unsafe_target = target_grp:Switch("bex_unsafe_target", true, "\u{f188}")
+	ui.unsafe_target:ToolTip("bex_tip_unsafe_target")
 	ui.unsafe_target:Unsafe(true)
 
 	ui.units_in_combo = units_grp:MultiCombo("bex_units_in_combo", {
@@ -937,6 +1020,7 @@ do
 		"Illusions",
 		"Creeps",
 	}, { "Heroes", "Illusions", "Creeps" })
+	ui.units_in_combo:ToolTip("bex_tip_units_in_combo")
 	ui.units_in_combo:Icon("\u{f0c0}")
 	local g_units_range = ui.units_in_combo:Gear("bex_gear_units_range")
 	ui.units_search_range = g_units_range:Slider("bex_units_search_range", 400, 2500, 1500, "%d")
@@ -951,10 +1035,13 @@ do
 	ui.unit_abilities:Icon("\u{f890}")
 
 	ui.bodyblock = units_grp:Switch("bex_bodyblock", true, "\u{f554}")
+	ui.bodyblock:ToolTip("bex_tip_bodyblock")
 	local g_bodyblock = ui.bodyblock:Gear("bex_gear_bodyblock")
 	ui.surround_enemy = g_bodyblock:Switch("bex_surround_enemy", false, "\u{f0c0}")
+	ui.surround_enemy:ToolTip("bex_tip_surround")
 
 	ui.hit_and_run = hnr_grp:Switch("bex_hnr_enable", true, "\u{f554}")
+	ui.hit_and_run:ToolTip("bex_tip_hnr")
 	ui.auto_attack = hnr_grp:Switch("bex_auto_attack", true, "\u{f71c}")
 	ui.move_style = hnr_grp:Combo("bex_move_style", {
 		"bex_move_none",
@@ -968,14 +1055,19 @@ do
 	}, 1)
 	ui.no_target_move:Icon("\u{f6b9}")
 	ui.keep_distance = hnr_grp:Slider("bex_keep_distance", 0, 100, 95, "%d%%")
+	ui.keep_distance:ToolTip("bex_tip_keep_distance")
 	ui.keep_distance:Icon("\u{f337}")
 	local g_keep_dist = ui.keep_distance:Gear("bex_gear_keep_distance")
 	ui.min_move_distance = g_keep_dist:Slider("bex_min_move_distance", 0, 150, 25, "%d")
+	ui.min_move_distance:ToolTip("bex_tip_min_move_dist")
 	ui.min_move_distance:Icon("\u{f337}")
 	ui.kiting = hnr_grp:Switch("bex_kiting", false, "\u{f554}")
+	ui.kiting:ToolTip("bex_tip_kiting")
 
 	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f890}")
+	ui.show_ability_ind:ToolTip("bex_tip_ability_ind")
 	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
+	ui.show_item_ind:ToolTip("bex_tip_item_ind")
 	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c1}")
 	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys")
 	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f205}")
