@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.1"
+local SCRIPT_VERSION = "1.3.2"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.2
+-- ru: В форме Бесплотности (у себя или у врага) герой бегает за курсором и продолжает кастить комбо без автоатак
+-- en: While Ethereal (self or target), Bex follows the cursor and keeps casting combo without auto-attacking
 -- ver: 1.3.1
 -- ru: Исправлен Контроллер юнитов: курьер больше не участвует в комбо и не бегает к курсору
 -- ru: Убраны ситуативные предметы из Использования предметов (Wand, Stick, Faerie Fire, Holy Locket, Pavise)
@@ -1904,6 +1907,19 @@ local DAMAGE_RETURN_MODIFIERS = {
 	"modifier_nyx_assassin_spiked_carapace",
 }
 
+local ETHEREAL_MODIFIERS = {
+	"modifier_ghost_state",
+	"modifier_item_ethereal_blade_ethereal",
+	"modifier_necrolyte_sadist_active",
+	"modifier_pugna_decrepify",
+	"modifier_muerta_pierce_the_veil_buff",
+	"modifier_item_book_of_shadows_buff",
+}
+
+local function is_ethereal(unit)
+	return unit ~= nil and NPC.HasAnyModifier(unit, ETHEREAL_MODIFIERS)
+end
+
 local BARRIER_MODIFIERS = {
 	"modifier_item_pipe_barrier",
 	"modifier_item_crimson_guard_extra",
@@ -3014,6 +3030,24 @@ local function do_hit_and_run(me, target, now)
 
 	local atk_range = NPC.GetAttackRange(me) + NPC.GetAttackRangeBonus(me)
 	local dist = dist_entities(me, target)
+	if is_ethereal(me) or is_ethereal(target) then
+		if now >= combat.next_move then
+			local cursor = Input.GetWorldCursorPos()
+			if cursor then
+				local my_pos = Entity.GetAbsOrigin(me)
+				if dist_xy(my_pos.x, my_pos.y, cursor.x, cursor.y) >= ui.min_move_distance:Get() then
+					Player.PrepareUnitOrders(
+						player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, cursor,
+						nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+						false, false, false, false, "bex_ethereal_move", false
+					)
+					combat.next_move = now + 0.1
+				end
+			end
+		end
+		return
+	end
+
 	local invis_block = blocked_by_invis(me)
 	local can_atk = ui.auto_attack:Get() and not invis_block and not NPC.HasState(me, S.MODIFIER_STATE_DISARMED)
 	local spa = math.max(0.25, NPC.GetSecondsPerAttack(me, false) or 1.2)
@@ -3263,6 +3297,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.2",
+			ru = {
+				"В форме Бесплотности (у себя или у врага) герой бегает за курсором и продолжает кастить комбо без автоатак",
+			},
+			en = {
+				"While Ethereal (self or target), Bex follows the cursor and keeps casting combo without auto-attacking",
+			},
+		},
 		{
 			ver = "1.3.1",
 			ru = {
