@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.0"
+local SCRIPT_VERSION = "1.4.1"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.1
+-- ru: Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости
+-- en: Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability
 -- ver: 1.4.0
 -- ru: Исправлен индикатор способностей и предметов: скрывается при выборе другого юнита/врага/курьера, не сбивает позиции на своём герое и не дёргает Panorama каждые 10 сек (убраны микрофризы)
 -- en: Fixed abilities and items indicator: hides when selecting another unit/enemy/courier, stops misaligning hero slots, and caches Panorama bounds without periodic 10s refreshes (eliminated stutters)
@@ -1755,29 +1758,46 @@ local function point_in_rect(px, py, rect)
 	return px >= rect.x and py >= rect.y and px <= (rect.x + rect.w) and py <= (rect.y + rect.h)
 end
 
-local function draw_pill(right_x, top_y, enabled, on_txt, off_txt, font_sz, scale)
+local function draw_pill(right_x, top_y, enabled, on_txt, off_txt, font_sz, scale, theme)
 	local txt = enabled and on_txt or off_txt
 	local ts = cached_text_size(font_sz, txt)
-	local pad_x = math.max(3, math.floor(3.5 * scale + 0.5))
-	local pad_y = math.max(1, math.floor(1 * scale + 0.5))
+	local pad_x = math.max(4, math.floor(4.5 * scale + 0.5))
+	local pad_y = math.max(1, math.floor(1.5 * scale + 0.5))
 	local w = math.floor(ts.x + pad_x * 2 + 0.5)
 	local h = math.floor(ts.y + pad_y * 2 + 0.5)
 	local x = math.floor(right_x - w + 0.5)
 	local y = math.floor(top_y + 0.5)
+	local r = math.max(3, math.floor(3.5 * scale + 0.5))
 
-	local bg = Color(12, 14, 18, 220)
-	local border = Color(32, 36, 42, 225)
-	local tc = enabled and Color(76, 232, 102, 255) or Color(235, 72, 72, 255)
+	local bg
+	local border
+	local tc
+	if enabled then
+		local p = theme.primary
+		local b = theme.bg
+		bg = Color(
+			math.floor(b.r * 0.84 + p.r * 0.16 + 0.5),
+			math.floor(b.g * 0.84 + p.g * 0.16 + 0.5),
+			math.floor(b.b * 0.84 + p.b * 0.16 + 0.5),
+			230
+		)
+		border = Color(p.r, p.g, p.b, 165)
+		tc = Color(p.r, p.g, p.b, 255)
+	else
+		local b = theme.bg
+		bg = Color(b.r, b.g, b.b, 215)
+		border = Color(210, 76, 76, 125)
+		tc = Color(224, 88, 88, 240)
+	end
 
-	Render.FilledRect(Vec2(x, y), Vec2(x + w, y + h), bg, 2)
-	Render.Rect(Vec2(x, y), Vec2(x + w, y + h), border, 2, Enum.DrawFlags.None, 1)
-	Render.Text(
-		indicator_font,
-		font_sz,
-		txt,
-		Vec2(x + (w - ts.x) * 0.5, y + (h - ts.y) * 0.5),
-		tc
-	)
+	Render.FilledRect(Vec2(x, y + 1), Vec2(x + w, y + h + 1), Color(0, 0, 0, 95), r)
+	Render.FilledRect(Vec2(x, y), Vec2(x + w, y + h), bg, r)
+	Render.Rect(Vec2(x, y), Vec2(x + w, y + h), border, r, Enum.DrawFlags.None, 1)
+
+	local tx = x + (w - ts.x) * 0.5
+	local ty = y + (h - ts.y) * 0.5
+	Render.Text(indicator_font, font_sz, txt, Vec2(tx, ty + 1), Color(0, 0, 0, 140))
+	Render.Text(indicator_font, font_sz, txt, Vec2(tx, ty), tc)
 
 	return { x = x, y = y, w = w, h = h }
 end
@@ -1840,6 +1860,10 @@ local function draw_indicators(me)
 	local on_txt = L("bex_ind_on")
 	local off_txt = L("bex_ind_off")
 	local font_sz = math.max(9, math.floor(10 * s + 0.5))
+	local theme = {
+		primary = Menu.Style("primary") or Color(216, 152, 152, 255),
+		bg = Menu.Style("popup_background") or Menu.Style("main_background") or Color(16, 16, 20, 235),
+	}
 
 	if show_ab then
 		local count = #visible_abs
@@ -1857,7 +1881,7 @@ local function draw_indicators(me)
 					if not rect then
 						rect = { x = start_x + (i - 1) * (slot_w + gap), y = icon_y, w = slot_w, h = slot_w }
 					end
-					local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, spell_on(name), on_txt, off_txt, font_sz, s)
+					local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, spell_on(name), on_txt, off_txt, font_sz, s, theme)
 					ui._indicator_hits[#ui._indicator_hits + 1] = {
 						widget = ui.abilities,
 						key = name,
@@ -1892,7 +1916,7 @@ local function draw_indicators(me)
 							h = row_h,
 						}
 					end
-					local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, item_on(key), on_txt, off_txt, font_sz, s)
+					local pill = draw_pill(rect.x + rect.w - 2 * s, rect.y + 2 * s, item_on(key), on_txt, off_txt, font_sz, s, theme)
 					ui._indicator_hits[#ui._indicator_hits + 1] = {
 						widget = widget,
 						key = key,
@@ -3454,6 +3478,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.1",
+			ru = {
+				"Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости",
+			},
+			en = {
+				"Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability",
+			},
+		},
 		{
 			ver = "1.4.0",
 			ru = {
