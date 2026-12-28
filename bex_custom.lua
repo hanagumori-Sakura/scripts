@@ -871,7 +871,7 @@ do
 	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
 	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c1}")
 	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys")
-	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f245}")
+	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f205}")
 	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
 
 	ui._lockable = {
