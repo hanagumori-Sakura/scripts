@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.2"
+local SCRIPT_VERSION = "1.3.3"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.3
+-- ru: Во время ульты Howling Mass без цели Bex теперь катится за курсором вместо остановки
+-- en: During Howling Mass without a target, Bex now rolls toward the cursor instead of standing still
 -- ver: 1.3.2
 -- ru: В форме Бесплотности (у себя или у врага) герой бегает за курсором и продолжает кастить комбо без автоатак
 -- en: While Ethereal (self or target), Bex follows the cursor and keeps casting combo without auto-attacking
@@ -2924,20 +2927,32 @@ local function handle_howling_mass(me, target, now)
 		if try_ult_spells(me, target, now, false, nil) then return true end
 	end
 
-	if target and now >= combat.next_move then
-		local aim = predict_pos(target, 0.25 + latency()) or Entity.GetAbsOrigin(target)
-		local dx, dy = aim.x - my_pos.x, aim.y - my_pos.y
-		local len = math.sqrt(dx * dx + dy * dy)
-		local roll_dest = aim
-		if len > 1 then
-			roll_dest = Vector(aim.x + (dx / len) * 220, aim.y + (dy / len) * 220, aim.z)
+	if now >= combat.next_move then
+		if target then
+			local aim = predict_pos(target, 0.25 + latency()) or Entity.GetAbsOrigin(target)
+			local dx, dy = aim.x - my_pos.x, aim.y - my_pos.y
+			local len = math.sqrt(dx * dx + dy * dy)
+			local roll_dest = aim
+			if len > 1 then
+				roll_dest = Vector(aim.x + (dx / len) * 220, aim.y + (dy / len) * 220, aim.z)
+			end
+			Player.PrepareUnitOrders(
+				player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, roll_dest,
+				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+				false, false, false, false, "bex_ult_roll", false
+			)
+			combat.next_move = now + 0.12
+		elseif ui.no_target_move:Get() == 1 and ui.move_to_cursor:Get() then
+			local cursor = Input.GetWorldCursorPos()
+			if cursor then
+				Player.PrepareUnitOrders(
+					player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, cursor,
+					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+					false, false, false, false, "bex_ult_cursor", false
+				)
+				combat.next_move = now + 0.12
+			end
 		end
-		Player.PrepareUnitOrders(
-			player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, roll_dest,
-			nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
-			false, false, false, false, "bex_ult_roll", false
-		)
-		combat.next_move = now + 0.12
 	end
 	return true
 end
@@ -3297,6 +3312,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.3",
+			ru = {
+				"Во время ульты Howling Mass без цели Bex теперь катится за курсором вместо остановки",
+			},
+			en = {
+				"During Howling Mass without a target, Bex now rolls toward the cursor instead of standing still",
+			},
+		},
 		{
 			ver = "1.3.2",
 			ru = {
