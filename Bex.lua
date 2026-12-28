@@ -4,9 +4,16 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.3.6"
+local SCRIPT_VERSION = "1.3.7"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.7
+-- ru: Усилена защита от взаимного сбития скиллов и предметов (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)
+-- ru: do_hit_and_run и атаки теперь ждут combat.next_order, добавлена единая проверка is_in_forced_motion
+-- ru: delay_order учитывает пинг для направленных предметов, а is_casting_phase проверяет также слоты предметов
+-- en: Strengthened anti-cancel protection between spells and items (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)
+-- en: do_hit_and_run and attacks now wait for combat.next_order, added unified is_in_forced_motion check
+-- en: delay_order accounts for latency on directional items and is_casting_phase also checks item slots
 -- ver: 1.3.6
 -- ru: Исправлен срыв Shriek of Shuggoth во время полёта от Hurricane Pike, Force Staff и Caduceus
 -- en: Fixed Shriek of Shuggoth canceling during Hurricane Pike, Force Staff, and Caduceus push movement
@@ -1402,6 +1409,7 @@ local combat = {
 	next_shriek_cast = 0,
 	shriek_guard_until = 0,
 	push_until = 0,
+	target_push_until = 0,
 	next_target_log = 0,
 	shriek_lost_at = nil,
 	engorge_until = 0,
@@ -1424,6 +1432,7 @@ local function clear_match()
 	combat.next_shriek_cast = 0
 	combat.shriek_guard_until = 0
 	combat.push_until = 0
+	combat.target_push_until = 0
 	combat.next_target_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_until = 0
@@ -2036,12 +2045,41 @@ local function get_item(me, name)
 	return NPC.GetItem(me, name, true)
 end
 
+local function has_modifier_fragment(unit, fragment)
+	local mods = NPC.GetModifiers(unit)
+	if not mods then return false end
+	for i = 1, #mods do
+		local name = Modifier.GetName(mods[i])
+		if name and name:find(fragment, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function is_in_forced_motion(me, now)
+	return now < combat.push_until
+		or has_modifier_fragment(me, "force_staff")
+		or has_modifier_fragment(me, "hurricane_pike_active")
+		or has_modifier_fragment(me, "caduceus")
+end
+
 local function is_casting_phase(me)
 	for idx = 0, 7 do
 		local ab = NPC.GetAbilityByIndex(me, idx)
 		if ab and Ability.IsInAbilityPhase(ab) then
 			return true
 		end
+	end
+	for slot = 0, 5 do
+		local item = NPC.GetItemByIndex(me, slot)
+		if item and Ability.IsInAbilityPhase(item) then
+			return true
+		end
+	end
+	local neutral = NPC.GetItemByIndex(me, 16)
+	if neutral and Ability.IsInAbilityPhase(neutral) then
+		return true
 	end
 	return false
 end
@@ -2087,7 +2125,12 @@ local function delay_order(now, ab, min_delay)
 		end
 	end
 	if cp <= 0.01 then
-		combat.next_order = now + 0.045
+		local beh = ab and (Ability.GetBehavior(ab, false) or 0) or 0
+		if (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0 then
+			combat.next_order = now + math.max(0.045, min_delay or 0.045)
+		else
+			combat.next_order = now + math.max(0.055, min_delay or 0.055) + lat
+		end
 	else
 		combat.next_order = now + math.max(min_delay or 0.08, cp + 0.04) + lat
 	end
@@ -2395,7 +2438,7 @@ local function try_blink(me, target, now)
 	local land = Vector(target_pos.x + (dx / len) * desired_dist, target_pos.y + (dy / len) * desired_dist, target_pos.z)
 	land = clamp_to_range(my_pos, land, 150, blink_range)
 	Ability.CastPosition(blink, land)
-	delay_order(now, blink, 0.08)
+	delay_order(now, blink, 0.12)
 	log("blink")
 	return true
 end
@@ -2490,7 +2533,7 @@ local function try_offensive_items(me, target, now)
 			if cast_tgt("item_heavens_halberd") then return true end
 		end
 		if cast_pos("item_fallen_sky", 1400) then return true end
-		if can_cc and cast_pos("item_meteor_hammer", 1000) then return true end
+		if can_cc and not is_in_forced_motion(me, now) and cast_pos("item_meteor_hammer", 1000) then return true end
 
 		for _, push_name in ipairs({ "item_hurricane_pike", "item_force_staff", "item_caduceus" }) do
 			if item_on(push_name) then
@@ -2499,9 +2542,10 @@ local function try_offensive_items(me, target, now)
 					local mode = ui.hurricane_mode:Get()
 					if mode == 0 then
 						if dist <= cast_range(me, push_item, 550) + 20 and cast_tgt(push_name) then
+							combat.target_push_until = now + 0.55
 							return true
 						end
-					elseif mode == 1 and dist >= 420 then
+					elseif mode == 1 and dist >= 420 and not is_in_forced_motion(me, now) then
 						local my_pos = Entity.GetAbsOrigin(me)
 						local t_pos = Entity.GetAbsOrigin(target)
 						local fwd = Entity.GetRotation(me):GetForward()
@@ -2592,18 +2636,6 @@ local function pick_grasp_unit(me, target, grasp, mode_override)
 		return me
 	end
 	return best
-end
-
-local function has_modifier_fragment(unit, fragment)
-	local mods = NPC.GetModifiers(unit)
-	if not mods then return false end
-	for i = 1, #mods do
-		local name = Modifier.GetName(mods[i])
-		if name and name:find(fragment, 1, true) then
-			return true
-		end
-	end
-	return false
 end
 
 local function is_in_howling_mass(me)
@@ -2756,7 +2788,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 
 	if id == "bex_cosmic_horrors" then
 		local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
-		if can_ability(me, cosmic) and not immune then
+		if can_ability(me, cosmic) and not immune and now >= combat.target_push_until then
 			local max_r = cast_range(me, cosmic, 900)
 			local min_r = special(cosmic, "min_range", 200)
 			if dist <= max_r + 120 then
@@ -2799,7 +2831,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					return true
 				end
 			else
-				if now < combat.push_until or has_modifier_fragment(me, "force_staff") or has_modifier_fragment(me, "hurricane_pike_active") or has_modifier_fragment(me, "caduceus") then
+				if is_in_forced_motion(me, now) or now < combat.target_push_until then
 					return false
 				end
 				local r = cast_range(me, shriek, 1100)
@@ -2894,12 +2926,15 @@ local function try_pull_escape_items(me, dest, now)
 	if cast_pos("item_fallen_sky", 1600, 350) then return true end
 
 	local fwd = Entity.GetRotation(me):GetForward()
-	if fwd and d_dest >= 250 then
+	if fwd and d_dest >= 250 and not is_in_forced_motion(me, now) then
 		local dx, dy = (dest.x - my_pos.x) / d_dest, (dest.y - my_pos.y) / d_dest
 		if (fwd.x * dx + fwd.y * dy) >= 0.82 then
-			if cast_self("item_hurricane_pike") then return true end
-			if cast_self("item_force_staff") then return true end
-			if cast_self("item_caduceus") then return true end
+			for _, push_name in ipairs({ "item_hurricane_pike", "item_force_staff", "item_caduceus" }) do
+				if cast_self(push_name) then
+					combat.push_until = now + 0.55
+					return true
+				end
+			end
 		end
 	end
 
@@ -2919,7 +2954,8 @@ local function handle_howling_mass(me, target, now)
 	local player = Players.GetLocal()
 	if not player then return true end
 	local my_pos = Entity.GetAbsOrigin(me)
-	local can_act = now >= combat.next_order and not NPC.IsStunned(me)
+	local busy = NPC.IsChannellingAbility(me) or is_casting_phase(me)
+	local can_act = now >= combat.next_order and not NPC.IsStunned(me) and not busy
 	local allow_reflect = ui.combo_in_reflect:Get() or not (target and NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS))
 
 	if is_engorging(me, now) then
@@ -2931,7 +2967,7 @@ local function handle_howling_mass(me, target, now)
 				if try_ult_spells(me, target, now, true, dest) then return true end
 			end
 		end
-		if now >= combat.next_move then
+		if not busy and now >= combat.next_move then
 			Player.PrepareUnitOrders(
 				player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, dest,
 				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
@@ -2948,7 +2984,7 @@ local function handle_howling_mass(me, target, now)
 		if try_ult_spells(me, target, now, false, nil) then return true end
 	end
 
-	if now >= combat.next_move then
+	if not busy and now >= combat.next_move then
 		if target then
 			local aim = predict_pos(target, 0.25 + latency()) or Entity.GetAbsOrigin(target)
 			local dx, dy = aim.x - my_pos.x, aim.y - my_pos.y
@@ -3068,7 +3104,7 @@ local function do_hit_and_run(me, target, now)
 	local atk_range = NPC.GetAttackRange(me) + NPC.GetAttackRangeBonus(me)
 	local dist = dist_entities(me, target)
 	if is_ethereal(me) or is_ethereal(target) then
-		if now >= combat.next_move then
+		if now >= combat.next_move and now >= combat.next_order then
 			local cursor = Input.GetWorldCursorPos()
 			if cursor then
 				local my_pos = Entity.GetAbsOrigin(me)
@@ -3091,7 +3127,7 @@ local function do_hit_and_run(me, target, now)
 	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
 
 	if pike_buff and ui.hurricane_mode:Get() == 0 then
-		if can_atk and now >= combat.next_attack then
+		if can_atk and now >= combat.next_attack and now >= combat.next_order then
 			Player.PrepareUnitOrders(
 				player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
 				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
@@ -3102,7 +3138,7 @@ local function do_hit_and_run(me, target, now)
 		return
 	end
 
-	if can_atk and now >= combat.next_attack and dist <= atk_range + 40 then
+	if can_atk and now >= combat.next_attack and now >= combat.next_order and dist <= atk_range + 40 then
 		Player.PrepareUnitOrders(
 			player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
 			nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
@@ -3334,6 +3370,19 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.7",
+			ru = {
+				"Усилена защита от взаимного сбития скиллов и предметов (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)",
+				"do_hit_and_run и атаки теперь ждут combat.next_order, добавлена единая проверка is_in_forced_motion",
+				"delay_order учитывает пинг для направленных предметов, а is_casting_phase проверяет также слоты предметов",
+			},
+			en = {
+				"Strengthened anti-cancel protection between spells and items (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)",
+				"do_hit_and_run and attacks now wait for combat.next_order, added unified is_in_forced_motion check",
+				"delay_order accounts for latency on directional items and is_casting_phase also checks item slots",
+			},
+		},
 		{
 			ver = "1.3.6",
 			ru = {
