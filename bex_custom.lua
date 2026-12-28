@@ -346,6 +346,8 @@ local localization = qLocalization.new({
 	en = {
 		bex_grp_hero = "Hero Settings",
 		bex_enable = "Enable",
+		bex_gear_enable = "Extra",
+		bex_combo_in_reflect = "Combo into damage return",
 		bex_combo_key = "Combo Key",
 		bex_bind_name = "Bex Combo",
 		bex_abilities = "Abilities",
@@ -414,7 +416,19 @@ local localization = qLocalization.new({
 		bex_target_mode_lowest = "Lowest HP enemy",
 		bex_search_radius = "Search radius",
 		bex_target_indicator = "Target indicator",
-		bex_ignore_illusions = "Ignore illusions",
+		bex_gear_target_ind = "Target indicator",
+		bex_target_ind_style = "Style",
+		bex_target_ind_off = "Disabled",
+		bex_target_ind_default = "Default",
+		bex_target_ind_beam = "Beam",
+		bex_target_ind_effect = "Target effect",
+		bex_target_eff_off = "Disabled",
+		bex_target_eff_complex = "Complex Scope",
+		bex_target_eff_arrows = "Arrows",
+		bex_target_eff_scope = "Scope",
+		bex_target_eff_dartboard = "Dartboard",
+		bex_target_eff_ninja = "Ninja",
+		bex_target_ind_color = "Particle color",
 		bex_debug = "Debug logs",
 
 		bex_grp_hnr = "Hit & Run",
@@ -442,6 +456,8 @@ local localization = qLocalization.new({
 	ru = {
 		bex_grp_hero = "Настройки героя",
 		bex_enable = "Включить",
+		bex_gear_enable = "Дополнительно",
+		bex_combo_in_reflect = "Комбо в возврат урона",
 		bex_combo_key = "Клавиша комбо",
 		bex_bind_name = "Bex Комбо",
 		bex_abilities = "Способности",
@@ -510,7 +526,19 @@ local localization = qLocalization.new({
 		bex_target_mode_lowest = "Меньше всего HP",
 		bex_search_radius = "Радиус поиска",
 		bex_target_indicator = "Индикатор цели",
-		bex_ignore_illusions = "Игнорировать иллюзии",
+		bex_gear_target_ind = "Индикатор цели",
+		bex_target_ind_style = "Стиль",
+		bex_target_ind_off = "Отключено",
+		bex_target_ind_default = "Стандарт",
+		bex_target_ind_beam = "Beam",
+		bex_target_ind_effect = "Эффект на цели",
+		bex_target_eff_off = "Отключено",
+		bex_target_eff_complex = "Complex Scope",
+		bex_target_eff_arrows = "Arrows",
+		bex_target_eff_scope = "Scope",
+		bex_target_eff_dartboard = "Dartboard",
+		bex_target_eff_ninja = "Ninja",
+		bex_target_ind_color = "Цвет партикла",
 		bex_debug = "Логи отладки",
 
 		bex_grp_hnr = "Hit & Run",
@@ -679,6 +707,9 @@ do
 	ui.extra_tab = extra_tab
 
 	ui.enabled = left:Switch("bex_enable", true, "\u{f00c}")
+	local g_enable = ui.enabled:Gear("bex_gear_enable")
+	ui.combo_in_reflect = g_enable:Switch("bex_combo_in_reflect", false, "\u{f3ed}")
+	ui.debug = g_enable:Switch("bex_debug", false, "\u{f188}")
 	ui.combo_key = left:Bind("bex_combo_key", Enum.ButtonCode.BUTTON_CODE_INVALID, "\u{e1c0}")
 	ui.combo_key:ShowInBindIsland(false)
 
@@ -800,12 +831,27 @@ do
 		"bex_target_mode_closest",
 		"bex_target_mode_lowest",
 	}, 0)
-	ui.target_mode:Icon("\u{f140}")
+	ui.target_mode:Icon("\u{e4bd}")
 	ui.search_radius = target_grp:Slider("bex_search_radius", 400, 2200, 900, "%d")
-	ui.search_radius:Icon("\u{f648}")
-	ui.target_indicator = target_grp:Switch("bex_target_indicator", true, "\u{f648}")
-	ui.ignore_illusions = target_grp:Switch("bex_ignore_illusions", true, "\u{f06e}")
-	ui.debug = target_grp:Switch("bex_debug", false, "\u{f188}")
+	ui.search_radius:Icon("\u{e024}")
+	ui.target_indicator = target_grp:Switch("bex_target_indicator", true, "\u{f649}")
+	local g_target_ind = ui.target_indicator:Gear("bex_gear_target_ind")
+	ui.target_ind_style = g_target_ind:Combo("bex_target_ind_style", {
+		"bex_target_ind_off",
+		"bex_target_ind_default",
+		"bex_target_ind_beam",
+	}, 2)
+	ui.target_ind_style:Icon("\u{f05b}")
+	ui.target_ind_effect = g_target_ind:Combo("bex_target_ind_effect", {
+		"bex_target_eff_off",
+		"bex_target_eff_complex",
+		"bex_target_eff_arrows",
+		"bex_target_eff_scope",
+		"bex_target_eff_dartboard",
+		"bex_target_eff_ninja",
+	}, 3)
+	ui.target_ind_effect:Icon("\u{f05b}")
+	ui.target_ind_color = g_target_ind:ColorPicker("bex_target_ind_color", Color(200, 108, 72, 255), "\u{f53f}")
 
 	ui.hit_and_run = hnr_grp:Switch("bex_hnr_enable", true, "\u{f554}")
 	ui.auto_attack = hnr_grp:Switch("bex_auto_attack", true, "\u{f71c}")
@@ -823,12 +869,13 @@ do
 
 	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f890}")
 	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
-	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e41f}")
+	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c0}")
 	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys")
 	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f245}")
 	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
 
 	ui._lockable = {
+		ui.combo_in_reflect, ui.debug,
 		ui.combo_key, ui.abilities,
 		lbl_spells, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
 		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
@@ -838,7 +885,8 @@ do
 		lbl_cond, ui.attack_invis, ui.smart_nullifier, ui.brick_mode, ui.use_in_stun,
 		ui.satanic_hp, ui.bloodstone_hp, ui.soul_ring_hp,
 		lbl_linken, ui.break_lotus, ui.linken,
-		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator, ui.ignore_illusions, ui.debug,
+		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
+		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
 		ui.show_ability_ind, ui.show_item_ind, lbl_hotkeys, ui.ind_lmb_toggle, ui.ind_mmb_toggle,
 	}
@@ -952,7 +1000,7 @@ local function cursor_target(me, ignore_illusions, max_cursor_dist)
 end
 
 local function select_target(me)
-	local ignore_ill = ui.ignore_illusions:Get()
+	local ignore_ill = true
 	local radius = ui.search_radius:Get()
 	local locked_style = ui.target_style:Get() == 1
 
@@ -997,17 +1045,20 @@ end
 
 local function update_target_particle(me, active_target)
 	if ui.enabled:Get() and ui.target_indicator:Get()
+		and ui.target_ind_style:Get() > 0
 		and ui.combo_key:IsDown()
 		and me and Entity.IsAlive(me)
 		and active_target and Entity.IsAlive(active_target)
 		and not Entity.IsDormant(active_target) then
+		local c = ui.target_ind_color:Get()
+		local cv = Vector(c.r, c.g, c.b)
 		if not state.target_particle then
 			state.target_particle = Particle.Create("particles/ui_mouseactions/range_finder_tower_aoe.vpcf")
 			Particle.SetControlPoint(state.target_particle, 3, Vector(260, 0, 0))
-			Particle.SetControlPoint(state.target_particle, 4, Vector(255, 30, 30))
-			Particle.SetControlPoint(state.target_particle, 5, Vector(255, 30, 30))
 			Particle.SetControlPoint(state.target_particle, 6, Vector(1, 0, 0))
 		end
+		Particle.SetControlPoint(state.target_particle, 4, cv)
+		Particle.SetControlPoint(state.target_particle, 5, cv)
 		local my_pos = Entity.GetAbsOrigin(me)
 		local target_pos = Entity.GetAbsOrigin(active_target)
 		Particle.SetControlPoint(state.target_particle, 0, target_pos)
