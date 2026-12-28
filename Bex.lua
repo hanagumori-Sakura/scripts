@@ -2507,16 +2507,31 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 	end
 
 	if id == "bex_shriek" then
-		if in_ult and engorging then return false end
 		local shriek = NPC.GetAbility(me, "bex_shriek")
 		if can_ability(me, shriek) and not immune then
-			local r = cast_range(me, shriek, 1100)
-			if dist <= r then
-				local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
-				Ability.CastPosition(shriek, aim)
-				delay_order(now, shriek, 0.25)
-				log(tag .. id)
-				return true
+			local beh = Ability.GetBehavior(shriek, false) or 0
+			local is_no_target = (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0
+			if is_no_target or in_ult then
+				local rad = special(shriek, "radial_blast_radius", 550)
+				if dist <= rad + 80 or #enemies_in_radius(me, my_pos, rad + 80, true) > 0 then
+					if is_no_target then
+						Ability.CastNoTarget(shriek)
+					else
+						Ability.CastPosition(shriek, target_pos)
+					end
+					delay_order(now, shriek, 0.2)
+					log(tag .. id)
+					return true
+				end
+			else
+				local r = cast_range(me, shriek, 1100)
+				if dist <= r then
+					local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
+					Ability.CastPosition(shriek, aim)
+					delay_order(now, shriek, 0.25)
+					log(tag .. id)
+					return true
+				end
 			end
 		end
 		return false
