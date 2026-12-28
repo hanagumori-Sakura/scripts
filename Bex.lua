@@ -9,7 +9,9 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- CHANGELOG_START
 -- ver: 1.4.3
 -- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP
+-- ru: В Условия предметов добавлен переключатель Использовать Refresher с gear-настройками (скиллы, предметы, мин. врагов, HP и мана)
 -- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP
+-- en: Added Use Refresher toggle with gear conditions in Items Conditions (spells, items, min enemies, HP, and mana)
 -- ver: 1.4.2
 -- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
 -- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
@@ -531,6 +533,14 @@ local localization = qLocalization.new({
 		bex_satanic_hp = "If HP lower than",
 		bex_bloodstone_hp = "If HP lower than",
 		bex_soul_ring_hp = "If HP bigger than",
+		bex_refresher_enable = "Use Refresher",
+		bex_gear_refresher = "Refresher Conditions",
+		bex_refresher_spells = "Spells on CD",
+		bex_refresher_items = "Items on CD",
+		bex_refresher_enemies = "Min enemies",
+		bex_refresher_hp = "If HP lower than",
+		bex_refresher_min_mana = "Min mana",
+		bex_tip_refresher = "Uses Refresher when all enabled spells and owned enabled items are on cooldown",
 
 		bex_lbl_linken = "Linken Breaker",
 		bex_gear_linken = "Linken Breaker",
@@ -717,6 +727,14 @@ local localization = qLocalization.new({
 		bex_satanic_hp = "Если HP меньше чем",
 		bex_bloodstone_hp = "Если HP меньше чем",
 		bex_soul_ring_hp = "Если HP больше чем",
+		bex_refresher_enable = "Использовать Refresher",
+		bex_gear_refresher = "Условия Refresher",
+		bex_refresher_spells = "Скиллы в КД",
+		bex_refresher_items = "Предметы в КД",
+		bex_refresher_enemies = "Мин. врагов",
+		bex_refresher_hp = "Если HP меньше чем",
+		bex_refresher_min_mana = "Мин. мана",
+		bex_tip_refresher = "Жмёт Refresher, когда все отмеченные скиллы и купленные предметы находятся в КД",
 
 		bex_lbl_linken = "Сбитие Linken",
 		bex_gear_linken = "Сбитие Linken",
@@ -1199,6 +1217,31 @@ do
 	ui.bloodstone_hp:Image(item_icon("item_bloodstone"))
 	ui.soul_ring_hp = g_cond:Slider("bex_soul_ring_hp", 1, 100, 30, "%d%%")
 	ui.soul_ring_hp:Image(item_icon("item_soul_ring"))
+	ui.refresher_enable = g_cond:Switch("bex_refresher_enable", false)
+	ui.refresher_enable:Image(item_icon("item_refresher"))
+	ui.refresher_enable:ToolTip("bex_tip_refresher")
+	local g_refresher = ui.refresher_enable:Gear("bex_gear_refresher")
+	ui.refresher_spells = g_refresher:MultiSelect("bex_refresher_spells", {
+		{ "bex_howling_mass", ability_icon("bex_howling_mass"), true },
+		{ "bex_cosmic_horrors", ability_icon("bex_cosmic_horrors"), true },
+		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), false },
+		{ "bex_shriek", ability_icon("bex_shriek"), false },
+	}, true)
+	ui.refresher_spells:Icon("\u{f890}")
+	ui.refresher_items = g_refresher:MultiSelect("bex_refresher_items", {
+		{ "item_black_king_bar", item_icon("item_black_king_bar"), false },
+		{ "item_sheepstick", item_icon("item_sheepstick"), false },
+		{ "item_ethereal_blade", item_icon("item_ethereal_blade"), false },
+		{ "item_bloodthorn", item_icon("item_bloodthorn"), false },
+		{ "item_starforge", item_icon("item_starforge"), false },
+	}, true)
+	ui.refresher_items:Icon("\u{e196}")
+	ui.refresher_enemies = g_refresher:Slider("bex_refresher_enemies", 1, 5, 1, "%d")
+	ui.refresher_enemies:Icon("\u{f0c0}")
+	ui.refresher_hp = g_refresher:Slider("bex_refresher_hp", 0, 100, 100, "%d%%")
+	ui.refresher_hp:Icon("\u{f004}")
+	ui.refresher_min_mana = g_refresher:Slider("bex_refresher_min_mana", 0, 100, 25, "%d%%")
+	ui.refresher_min_mana:Icon("\u{f0e7}")
 
 	local lbl_linken = right:Label("bex_lbl_linken", "\u{f09c}")
 	lbl_linken:Image(item_icon("item_sphere"))
@@ -1343,6 +1386,7 @@ do
 		ui.team_glimmer_hp, ui.team_solar_hp, ui.team_lotus, ui.team_locket_hp,
 		lbl_cond, ui.attack_invis, ui.smart_nullifier, ui.brick_mode, ui.use_in_stun,
 		ui.satanic_hp, ui.bloodstone_hp, ui.soul_ring_hp,
+		ui.refresher_enable, ui.refresher_spells, ui.refresher_items, ui.refresher_enemies, ui.refresher_hp, ui.refresher_min_mana,
 		lbl_linken, ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
@@ -2501,11 +2545,37 @@ local function try_team_and_hp_items(me, target, now)
 		if cast_nt("item_berserkers_sabatons") then return true end
 	end
 
-	if item_on("item_refresher") and target and dist_entities(me, target) <= 900 then
-		local ult = NPC.GetAbility(me, "bex_howling_mass")
-		local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
-		if ult and Ability.GetLevel(ult) > 0 and not can_ability(me, ult)
-			and (not cosmic or not can_ability(me, cosmic)) then
+	if ui.refresher_enable:Get() and item_on("item_refresher") and target
+		and mp >= ui.refresher_min_mana:Get()
+		and hp <= ui.refresher_hp:Get()
+		and #enemies_in_radius(me, my_pos, 900, true) >= ui.refresher_enemies:Get() then
+		local req_spells = ui.refresher_spells:ListEnabled()
+		local req_items = ui.refresher_items:ListEnabled()
+		local tracked = 0
+		local all_on_cd = true
+		for i = 1, #req_spells do
+			local ab = NPC.GetAbility(me, req_spells[i])
+			if ab and Ability.GetLevel(ab) > 0 then
+				tracked = tracked + 1
+				if Ability.IsReady(ab) then
+					all_on_cd = false
+					break
+				end
+			end
+		end
+		if all_on_cd then
+			for i = 1, #req_items do
+				local it = get_item(me, req_items[i])
+				if it then
+					tracked = tracked + 1
+					if Ability.IsReady(it) then
+						all_on_cd = false
+						break
+					end
+				end
+			end
+		end
+		if tracked > 0 and all_on_cd then
 			if cast_nt("item_refresher") then return true end
 		end
 	end
@@ -3581,9 +3651,11 @@ local updater = {
 			ver = "1.4.3",
 			ru = {
 				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP",
+				"В Условия предметов добавлен переключатель Использовать Refresher с gear-настройками (скиллы, предметы, мин. врагов, HP и мана)",
 			},
 			en = {
 				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP",
+				"Added Use Refresher toggle with gear conditions in Items Conditions (spells, items, min enemies, HP, and mana)",
 			},
 		},
 		{
