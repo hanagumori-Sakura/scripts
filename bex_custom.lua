@@ -353,6 +353,8 @@ local localization = qLocalization.new({
 		bex_abilities = "Abilities",
 		bex_lbl_spells = "Ability Settings",
 		bex_gear_spells = "Ability Settings",
+		bex_order_normal = "Outside ultimate",
+		bex_order_ult = "During ultimate",
 		bex_cosmic_predict = "Predict Cosmic Horrors",
 		bex_grasp_target = "Eldritch Grasp target",
 		bex_grasp_nearest_unit = "Nearest unit",
@@ -499,6 +501,8 @@ local localization = qLocalization.new({
 		bex_tip_kiting = "Steps away during attack cooldown\ninstead of closing in on the target",
 		bex_tip_ability_ind = "Draws On/Off pills over Bex ability icons\non the HUD",
 		bex_tip_item_ind = "Draws On/Off pills over inventory\nand neutral item slots on the HUD",
+		bex_tip_order_normal = "Spell order and toggles outside Howling Mass;\ndrag icons to reorder priority",
+		bex_tip_order_ult = "Spell order and toggles during Howling Mass;\ndrag icons to reorder priority",
 	},
 	ru = {
 		bex_grp_hero = "Настройки героя",
@@ -510,6 +514,8 @@ local localization = qLocalization.new({
 		bex_abilities = "Способности",
 		bex_lbl_spells = "Настройки способностей",
 		bex_gear_spells = "Настройки способностей",
+		bex_order_normal = "Вне ульты",
+		bex_order_ult = "Во время ульты",
 		bex_cosmic_predict = "Предикт Cosmic Horrors",
 		bex_grasp_target = "Цель Eldritch Grasp",
 		bex_grasp_nearest_unit = "Ближайший юнит",
@@ -656,6 +662,8 @@ local localization = qLocalization.new({
 		bex_tip_kiting = "Отходит назад на перезарядке атаки\nвместо сближения с целью",
 		bex_tip_ability_ind = "Рисует плашки Вкл/Выкл поверх иконок\nспособностей Bex на HUD",
 		bex_tip_item_ind = "Рисует плашки Вкл/Выкл поверх слотов\nинвентаря и нейтрального предмета",
+		bex_tip_order_normal = "Порядок и включение скиллов вне Howling Mass;\nперетаскивайте иконки для смены приоритета",
+		bex_tip_order_ult = "Порядок и включение скиллов во время Howling Mass;\nперетаскивайте иконки для смены приоритета",
 	},
 })
 
@@ -854,6 +862,28 @@ do
 
 	local lbl_spells = left:Label("bex_lbl_spells", "\u{f890}")
 	local g_spells = lbl_spells:Gear("bex_gear_spells")
+	ui.order_normal = g_spells:MultiSelect("bex_order_normal", {
+		{ "bex_tendril", ability_icon("bex_tendril"), true },
+		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
+		{ "bex_cosmic_horrors", ability_icon("bex_cosmic_horrors"), true },
+		{ "bex_shriek", ability_icon("bex_shriek"), true },
+		{ "bex_howling_mass", ability_icon("bex_howling_mass"), true },
+	}, true)
+	ui.order_normal:ToolTip("bex_tip_order_normal")
+	ui.order_normal:Icon("\u{f890}")
+	ui.order_normal:DragAllowed(true)
+
+	ui.order_ult = g_spells:MultiSelect("bex_order_ult", {
+		{ "bex_engorge", ability_icon("bex_engorge"), true },
+		{ "bex_tendril", ability_icon("bex_tendril"), true },
+		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
+		{ "bex_cosmic_horrors", ability_icon("bex_cosmic_horrors"), true },
+		{ "bex_shriek", ability_icon("bex_shriek"), true },
+	}, true)
+	ui.order_ult:ToolTip("bex_tip_order_ult")
+	ui.order_ult:Icon("\u{f890}")
+	ui.order_ult:DragAllowed(true)
+
 	ui.cosmic_predict = g_spells:Switch("bex_cosmic_predict", true, "\u{f05b}")
 	ui.cosmic_predict:ToolTip("bex_tip_cosmic_predict")
 	ui.cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
@@ -1076,7 +1106,7 @@ do
 	ui._lockable = {
 		ui.combo_in_reflect, ui.debug,
 		ui.combo_key, ui.abilities,
-		lbl_spells, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
+		lbl_spells, ui.order_normal, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
 		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
 		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
 		ui.distance_from_target, ui.hurricane_mode,
@@ -2248,75 +2278,130 @@ local function find_pull_destination(me)
 	return best_ally or fountain
 end
 
-local function try_ult_spells(me, target, now, engorging, pull_dest)
-	if NPC.IsSilenced(me) or not target then return false end
+local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_dest)
+	if not spell_on(id) then return false end
 	local my_pos = Entity.GetAbsOrigin(me)
 	local target_pos = Entity.GetAbsOrigin(target)
 	local dist = dist_entities(me, target)
 	local immune = is_immune(target)
+	local tag = in_ult and "ult cast: " or "cast: "
 
-	local tendril = NPC.GetAbility(me, "bex_tendril")
-	if spell_on("bex_tendril") and can_ability(me, tendril) and not immune then
-		local r = cast_range(me, tendril, 900)
-		local anchor_pos = engorging and (pull_dest or my_pos) or target_pos
-		if dist_xy(my_pos.x, my_pos.y, anchor_pos.x, anchor_pos.y) <= r + 150
-			and #enemies_in_radius(me, engorging and my_pos or target_pos, 800, true) >= ui.tendril_enemies:Get() then
-			local place = clamp_to_range(my_pos, engorging and anchor_pos or (predict_pos(target, 0.3 + latency()) or target_pos), 150, r)
-			Ability.CastPosition(tendril, place)
-			delay_order(now, tendril, 0.15)
-			log("ult cast: bex_tendril")
-			return true
+	if id == "bex_engorge" then
+		if engorging then return false end
+		local engorge = NPC.GetAbility(me, "bex_engorge")
+		if can_ability(me, engorge) then
+			local r = special(engorge, "radius", 350)
+			if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
+				Ability.CastNoTarget(engorge)
+				combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
+				delay_order(now, engorge, 0.15)
+				log(tag .. id)
+				return true
+			end
 		end
+		return false
 	end
 
-	local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
-	if spell_on("bex_eldritch_grasp") and can_ability(me, grasp) and not immune then
-		if not NPC.HasModifier(target, "modifier_bex_eldritch_grasp") then
+	if id == "bex_howling_mass" then
+		if in_ult then return false end
+		local ult = NPC.GetAbility(me, "bex_howling_mass")
+		if can_ability(me, ult) then
+			local hp_ok = hp_percent(me) <= ui.ult_hp:Get()
+			local enemies_ok = #enemies_in_radius(me, my_pos, 800, true) >= ui.ult_enemies:Get()
+			if hp_ok or enemies_ok then
+				Ability.CastNoTarget(ult)
+				delay_order(now, ult, 0.35)
+				log(tag .. id)
+				return true
+			end
+		end
+		return false
+	end
+
+	if id == "bex_tendril" then
+		local tendril = NPC.GetAbility(me, "bex_tendril")
+		if can_ability(me, tendril) and not immune then
+			local r = cast_range(me, tendril, 900)
+			local anchor_pos = (in_ult and engorging) and (pull_dest or my_pos) or target_pos
+			local count_pos = (in_ult and engorging) and my_pos or target_pos
+			if dist_xy(my_pos.x, my_pos.y, anchor_pos.x, anchor_pos.y) <= r + 150
+				and #enemies_in_radius(me, count_pos, 800, true) >= ui.tendril_enemies:Get() then
+				local target_pt = (in_ult and engorging) and anchor_pos or (predict_pos(target, 0.3 + latency()) or target_pos)
+				local place = clamp_to_range(my_pos, target_pt, 150, r)
+				Ability.CastPosition(tendril, place)
+				delay_order(now, tendril, in_ult and 0.15 or 0.18)
+				log(tag .. id)
+				return true
+			end
+		end
+		return false
+	end
+
+	if id == "bex_eldritch_grasp" then
+		local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
+		if can_ability(me, grasp) and not immune and not NPC.HasModifier(target, "modifier_bex_eldritch_grasp") then
 			local anchor = pick_grasp_unit(me, target, grasp)
 			if anchor then
 				Ability.CastTarget(grasp, anchor)
 				delay_order(now, grasp, 0.08)
-				log("ult cast: bex_eldritch_grasp")
+				log(tag .. id)
 				return true
 			end
 		end
+		return false
 	end
 
-	local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
-	if spell_on("bex_cosmic_horrors") and can_ability(me, cosmic) and not immune then
-		local max_r = cast_range(me, cosmic, 900)
-		local min_r = special(cosmic, "min_range", 200)
-		if dist <= max_r + 120 then
-			local cast_pos = target_pos
-			if engorging then
-				cast_pos = pull_dest or my_pos
-			elseif ui.cosmic_predict:Get() then
-				local travel = special(cosmic, "projectile_travel_time", 0.75)
-				local cp = Ability.GetCastPoint(cosmic, true) or 0.3
-				cast_pos = predict_pos(target, travel + cp + latency()) or target_pos
+	if id == "bex_cosmic_horrors" then
+		local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
+		if can_ability(me, cosmic) and not immune then
+			local max_r = cast_range(me, cosmic, 900)
+			local min_r = special(cosmic, "min_range", 200)
+			if dist <= max_r + 120 then
+				local cast_pos = target_pos
+				if in_ult and engorging then
+					cast_pos = pull_dest or my_pos
+				elseif ui.cosmic_predict:Get() then
+					local travel = special(cosmic, "projectile_travel_time", 0.75)
+					local cp = Ability.GetCastPoint(cosmic, true) or 0.3
+					cast_pos = predict_pos(target, travel + cp + latency()) or target_pos
+				end
+				cast_pos = clamp_to_range(my_pos, cast_pos, min_r, max_r)
+				Ability.CastPosition(cosmic, cast_pos)
+				delay_order(now, cosmic, in_ult and 0.15 or 0.18)
+				log(tag .. id)
+				return true
 			end
-			cast_pos = clamp_to_range(my_pos, cast_pos, min_r, max_r)
-			Ability.CastPosition(cosmic, cast_pos)
-			delay_order(now, cosmic, 0.15)
-			log("ult cast: bex_cosmic_horrors")
-			return true
 		end
+		return false
 	end
 
-	if not engorging then
+	if id == "bex_shriek" then
+		if in_ult and engorging then return false end
 		local shriek = NPC.GetAbility(me, "bex_shriek")
-		if spell_on("bex_shriek") and can_ability(me, shriek) and not immune then
+		if can_ability(me, shriek) and not immune then
 			local r = cast_range(me, shriek, 1100)
 			if dist <= r then
 				local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
 				Ability.CastPosition(shriek, aim)
 				delay_order(now, shriek, 0.25)
-				log("ult cast: bex_shriek")
+				log(tag .. id)
 				return true
 			end
 		end
+		return false
 	end
 
+	return false
+end
+
+local function try_ult_spells(me, target, now, engorging, pull_dest)
+	if NPC.IsSilenced(me) or not target then return false end
+	local order = ui.order_ult:ListEnabled()
+	for i = 1, #order do
+		if cast_spell_by_id(me, target, now, order[i], true, engorging, pull_dest) then
+			return true
+		end
+	end
 	return false
 end
 
@@ -2345,23 +2430,10 @@ local function handle_howling_mass(me, target, now)
 		return true
 	end
 
-	if can_act then
-		local engorge = NPC.GetAbility(me, "bex_engorge")
-		if spell_on("bex_engorge") and can_ability(me, engorge) then
-			local r = special(engorge, "radius", 350)
-			if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
-				Ability.CastNoTarget(engorge)
-				combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
-				delay_order(now, engorge, 0.15)
-				log("cast: bex_engorge")
-				return true
-			end
-		end
-		if allow_reflect and target then
-			if try_team_and_hp_items(me, target, now) then return true end
-			if try_offensive_items(me, target, now) then return true end
-			if try_ult_spells(me, target, now, false, nil) then return true end
-		end
+	if can_act and allow_reflect and target then
+		if try_team_and_hp_items(me, target, now) then return true end
+		if try_offensive_items(me, target, now) then return true end
+		if try_ult_spells(me, target, now, false, nil) then return true end
 	end
 
 	if target and now >= combat.next_move then
@@ -2384,91 +2456,12 @@ end
 
 local function try_bex_abilities(me, target, now)
 	if NPC.IsSilenced(me) then return false end
-	local my_pos = Entity.GetAbsOrigin(me)
-	local target_pos = Entity.GetAbsOrigin(target)
-	local dist = dist_entities(me, target)
-	local immune = is_immune(target)
-
-	local engorge = NPC.GetAbility(me, "bex_engorge")
-	if spell_on("bex_engorge") and can_ability(me, engorge) then
-		local r = special(engorge, "radius", 350)
-		if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
-			Ability.CastNoTarget(engorge)
-			combat.engorge_until = now + special(engorge, "engorge_duration", 2.0) + 0.3
-			delay_order(now, engorge, 0.15)
-			log("cast: bex_engorge")
+	local order = ui.order_normal:ListEnabled()
+	for i = 1, #order do
+		if cast_spell_by_id(me, target, now, order[i], false, false, nil) then
 			return true
 		end
 	end
-
-	local ult = NPC.GetAbility(me, "bex_howling_mass")
-	if spell_on("bex_howling_mass") and can_ability(me, ult) then
-		local hp_ok = hp_percent(me) <= ui.ult_hp:Get()
-		local enemies_ok = #enemies_in_radius(me, my_pos, 800, true) >= ui.ult_enemies:Get()
-		if hp_ok or enemies_ok then
-			Ability.CastNoTarget(ult)
-			delay_order(now, ult, 0.35)
-			log("cast: bex_howling_mass")
-			return true
-		end
-	end
-
-	local tendril = NPC.GetAbility(me, "bex_tendril")
-	if spell_on("bex_tendril") and can_ability(me, tendril) and not immune then
-		local r = cast_range(me, tendril, 900)
-		if dist <= r + 150 and #enemies_in_radius(me, target_pos, 800, true) >= ui.tendril_enemies:Get() then
-			local place = clamp_to_range(my_pos, predict_pos(target, 0.3 + latency()) or target_pos, 150, r)
-			Ability.CastPosition(tendril, place)
-			delay_order(now, tendril, 0.18)
-			log("cast: bex_tendril")
-			return true
-		end
-	end
-
-	local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
-	if spell_on("bex_eldritch_grasp") and can_ability(me, grasp) and not immune then
-		if not NPC.HasModifier(target, "modifier_bex_eldritch_grasp") then
-			local anchor = pick_grasp_unit(me, target, grasp)
-			if anchor then
-				Ability.CastTarget(grasp, anchor)
-				delay_order(now, grasp, 0.08)
-				log("cast: bex_eldritch_grasp")
-				return true
-			end
-		end
-	end
-
-	local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
-	if spell_on("bex_cosmic_horrors") and can_ability(me, cosmic) and not immune then
-		local max_r = cast_range(me, cosmic, 900)
-		local min_r = special(cosmic, "min_range", 200)
-		if dist <= max_r + 120 then
-			local cast_pos = target_pos
-			if ui.cosmic_predict:Get() then
-				local travel = special(cosmic, "projectile_travel_time", 0.75)
-				local cp = Ability.GetCastPoint(cosmic, true) or 0.3
-				cast_pos = predict_pos(target, travel + cp + latency()) or target_pos
-			end
-			cast_pos = clamp_to_range(my_pos, cast_pos, min_r, max_r)
-			Ability.CastPosition(cosmic, cast_pos)
-			delay_order(now, cosmic, 0.18)
-			log("cast: bex_cosmic_horrors")
-			return true
-		end
-	end
-
-	local shriek = NPC.GetAbility(me, "bex_shriek")
-	if spell_on("bex_shriek") and can_ability(me, shriek) and not immune then
-		local r = cast_range(me, shriek, 1100)
-		if dist <= r then
-			local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
-			Ability.CastPosition(shriek, aim)
-			delay_order(now, shriek, 0.25)
-			log("cast: bex_shriek")
-			return true
-		end
-	end
-
 	return false
 end
 
