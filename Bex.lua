@@ -4,9 +4,18 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.2.0"
+local SCRIPT_VERSION = "1.3.0"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.3.0
+-- ru: Добавлены Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher
+-- ru: Ускорено комбо: мгновенная связка предметов без пауз через персональный анти-спам combat.item_cd
+-- ru: Добавлена защита от отмены кастпойнта через Ability.IsInAbilityPhase
+-- ru: Caduceus и Force Staff поддержаны в Linken Breaker, режиме оттолкнуть/догнать и при выносе в Engorge
+-- en: Added Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher
+-- en: Faster combo chaining with per-item anti-spam combat.item_cd instead of stalling the whole combo
+-- en: Added cast-point cancellation protection via Ability.IsInAbilityPhase
+-- en: Supported Caduceus and Force Staff in Linken Breaker, push/chase modes, and Engorge pull escape
 -- ver: 1.2.0
 -- ru: Исправлен Hurricane Pike: в режиме Оттолкнуть тратит все заряды атак без сближения, в Догнать толкает себя к цели
 -- ru: Контроллер юнитов теперь ведёт всех подконтрольных юнитов к курсору, если цели нет
@@ -784,6 +793,7 @@ local DEFAULT_ITEMS = {
 	important = {
 		"item_black_king_bar", "item_sheepstick", "item_nullifier", "item_abyssal_blade",
 		"item_orchid", "item_bloodthorn", "item_satanic", "item_blink", "item_fallen_sky",
+		"item_cyclone", "item_wind_waker",
 	},
 	semi = {
 		"item_bloodstone", "item_heavens_halberd", "item_shivas_guard", "item_gungir",
@@ -795,12 +805,15 @@ local DEFAULT_ITEMS = {
 		"item_mask_of_madness", "item_phase_boots", "item_blade_mail", "item_starforge",
 		"item_invis_sword", "item_silver_edge", "item_berserkers_sabatons",
 		"item_meteor_hammer", "item_mjollnir", "item_blood_grenade", "item_bloodslinger",
+		"item_refresher", "item_ghost",
 	},
 	extra = {
-		"item_soul_ring", "item_hurricane_pike", "item_ancient_janggo",
-		"item_boots_of_bearing", "item_solar_crest", "item_crimson_guard", "item_pipe",
+		"item_soul_ring", "item_hurricane_pike", "item_force_staff", "item_caduceus",
+		"item_ancient_janggo", "item_boots_of_bearing", "item_solar_crest", "item_pavise",
+		"item_glimmer_cape", "item_lotus_orb", "item_crimson_guard", "item_pipe",
 		"item_mekansm", "item_urn_of_shadows", "item_spirit_vessel",
-		"item_essence_distiller", "item_guardian_greaves",
+		"item_essence_distiller", "item_guardian_greaves", "item_holy_locket",
+		"item_magic_wand", "item_magic_stick", "item_faerie_fire",
 	},
 	neutral = {
 		"item_jidi_pollen_bag", "item_polliwog_charm", "item_riftshadow_prism",
@@ -809,10 +822,11 @@ local DEFAULT_ITEMS = {
 		"item_idol_of_screeauk",
 	},
 	breakers = {
-		"item_diffusal_blade", "item_disperser", "item_hurricane_pike", "item_rod_of_atos",
-		"item_gungir", "item_dagon", "item_ethereal_blade", "item_harpoon",
-		"item_heavens_halberd", "item_cyclone", "item_wind_waker", "item_orchid",
-		"item_nullifier", "item_sheepstick", "item_bloodthorn", "item_abyssal_blade",
+		"item_diffusal_blade", "item_disperser", "item_hurricane_pike", "item_force_staff",
+		"item_caduceus", "item_rod_of_atos", "item_gungir", "item_dagon",
+		"item_ethereal_blade", "item_harpoon", "item_heavens_halberd", "item_cyclone",
+		"item_wind_waker", "item_orchid", "item_nullifier", "item_sheepstick",
+		"item_bloodthorn", "item_abyssal_blade",
 	},
 }
 
@@ -820,6 +834,8 @@ local DEFAULT_OFF = {
 	item_black_king_bar = true,
 	item_blink = true,
 	item_fallen_sky = true,
+	item_cyclone = true,
+	item_wind_waker = true,
 	item_manta = true,
 	item_armlet = true,
 	item_mask_of_madness = true,
@@ -827,7 +843,11 @@ local DEFAULT_OFF = {
 	item_invis_sword = true,
 	item_silver_edge = true,
 	item_berserkers_sabatons = true,
+	item_refresher = true,
+	item_ghost = true,
 	item_hurricane_pike = true,
+	item_force_staff = true,
+	item_caduceus = true,
 	item_ancient_janggo = true,
 	item_urn_of_shadows = true,
 	item_spirit_vessel = true,
@@ -1364,6 +1384,7 @@ local combat = {
 	engorge_cached = false,
 	fountain_pos = nil,
 	unit_cd = {},
+	item_cd = {},
 }
 
 local function clear_match()
@@ -1383,6 +1404,7 @@ local function clear_match()
 	combat.engorge_cached = false
 	combat.fountain_pos = nil
 	combat.unit_cd = {}
+	combat.item_cd = {}
 	state.hero = nil
 	state.target = nil
 	state.swallow_key = nil
@@ -1890,6 +1912,8 @@ local BREAKER_SPEC = {
 	item_diffusal_blade = { pierce = false, mode = "target" },
 	item_disperser = { pierce = false, mode = "target" },
 	item_hurricane_pike = { pierce = false, mode = "target" },
+	item_force_staff = { pierce = false, mode = "target" },
+	item_caduceus = { pierce = false, mode = "target" },
 	item_rod_of_atos = { pierce = false, mode = "target" },
 	item_gungir = { pierce = false, mode = "position" },
 	item_dagon = { pierce = false, mode = "target" },
@@ -1972,13 +1996,31 @@ local function get_item(me, name)
 	return NPC.GetItem(me, name, true)
 end
 
+local function is_casting_phase(me)
+	for idx = 0, 7 do
+		local ab = NPC.GetAbilityByIndex(me, idx)
+		if ab and Ability.IsInAbilityPhase(ab) then
+			return true
+		end
+	end
+	return false
+end
+
 local function can_ability(me, ab)
 	if not ab or Ability.IsHidden(ab) or Ability.GetLevel(ab) <= 0 then return false end
+	local name = Ability.GetName(ab)
+	if name and GameRules.GetGameTime() < (combat.item_cd[name] or 0) then
+		return false
+	end
 	return Ability.IsCastable(ab, NPC.GetMana(me))
 end
 
 local function can_item(me, item)
 	if not item then return false end
+	local name = Ability.GetName(item)
+	if name and GameRules.GetGameTime() < (combat.item_cd[name] or 0) then
+		return false
+	end
 	return Ability.IsCastable(item, NPC.GetMana(me))
 end
 
@@ -1997,8 +2039,18 @@ end
 
 local function delay_order(now, ab, min_delay)
 	local cp = ab and Ability.GetCastPoint(ab, true) or 0
-	local base = math.max(min_delay or 0.12, cp + 0.08)
-	combat.next_order = now + base + latency()
+	local lat = latency()
+	if ab then
+		local name = Ability.GetName(ab)
+		if name then
+			combat.item_cd[name] = now + math.max(0.42, cp + 0.35) + lat
+		end
+	end
+	if cp <= 0.01 then
+		combat.next_order = now + 0.045
+	else
+		combat.next_order = now + math.max(min_delay or 0.08, cp + 0.04) + lat
+	end
 end
 
 local function enemies_in_radius(me, pos, radius, ignore_ill)
@@ -2396,26 +2448,28 @@ local function try_offensive_items(me, target, now)
 		if cast_pos("item_fallen_sky", 1400) then return true end
 		if can_cc and cast_pos("item_meteor_hammer", 1000) then return true end
 
-		if item_on("item_hurricane_pike") then
-			local pike = get_item(me, "item_hurricane_pike")
-			if can_item(me, pike) then
-				local mode = ui.hurricane_mode:Get()
-				if mode == 0 then
-					if dist <= cast_range(me, pike, 450) + 20 and cast_tgt("item_hurricane_pike") then
-						return true
-					end
-				elseif mode == 1 and dist >= 420 then
-					local my_pos = Entity.GetAbsOrigin(me)
-					local t_pos = Entity.GetAbsOrigin(target)
-					local fwd = Entity.GetRotation(me):GetForward()
-					if fwd then
-						local dx, dy = t_pos.x - my_pos.x, t_pos.y - my_pos.y
-						local len = math.sqrt(dx * dx + dy * dy)
-						if len > 1 and (fwd.x * (dx / len) + fwd.y * (dy / len)) >= 0.78 then
-							Ability.CastTarget(pike, me)
-							delay_order(now, pike, 0.08)
-							log("item: item_hurricane_pike (chase)")
+		for _, push_name in ipairs({ "item_hurricane_pike", "item_force_staff", "item_caduceus" }) do
+			if item_on(push_name) then
+				local push_item = get_item(me, push_name)
+				if can_item(me, push_item) then
+					local mode = ui.hurricane_mode:Get()
+					if mode == 0 then
+						if dist <= cast_range(me, push_item, 550) + 20 and cast_tgt(push_name) then
 							return true
+						end
+					elseif mode == 1 and dist >= 420 then
+						local my_pos = Entity.GetAbsOrigin(me)
+						local t_pos = Entity.GetAbsOrigin(target)
+						local fwd = Entity.GetRotation(me):GetForward()
+						if fwd then
+							local dx, dy = t_pos.x - my_pos.x, t_pos.y - my_pos.y
+							local len = math.sqrt(dx * dx + dy * dy)
+							if len > 1 and (fwd.x * (dx / len) + fwd.y * (dy / len)) >= 0.78 then
+								Ability.CastTarget(push_item, me)
+								delay_order(now, push_item, 0.06)
+								log("item: " .. push_name .. " (chase)")
+								return true
+							end
 						end
 					end
 				end
@@ -2794,6 +2848,7 @@ local function try_pull_escape_items(me, dest, now)
 		if (fwd.x * dx + fwd.y * dy) >= 0.82 then
 			if cast_self("item_hurricane_pike") then return true end
 			if cast_self("item_force_staff") then return true end
+			if cast_self("item_caduceus") then return true end
 		end
 	end
 
@@ -3176,14 +3231,16 @@ local function run_combo(me, target, now)
 		return
 	end
 
-	if now >= combat.next_order and not NPC.IsChannellingAbility(me) and not NPC.IsStunned(me) then
+	if now >= combat.next_order and not NPC.IsChannellingAbility(me) and not is_casting_phase(me) and not NPC.IsStunned(me) then
 		if try_blink(me, target, now) then return end
 		if try_team_and_hp_items(me, target, now) then return end
 		if try_offensive_items(me, target, now) then return end
 		if try_bex_abilities(me, target, now) then return end
 	end
 
-	do_hit_and_run(me, target, now)
+	if not is_casting_phase(me) then
+		do_hit_and_run(me, target, now)
+	end
 end
 
 local updater = {
@@ -3193,6 +3250,21 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.3.0",
+			ru = {
+				"Добавлены Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher",
+				"Ускорено комбо: мгновенная связка предметов без пауз через персональный анти-спам combat.item_cd",
+				"Добавлена защита от отмены кастпойнта через Ability.IsInAbilityPhase",
+				"Caduceus и Force Staff поддержаны в Linken Breaker, режиме оттолкнуть/догнать и при выносе в Engorge",
+			},
+			en = {
+				"Added Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher",
+				"Faster combo chaining with per-item anti-spam combat.item_cd instead of stalling the whole combo",
+				"Added cast-point cancellation protection via Ability.IsInAbilityPhase",
+				"Supported Caduceus and Force Staff in Linken Breaker, push/chase modes, and Engorge pull escape",
+			},
+		},
 		{
 			ver = "1.2.0",
 			ru = {
