@@ -2330,7 +2330,7 @@ function renderer.draw_volume_strip(x, cy, w, scale, alpha_mul, ar, ag, ab)
 	end
 end
 
-function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, top_text, sub_text, is_hint)
+function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, top_text, sub_text, is_hint, mx, my)
 	local cy = py + ph / 2
 	if anim.vol_alpha > 0.02 then
 		local pad_v = 12 * scale
@@ -2360,6 +2360,34 @@ function renderer.draw_compact(px, py, pw, ph, scale, alpha_mul, ar, ag, ab, top
 		local div_x = clk_x - gap
 		Render.FilledRect(Vec2(div_x, cy - 7 * scale), Vec2(div_x + 1, cy + 7 * scale), Color(255, 255, 255, renderer.a(46, content_a)))
 		right_edge = div_x - gap
+	end
+
+	if ui.display_mode:Get() == 1 and state.track ~= nil then
+		local side_s = 20 * scale
+		local play_s = 22 * scale
+		local btn_gap = 2 * scale
+		local ctrl_w = side_s * 2 + play_s + btn_gap * 2
+		local ctrl_x = right_edge - ctrl_w
+		local can_hit = anim.vol_alpha < 0.5 and not Input.IsInputCaptured()
+		local btns = {
+			{ kind = "prev", svg = "prev", cx = ctrl_x + side_s / 2, s = side_s, icon = 12 * scale },
+			{ kind = "toggle", svg = state.track.is_playing and "pause" or "play", cx = ctrl_x + side_s + btn_gap + play_s / 2, s = play_s, icon = 13 * scale },
+			{ kind = "next", svg = "next", cx = ctrl_x + side_s + btn_gap + play_s + btn_gap + side_s / 2, s = side_s, icon = 12 * scale },
+		}
+		for i = 1, 3 do
+			local b = btns[i]
+			local hov = can_hit and renderer.register_hit(b.kind, b.cx - b.s / 2, cy - b.s / 2, b.s, b.s, mx, my) or false
+			if hov then
+				Render.FilledCircle(Vec2(b.cx, cy), b.s / 2, Color(255, 255, 255, renderer.a(34, content_a)))
+			elseif b.kind == "toggle" then
+				Render.FilledCircle(Vec2(b.cx, cy), b.s / 2, Color(255, 255, 255, renderer.a(18, content_a)))
+			end
+			local h = assets.svg[b.svg]
+			if h and h > 0 then
+				Render.Image(h, Vec2(b.cx - b.icon / 2, cy - b.icon / 2), Vec2(b.icon, b.icon), Color(255, 255, 255, renderer.a(hov and 255 or 225, content_a)))
+			end
+		end
+		right_edge = ctrl_x - gap
 	end
 
 	local text_x = px + pad_l + cover_s + gap
@@ -3033,8 +3061,9 @@ function script.OnFrame()
 		local tw_top = compact_top ~= "" and Render.TextSize(assets.font_bold, K.FONT_LYRIC_COMPACT * scale, compact_top).x or 0
 		local tw_sub = (compact_sub ~= "" and not compact_is_hint) and Render.TextSize(assets.font_norm, K.FONT_TIME * scale, compact_sub).x or 0
 		local text_w = math.min(math.max(tw_top, tw_sub) + 2 * scale, ui.lyric_width:Get() * scale)
+		local ctrl_extra = (ui.display_mode:Get() == 1 and state.track ~= nil) and (66 * scale + K.COMPACT_GAP * scale) or 0
 		target_h = 2 * math.floor(K.COMPACT_H * scale / 2 + 0.5)
-		target_w = math.max(K.COMPACT_MIN_W * scale, (K.COMPACT_PAD_L + K.COMPACT_COVER + K.COMPACT_GAP * 2 + K.COMPACT_PAD_R) * scale + text_w + clock_extra + eq_w)
+		target_w = math.max(K.COMPACT_MIN_W * scale, (K.COMPACT_PAD_L + K.COMPACT_COVER + K.COMPACT_GAP * 2 + K.COMPACT_PAD_R) * scale + text_w + clock_extra + eq_w + ctrl_extra)
 	end
 	target_w = 2 * math.floor(target_w / 2 + 0.5)
 	target_h = 2 * math.floor(target_h / 2 + 0.5)
@@ -3078,7 +3107,7 @@ function script.OnFrame()
 		renderer.draw_expanded(px, py, pw, ph, scale, content_a, ar, ag, ab, mx, my)
 	else
 		local content_a = anim.alpha * util.clamp((0.5 - anim.expand) * 2, 0, 1)
-		renderer.draw_compact(px, py, pw, ph, scale, content_a, ar, ag, ab, compact_top, compact_sub, compact_is_hint)
+		renderer.draw_compact(px, py, pw, ph, scale, content_a, ar, ag, ab, compact_top, compact_sub, compact_is_hint, mx, my)
 	end
 	Render.PopClip()
 
