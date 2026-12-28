@@ -8,11 +8,11 @@ local SCRIPT_VERSION = "1.4.3"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
 -- ver: 1.4.3
--- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP
+-- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)
 -- ru: В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)
 -- ru: Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick), любой контроль/замедление, полёт Gleipnir/Atos, кластер >=2 врагов, защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker
 -- ru: Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк
--- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP
+-- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic (works during Howling Mass, paused while pulling in Engorge, with channel protection)
 -- en: Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)
 -- en: Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick), any CC/slow, incoming Gleipnir/Atos root, 2+ enemy clumps, protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing
 -- en: Made What's new panel more compact (max width 520px) with automatic word wrapping
@@ -2697,9 +2697,8 @@ local function try_offensive_items(me, target, now)
 		if cast_pos("item_fallen_sky", 1400) then return true end
 
 		local cc_rem = math.max(immobile_rem, disable_rem)
-		local engorge_ab = NPC.GetAbility(me, "bex_engorge")
-		local in_ult = (engorge_ab and not Ability.IsHidden(engorge_ab)) or has_modifier_fragment(me, "bex_howling_mass")
-		if not in_ult and not is_in_forced_motion(me, now) then
+		local engorging_now = now < combat.engorge_until or has_modifier_fragment(me, "engorge")
+		if not engorging_now and not is_in_forced_motion(me, now) then
 			local target_pos = Entity.GetAbsOrigin(target)
 			local base_ms = NPC.GetBaseSpeed(target) or 300
 			local ms = NPC.GetMoveSpeed(target) or 300
@@ -2784,9 +2783,8 @@ local function try_offensive_items(me, target, now)
 		end
 	end
 
-	local engorge_ab = NPC.GetAbility(me, "bex_engorge")
-	local in_ult = (engorge_ab and not Ability.IsHidden(engorge_ab)) or has_modifier_fragment(me, "bex_howling_mass")
-	if not in_ult and not is_in_forced_motion(me, now) then
+	local engorging_now = now < combat.engorge_until or has_modifier_fragment(me, "engorge")
+	if not engorging_now and not is_in_forced_motion(me, now) then
 		local cyclone_mod = NPC.GetModifier(target, "modifier_eul_cyclone") or NPC.GetModifier(target, "modifier_wind_waker")
 		local cyclone_rem = cyclone_mod and ((Modifier.GetDieTime(cyclone_mod) or 0) - now) or 0
 		if cyclone_rem >= 1.5 and cyclone_rem <= 2.7 then
@@ -3689,13 +3687,13 @@ local updater = {
 		{
 			ver = "1.4.3",
 			ru = {
-				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP",
+				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)",
 				"В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)",
 				"Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick), любой контроль/замедление, полёт Gleipnir/Atos, кластер >=2 врагов, защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker",
 				"Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк",
 			},
 			en = {
-				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP",
+				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic (works during Howling Mass, paused while pulling in Engorge, with channel protection)",
 				"Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)",
 				"Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick), any CC/slow, incoming Gleipnir/Atos root, 2+ enemy clumps, protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing",
 				"Made What's new panel more compact (max width 520px) with automatic word wrapping",
