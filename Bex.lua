@@ -1404,21 +1404,24 @@ local function select_target(me)
 	local now = GameRules.GetGameTime()
 	local debug_on = ui.debug:Get() and now >= combat.next_target_log
 
-	local acquire_radius = radius + 40
-	local keep_radius = locked_style and (radius + 140) or acquire_radius
-	if locked_style and state.target and can_pick(state.target)
-		and dist_entities(me, state.target) <= keep_radius then
-		return state.target
-	end
-
+	local cursor = Input.GetWorldCursorPos()
 	local mx, my, mz = Entity.GetAbsOriginXYZ(me)
 	if not mx then return nil end
 
-	local mode = ui.target_mode:Get()
-	local cursor = mode == 0 and Input.GetWorldCursorPos() or nil
+	local center = cursor or Vector(mx, my, mz)
+	local acquire_radius = radius
+	if locked_style and state.target and can_pick(state.target) then
+		local tx, ty = Entity.GetAbsOriginXYZ(state.target)
+		local dist_center = tx and dist_xy(center.x, center.y, tx, ty) or math.huge
+		local dist_me = dist_entities(me, state.target)
+		if dist_center <= radius + 250 or dist_me <= 1600 then
+			return state.target
+		end
+	end
 
+	local mode = ui.target_mode:Get()
 	local enemies = NPCs.InRadius(
-		Vector(mx, my, mz),
+		center,
 		acquire_radius,
 		Entity.GetTeamNum(me),
 		Enum.TeamType.TEAM_ENEMY,
@@ -1430,36 +1433,35 @@ local function select_target(me)
 	local debug_parts = debug_on and {} or nil
 	for i = 1, #enemies do
 		local enemy = enemies[i]
-		local d = dist_entities(me, enemy)
+		local d_me = dist_entities(me, enemy)
 		if can_pick(enemy) then
-			local score = d
+			local score = d_me
 			if mode == 0 and cursor then
 				local ex, ey = Entity.GetAbsOriginXYZ(enemy)
 				if ex then
 					score = dist_xy(cursor.x, cursor.y, ex, ey)
 				end
 			elseif mode == 2 then
-				score = hp_percent(enemy) * 10000 + d
+				score = hp_percent(enemy) * 10000 + d_me
 			end
 			if debug_parts then
-				debug_parts[#debug_parts + 1] = string.format("%s(d=%.0f,s=%.0f)", NPC.GetUnitName(enemy) or "?", d, score)
+				debug_parts[#debug_parts + 1] = string.format("%s(d=%.0f,s=%.0f)", NPC.GetUnitName(enemy) or "?", d_me, score)
 			end
 			if not best_score or score < best_score then
 				best, best_score = enemy, score
 			end
 		elseif debug_parts and Entity.IsHero(enemy) then
-			debug_parts[#debug_parts + 1] = string.format("%s(SKIP,d=%.0f)", NPC.GetUnitName(enemy) or "?", d)
+			debug_parts[#debug_parts + 1] = string.format("%s(SKIP,d=%.0f)", NPC.GetUnitName(enemy) or "?", d_me)
 		end
 	end
 
 	if debug_on then
 		combat.next_target_log = now + 0.35
-		local all_heroes = Heroes.InRadius(Vector(mx, my, mz), 2200, Entity.GetTeamNum(me), Enum.TeamType.TEAM_ENEMY, false, true)
 		local picked = best and NPC.GetUnitName(best) or "none"
 		log(string.format(
-			"select: mode=%d style=%d r=%d acq=%d keep=%d found=%d nearby2200=%d picked=%s [%s]",
-			mode, ui.target_style:Get(), radius, acquire_radius, keep_radius,
-			#enemies, #all_heroes, picked, table.concat(debug_parts, ", ")
+			"select: mode=%d style=%d r=%d src=%s found=%d picked=%s [%s]",
+			mode, ui.target_style:Get(), radius, cursor and "cursor" or "hero",
+			#enemies, picked, table.concat(debug_parts, ", ")
 		))
 	end
 
