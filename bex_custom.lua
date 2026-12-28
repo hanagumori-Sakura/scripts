@@ -348,8 +348,6 @@ local localization = qLocalization.new({
 		bex_enable = "Enable",
 		bex_combo_key = "Combo Key",
 		bex_bind_name = "Bex Combo",
-		bex_disable_native = "Disable native Bex",
-		bex_disable_native_tip = "Turns off the built-in Bex script while this script is enabled",
 		bex_abilities = "Abilities",
 		bex_lbl_spells = "Ability Settings",
 		bex_gear_spells = "Ability Settings",
@@ -370,11 +368,15 @@ local localization = qLocalization.new({
 		bex_grp_items = "Items Settings",
 		bex_lbl_usage = "Items Usage",
 		bex_gear_usage = "Items Usage",
-		bex_items_important = "Important",
-		bex_items_semi = "Semi-important",
-		bex_items_other = "Other",
-		bex_items_extra = "Additional",
-		bex_items_neutral = "Neutrals",
+		bex_items_important = "Important Items",
+		bex_items_semi = "Semi-Important Items",
+		bex_items_other = "Other Items",
+		bex_items_extra = "Additional Items",
+		bex_items_neutral = "Neutral Items",
+		bex_distance_from_target = "Distance from Target",
+		bex_hurricane_mode = "Hurricane Pike Mode",
+		bex_hurricane_push = "Push enemy",
+		bex_hurricane_chase = "Chase target",
 
 		bex_lbl_team = "Team Items",
 		bex_gear_team = "Team Items",
@@ -386,12 +388,16 @@ local localization = qLocalization.new({
 
 		bex_lbl_cond = "Items Conditions",
 		bex_gear_cond = "Items Conditions",
-		bex_use_items = "Enable item usage",
-		bex_bkb_hp = "BKB below HP",
-		bex_bkb_enemies = "BKB min enemies",
-		bex_satanic_hp = "Satanic below HP",
-		bex_wand_hp = "Wand / Locket below HP",
-		bex_blade_mail_hp = "Blade Mail below HP",
+		bex_attack_invis = "Only Attack when Active",
+		bex_smart_nullifier = "Smart use",
+		bex_brick_mode = "Brick Mode",
+		bex_brick_always = "Always use",
+		bex_brick_wait = "Wait for Ready Barriers",
+		bex_brick_active = "Active Barrier Only",
+		bex_use_in_stun = "Use in Stun",
+		bex_satanic_hp = "If HP lower than",
+		bex_bloodstone_hp = "If HP lower than",
+		bex_soul_ring_hp = "If HP bigger than",
 
 		bex_lbl_linken = "Linken Breaker",
 		bex_gear_linken = "Linken Breaker",
@@ -438,8 +444,6 @@ local localization = qLocalization.new({
 		bex_enable = "Включить",
 		bex_combo_key = "Клавиша комбо",
 		bex_bind_name = "Bex Комбо",
-		bex_disable_native = "Отключать встроенного Bex",
-		bex_disable_native_tip = "Выключает встроенный скрипт Bex, пока активен этот скрипт",
 		bex_abilities = "Способности",
 		bex_lbl_spells = "Настройки способностей",
 		bex_gear_spells = "Настройки способностей",
@@ -460,11 +464,15 @@ local localization = qLocalization.new({
 		bex_grp_items = "Настройки предметов",
 		bex_lbl_usage = "Использование предметов",
 		bex_gear_usage = "Использование предметов",
-		bex_items_important = "Важные",
-		bex_items_semi = "Средней важности",
-		bex_items_other = "Прочие",
-		bex_items_extra = "Дополнительные",
-		bex_items_neutral = "Нейтральные",
+		bex_items_important = "Важные предметы",
+		bex_items_semi = "Полу-важные предметы",
+		bex_items_other = "Другие предметы",
+		bex_items_extra = "Дополнительные предметы",
+		bex_items_neutral = "Нейтральные предметы",
+		bex_distance_from_target = "Расстояние от цели",
+		bex_hurricane_mode = "Режим Hurricane Pike",
+		bex_hurricane_push = "Оттолкнуть врага",
+		bex_hurricane_chase = "Догнать цель",
 
 		bex_lbl_team = "Командные предметы",
 		bex_gear_team = "Командные предметы",
@@ -476,12 +484,16 @@ local localization = qLocalization.new({
 
 		bex_lbl_cond = "Условия предметов",
 		bex_gear_cond = "Условия предметов",
-		bex_use_items = "Использовать предметы",
-		bex_bkb_hp = "BKB ниже HP",
-		bex_bkb_enemies = "BKB мин. врагов",
-		bex_satanic_hp = "Satanic ниже HP",
-		bex_wand_hp = "Wand / Locket ниже HP",
-		bex_blade_mail_hp = "Blade Mail ниже HP",
+		bex_attack_invis = "Атаковать только при включенном",
+		bex_smart_nullifier = "Умное использование",
+		bex_brick_mode = "Brick Mode",
+		bex_brick_always = "Использовать всегда",
+		bex_brick_wait = "Wait for Ready Barriers",
+		bex_brick_active = "Active Barrier Only",
+		bex_use_in_stun = "Использовать в станы",
+		bex_satanic_hp = "Если HP меньше чем",
+		bex_bloodstone_hp = "Если HP меньше чем",
+		bex_soul_ring_hp = "Если HP больше чем",
 
 		bex_lbl_linken = "Сбитие Linken",
 		bex_gear_linken = "Сбитие Linken",
@@ -543,33 +555,31 @@ local BEX_ABILITIES = {
 
 local DEFAULT_ITEMS = {
 	important = {
-		"item_blink", "item_overwhelming_blink", "item_swift_blink", "item_arcane_blink",
-		"item_diffusal_blade", "item_disperser", "item_orchid", "item_bloodthorn",
-		"item_sheepstick", "item_abyssal_blade", "item_nullifier", "item_rod_of_atos",
-		"item_gungir", "item_harpoon", "item_ethereal_blade", "item_dagon",
-		"item_cyclone", "item_wind_waker",
+		"item_black_king_bar", "item_sheepstick", "item_nullifier", "item_abyssal_blade",
+		"item_orchid", "item_bloodthorn", "item_satanic", "item_blink", "item_fallen_sky",
 	},
 	semi = {
-		"item_manta", "item_satanic", "item_shivas_guard", "item_lotus_orb",
-		"item_blade_mail", "item_spirit_vessel", "item_urn_of_shadows", "item_solar_crest",
-		"item_glimmer_cape", "item_pipe", "item_crimson_guard", "item_heavens_halberd",
-		"item_boots_of_bearing", "item_mjollnir",
+		"item_bloodstone", "item_heavens_halberd", "item_shivas_guard", "item_gungir",
+		"item_harpoon", "item_skypiercer", "item_veil_of_discord", "item_ethereal_blade",
+		"item_dagon", "item_rod_of_atos",
 	},
 	other = {
-		"item_black_king_bar", "item_guardian_greaves", "item_mekansm",
-		"item_arcane_boots", "item_phase_boots", "item_soul_ring", "item_refresher",
-		"item_invis_sword", "item_silver_edge", "item_ghost", "item_armlet",
-		"item_mask_of_madness",
+		"item_diffusal_blade", "item_disperser", "item_manta", "item_armlet",
+		"item_mask_of_madness", "item_phase_boots", "item_blade_mail", "item_starforge",
+		"item_invis_sword", "item_silver_edge", "item_berserkers_sabatons",
+		"item_meteor_hammer", "item_mjollnir", "item_blood_grenade", "item_bloodslinger",
 	},
 	extra = {
-		"item_magic_wand", "item_magic_stick", "item_faerie_fire",
-		"item_holy_locket", "item_pavise",
+		"item_soul_ring", "item_hurricane_pike", "item_ancient_janggo",
+		"item_boots_of_bearing", "item_solar_crest", "item_crimson_guard", "item_pipe",
+		"item_mekansm", "item_urn_of_shadows", "item_spirit_vessel",
+		"item_essence_distiller", "item_guardian_greaves",
 	},
 	neutral = {
-		"item_minotaur_horn", "item_force_field", "item_fallen_sky",
-		"item_havoc_hammer", "item_essence_ring", "item_ogre_seal_totem",
-		"item_mirror_shield", "item_book_of_shadows", "item_trickster_cloak",
-		"item_psychic_headband",
+		"item_jidi_pollen_bag", "item_polliwog_charm", "item_riftshadow_prism",
+		"item_crippling_crossbow", "item_kobold_cup", "item_minotaur_horn",
+		"item_heavy_blade", "item_brick", "item_ash_legion_shield", "item_demonicon",
+		"item_idol_of_screeauk",
 	},
 	breakers = {
 		"item_diffusal_blade", "item_disperser", "item_hurricane_pike", "item_rod_of_atos",
@@ -580,17 +590,23 @@ local DEFAULT_ITEMS = {
 }
 
 local DEFAULT_OFF = {
-	item_cyclone = true,
-	item_wind_waker = true,
-	item_refresher = true,
+	item_black_king_bar = true,
+	item_blink = true,
+	item_fallen_sky = true,
+	item_manta = true,
 	item_armlet = true,
 	item_mask_of_madness = true,
+	item_blade_mail = true,
 	item_invis_sword = true,
 	item_silver_edge = true,
-	item_ghost = true,
-	item_book_of_shadows = true,
-	item_trickster_cloak = true,
-	item_psychic_headband = true,
+	item_berserkers_sabatons = true,
+	item_hurricane_pike = true,
+	item_ancient_janggo = true,
+	item_urn_of_shadows = true,
+	item_spirit_vessel = true,
+	item_essence_distiller = true,
+	item_ash_legion_shield = true,
+	item_idol_of_screeauk = true,
 }
 
 local DEFAULT_BREAKER_OFF = {
@@ -641,8 +657,6 @@ local ui = {
 	_bind_island_visible = nil,
 }
 
-local native_enable = Menu.Find("Heroes", "Hero List", HERO_TAB, "Main Settings", "Hero Settings", "Enable")
-
 do
 	local hero_tab = UI.Find("Heroes", "Hero List", HERO_TAB)
 	if not hero_tab then
@@ -651,11 +665,11 @@ do
 	hero_tab:Image(HERO_ICON)
 	hero_tab:LinkHero(Engine.GetHeroIDByName(HERO_NAME) or HERO_ID, Enum.Attributes.DOTA_ATTRIBUTE_INTELLECT)
 
-	local main_tab = hero_tab:Create("Custom Main")
+	local main_tab = hero_tab:Create("Основные настройки")
 	local left = main_tab:Create("bex_grp_hero", Enum.GroupSide.Left)
 	local right = main_tab:Create("bex_grp_items", Enum.GroupSide.Right)
 
-	local extra_tab = hero_tab:Create("Custom Extra")
+	local extra_tab = hero_tab:Create("Индивидуальная настройка")
 	local target_grp = extra_tab:Create("bex_grp_target", Enum.GroupSide.Left)
 	local hnr_grp = extra_tab:Create("bex_grp_hnr", Enum.GroupSide.Right)
 	local ind_grp = extra_tab:Create("bex_grp_ind", Enum.GroupSide.Right)
@@ -665,18 +679,16 @@ do
 	ui.extra_tab = extra_tab
 
 	ui.enabled = left:Switch("bex_enable", true, "\u{f00c}")
-	ui.combo_key = left:Bind("bex_combo_key", Enum.ButtonCode.BUTTON_CODE_INVALID, "\u{f11c}")
+	ui.combo_key = left:Bind("bex_combo_key", Enum.ButtonCode.BUTTON_CODE_INVALID, "\u{e1c0}")
 	ui.combo_key:ShowInBindIsland(false)
-	ui.disable_native = left:Switch("bex_disable_native", true, "\u{f05e}")
-	ui.disable_native:ToolTip("bex_disable_native_tip")
 
 	for i = 1, #BEX_ABILITIES do
 		ui._spell_ids[BEX_ABILITIES[i].id] = true
 	end
 	ui.abilities = left:MultiSelect("bex_abilities", ability_rows(BEX_ABILITIES), true)
-	ui.abilities:Icon("\u{f0e7}")
+	ui.abilities:Icon("\u{f890}")
 
-	local lbl_spells = left:Label("bex_lbl_spells", "\u{f0e7}")
+	local lbl_spells = left:Label("bex_lbl_spells", "\u{f890}")
 	local g_spells = lbl_spells:Gear("bex_gear_spells")
 	ui.cosmic_predict = g_spells:Switch("bex_cosmic_predict", true, "\u{f05b}")
 	ui.cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
@@ -701,13 +713,22 @@ do
 	ui.engorge_enemies = g_spells:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
 	ui.engorge_enemies:Image(ability_icon("bex_engorge"))
 
-	local lbl_usage = right:Label("bex_lbl_usage", "\u{f00a}")
+	local lbl_usage = right:Label("bex_lbl_usage", "\u{e196}")
 	local g_usage = lbl_usage:Gear("bex_gear_usage")
 	ui.items_important = g_usage:MultiSelect("bex_items_important", item_rows(DEFAULT_ITEMS.important, DEFAULT_OFF), true)
 	ui.items_semi = g_usage:MultiSelect("bex_items_semi", item_rows(DEFAULT_ITEMS.semi, DEFAULT_OFF), true)
 	ui.items_other = g_usage:MultiSelect("bex_items_other", item_rows(DEFAULT_ITEMS.other, DEFAULT_OFF), true)
 	ui.items_extra = g_usage:MultiSelect("bex_items_extra", item_rows(DEFAULT_ITEMS.extra, DEFAULT_OFF), true)
 	ui.items_neutral = g_usage:MultiSelect("bex_items_neutral", item_rows(DEFAULT_ITEMS.neutral, DEFAULT_OFF), true)
+	ui.distance_from_target = g_usage:Slider("bex_distance_from_target", -100, 100, 1, function()
+		return localization.GetLanguage() == "ru" and "АТК %d%%" or "ATK %d%%"
+	end)
+	ui.distance_from_target:Image(item_icon("item_blink"))
+	ui.hurricane_mode = g_usage:Combo("bex_hurricane_mode", {
+		"bex_hurricane_push",
+		"bex_hurricane_chase",
+	}, 0)
+	ui.hurricane_mode:Image(item_icon("item_hurricane_pike"))
 
 	local function register_owner(widget, names)
 		for i = 1, #names do
@@ -720,7 +741,7 @@ do
 	register_owner(ui.items_extra, DEFAULT_ITEMS.extra)
 	register_owner(ui.items_neutral, DEFAULT_ITEMS.neutral)
 
-	local lbl_team = right:Label("bex_lbl_team", "\u{f0c0}")
+	local lbl_team = right:Label("bex_lbl_team", "\u{e05c}")
 	local g_team = lbl_team:Gear("bex_gear_team")
 	ui.team_pipe = g_team:Slider("bex_team_pipe", 1, 5, 2, "%d")
 	ui.team_crimson = g_team:Slider("bex_team_crimson", 1, 5, 2, "%d")
@@ -735,16 +756,32 @@ do
 
 	local lbl_cond = right:Label("bex_lbl_cond", "\u{f1de}")
 	local g_cond = lbl_cond:Gear("bex_gear_cond")
-	ui.use_items = g_cond:Switch("bex_use_items", true, "\u{f290}")
-	ui.bkb_hp = g_cond:Slider("bex_bkb_hp", 10, 95, 55, "%d%%")
-	ui.bkb_enemies = g_cond:Slider("bex_bkb_enemies", 1, 5, 2, "%d")
-	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 10, 90, 40, "%d%%")
-	ui.wand_hp = g_cond:Slider("bex_wand_hp", 15, 85, 60, "%d%%")
-	ui.blade_mail_hp = g_cond:Slider("bex_blade_mail_hp", 20, 100, 85, "%d%%")
-	ui.bkb_hp:Image(item_icon("item_black_king_bar"))
+	ui.attack_invis = g_cond:MultiSelect("bex_attack_invis", {
+		{ "modifier_item_silver_edge_windwalk", item_icon("item_silver_edge"), true },
+		{ "modifier_item_invisibility_edge_windwalk", item_icon("item_invis_sword"), false },
+		{ "modifier_bounty_hunter_wind_walk", ability_icon("bounty_hunter_wind_walk"), true },
+		{ "all_invis", item_icon("item_shadow_amulet"), false },
+	}, true)
+	ui.attack_invis:Icon("\u{f254}")
+	ui.smart_nullifier = g_cond:Switch("bex_smart_nullifier", true, "\u{f00c}")
+	ui.smart_nullifier:Image(item_icon("item_nullifier"))
+	ui.brick_mode = g_cond:Combo("bex_brick_mode", {
+		"bex_brick_always",
+		"bex_brick_wait",
+		"bex_brick_active",
+	}, 1)
+	ui.brick_mode:Image(item_icon("item_brick"))
+	ui.use_in_stun = g_cond:MultiSelect("bex_use_in_stun", {
+		{ "item_bloodthorn", item_icon("item_bloodthorn"), true },
+		{ "item_orchid", item_icon("item_orchid"), false },
+	}, false)
+	ui.use_in_stun:Icon("\u{f11a}")
+	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 1, 100, 25, "%d%%")
 	ui.satanic_hp:Image(item_icon("item_satanic"))
-	ui.wand_hp:Image(item_icon("item_magic_wand"))
-	ui.blade_mail_hp:Image(item_icon("item_blade_mail"))
+	ui.bloodstone_hp = g_cond:Slider("bex_bloodstone_hp", 1, 100, 25, "%d%%")
+	ui.bloodstone_hp:Image(item_icon("item_bloodstone"))
+	ui.soul_ring_hp = g_cond:Slider("bex_soul_ring_hp", 1, 100, 30, "%d%%")
+	ui.soul_ring_hp:Image(item_icon("item_soul_ring"))
 
 	local lbl_linken = right:Label("bex_lbl_linken", "\u{f09c}")
 	lbl_linken:Image(item_icon("item_sphere"))
@@ -792,12 +829,14 @@ do
 	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
 
 	ui._lockable = {
-		ui.combo_key, ui.disable_native, ui.abilities,
+		ui.combo_key, ui.abilities,
 		lbl_spells, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
 		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
 		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
+		ui.distance_from_target, ui.hurricane_mode,
 		lbl_team, ui.team_pipe, ui.team_crimson, ui.team_greaves, ui.team_bearing, ui.team_shivas,
-		lbl_cond, ui.use_items, ui.bkb_hp, ui.bkb_enemies, ui.satanic_hp, ui.wand_hp, ui.blade_mail_hp,
+		lbl_cond, ui.attack_invis, ui.smart_nullifier, ui.brick_mode, ui.use_in_stun,
+		ui.satanic_hp, ui.bloodstone_hp, ui.soul_ring_hp,
 		lbl_linken, ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator, ui.ignore_illusions, ui.debug,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
@@ -808,13 +847,6 @@ end
 local function log(text)
 	if ui.debug:Get() then
 		Log.Write("[Bex Custom] " .. text)
-	end
-end
-
-local function sync_native_disable()
-	if native_enable and ui.enabled:Get() and ui.disable_native:Get() and native_enable:Get() then
-		native_enable:Set(false)
-		log("native Bex disabled")
 	end
 end
 
@@ -829,13 +861,7 @@ local function refresh_bind_name()
 	ui.combo_key:Properties(L("bex_bind_name"))
 end
 
-local function on_enable_changed()
-	sync_native_disable()
-	refresh_disabled()
-end
-
-ui.enabled:SetCallback(on_enable_changed, true)
-ui.disable_native:SetCallback(sync_native_disable)
+ui.enabled:SetCallback(refresh_disabled, true)
 refresh_bind_name()
 
 local lang_widget = Menu.Find("SettingsHidden", "", "", "", "Main", "Language")
@@ -885,7 +911,6 @@ local function spell_on(name)
 end
 
 local function item_on(name)
-	if not ui.use_items:Get() then return false end
 	local widget = ui._item_owner[name]
 	return widget ~= nil and widget:Get(name) or false
 end
@@ -1114,7 +1139,7 @@ local function draw_indicators(me)
 	if not ui.enabled:Get() or not me or not Entity.IsAlive(me) then return end
 
 	local show_ab = ui.show_ability_ind:Get()
-	local show_it = ui.show_item_ind:Get() and ui.use_items:Get()
+	local show_it = ui.show_item_ind:Get()
 	if not show_ab and not show_it then return end
 
 	local screen = Render.ScreenSize()
