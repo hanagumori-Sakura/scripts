@@ -1401,29 +1401,21 @@ local function select_target(me)
 		return Entity.IsHero(unit) or is_included_unit(unit)
 	end
 
+	local effective_radius = radius + 60
 	if locked_style and state.target and can_pick(state.target)
-		and dist_entities(me, state.target) <= radius then
+		and dist_entities(me, state.target) <= effective_radius then
 		return state.target
-	end
-
-	local mode = ui.target_mode:Get()
-	if mode == 0 then
-		local ct = Input.GetNearestHeroToCursor(Entity.GetTeamNum(me), Enum.TeamType.TEAM_ENEMY)
-		if ct and can_pick(ct) and dist_entities(me, ct) <= radius then
-			local cursor = Input.GetWorldCursorPos()
-			local tx, ty = Entity.GetAbsOriginXYZ(ct)
-			if not tx or not cursor or dist_xy(cursor.x, cursor.y, tx, ty) <= radius then
-				return ct
-			end
-		end
 	end
 
 	local mx, my, mz = Entity.GetAbsOriginXYZ(me)
 	if not mx then return nil end
 
+	local mode = ui.target_mode:Get()
+	local cursor = mode == 0 and Input.GetWorldCursorPos() or nil
+
 	local enemies = NPCs.InRadius(
 		Vector(mx, my, mz),
-		radius,
+		effective_radius,
 		Entity.GetTeamNum(me),
 		Enum.TeamType.TEAM_ENEMY,
 		false,
@@ -1435,7 +1427,15 @@ local function select_target(me)
 		local enemy = enemies[i]
 		if can_pick(enemy) then
 			local d = dist_entities(me, enemy)
-			local score = mode == 2 and (hp_percent(enemy) * 10000 + d) or d
+			local score = d
+			if mode == 0 and cursor then
+				local ex, ey = Entity.GetAbsOriginXYZ(enemy)
+				if ex then
+					score = dist_xy(cursor.x, cursor.y, ex, ey)
+				end
+			elseif mode == 2 then
+				score = hp_percent(enemy) * 10000 + d
+			end
 			if not best_score or score < best_score then
 				best, best_score = enemy, score
 			end
