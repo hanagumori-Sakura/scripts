@@ -2586,6 +2586,81 @@ local function try_ult_spells(me, target, now, engorging, pull_dest)
 	return false
 end
 
+local function try_pull_escape_items(me, dest, now)
+	if NPC.HasState(me, S.MODIFIER_STATE_MUTED) or not dest then return false end
+	local my_pos = Entity.GetAbsOrigin(me)
+	local d_dest = dist_xy(my_pos.x, my_pos.y, dest.x, dest.y)
+	if d_dest < 180 then return false end
+
+	local function cast_nt(name)
+		if not item_on(name) then return false end
+		local item = get_item(me, name)
+		if not can_item(me, item) then return false end
+		Ability.CastNoTarget(item)
+		delay_order(now, item, 0.08)
+		log("pull item: " .. name)
+		return true
+	end
+
+	local function cast_self(name)
+		if not item_on(name) then return false end
+		local item = get_item(me, name)
+		if not can_item(me, item) then return false end
+		Ability.CastTarget(item, me)
+		delay_order(now, item, 0.08)
+		log("pull item: " .. name)
+		return true
+	end
+
+	local function cast_pos(name, max_r, min_d)
+		if not item_on(name) or d_dest < (min_d or 280) then return false end
+		local item = get_item(me, name)
+		if not can_item(me, item) then return false end
+		local r = special(item, "blink_range", max_r) - 20
+		local pos = clamp_to_range(my_pos, dest, 150, math.max(200, r))
+		Ability.CastPosition(item, pos)
+		delay_order(now, item, 0.08)
+		log("pull item: " .. name)
+		return true
+	end
+
+	if not NPC.HasState(me, S.MODIFIER_STATE_MAGIC_IMMUNE) and not NPC.HasState(me, S.MODIFIER_STATE_DEBUFF_IMMUNE) then
+		if cast_nt("item_black_king_bar") then return true end
+		if cast_nt("item_minotaur_horn") then return true end
+	end
+
+	if cast_self("item_disperser") then return true end
+	if cast_nt("item_manta") then return true end
+	if cast_nt("item_phase_boots") then return true end
+	if cast_nt("item_boots_of_bearing") then return true end
+	if cast_nt("item_ancient_janggo") then return true end
+	if cast_nt("item_kobold_cup") then return true end
+	if cast_nt("item_ash_legion_shield") then return true end
+	if cast_nt("item_idol_of_screeauk") then return true end
+
+	if cast_pos("item_blink", 1200, 280) then return true end
+	if cast_pos("item_fallen_sky", 1600, 350) then return true end
+
+	local fwd = Entity.GetRotation(me):GetForward()
+	if fwd and d_dest >= 250 then
+		local dx, dy = (dest.x - my_pos.x) / d_dest, (dest.y - my_pos.y) / d_dest
+		if (fwd.x * dx + fwd.y * dy) >= 0.82 then
+			if cast_self("item_hurricane_pike") then return true end
+			if cast_self("item_force_staff") then return true end
+		end
+	end
+
+	if cast_nt("item_silver_edge") then return true end
+	if cast_nt("item_invis_sword") then return true end
+	if cast_self("item_solar_crest") then return true end
+	if cast_nt("item_guardian_greaves") then return true end
+	if cast_nt("item_mekansm") then return true end
+	if cast_nt("item_pipe") then return true end
+	if cast_nt("item_crimson_guard") then return true end
+
+	return false
+end
+
 local function handle_howling_mass(me, target, now)
 	if not is_in_howling_mass(me) then return false end
 	local player = Players.GetLocal()
@@ -2596,9 +2671,12 @@ local function handle_howling_mass(me, target, now)
 
 	if is_engorging(me, now) then
 		local dest = find_pull_destination(me)
-		if can_act and allow_reflect then
-			if try_team_and_hp_items(me, target, now) then return true end
-			if try_ult_spells(me, target, now, true, dest) then return true end
+		if can_act then
+			if try_pull_escape_items(me, dest, now) then return true end
+			if allow_reflect then
+				if try_team_and_hp_items(me, target, now) then return true end
+				if try_ult_spells(me, target, now, true, dest) then return true end
+			end
 		end
 		if now >= combat.next_move then
 			Player.PrepareUnitOrders(
