@@ -3034,6 +3034,8 @@ function updater.ensure_assets()
 	end
 end
 
+local menu_blur_widget = Menu.Find("SettingsHidden", "", "", "", "Visual", "Menu Blur Factor")
+
 function updater.draw_panel()
 	local dt = math.min(0.1, GlobalVars.GetAbsFrameTime() or 0.016)
 	local target_a = updater.panel_open and 1 or 0
@@ -3067,17 +3069,21 @@ function updater.draw_panel()
 	updater.panel_rect = { x = x, y = y, w = w, h = h }
 
 	local primary = Menu.Style("primary") or Color(216, 152, 152, 255)
-	local bg_base = Menu.Style("background") or Color(20, 18, 20, 225)
-	local outline = Menu.Style("outline") or Color(70, 62, 66, 180)
-	local text_c = Menu.Style("text")
-	if not text_c or (text_c.r + text_c.g + text_c.b) < 300 then
-		text_c = Color(242, 238, 240, 255)
-	end
-	local dim_c = Color(205, 198, 202, 255)
+	local bg_base = Menu.Style("popup_background") or Menu.Style("main_background") or Color(20, 18, 20, 225)
+	local outline = Menu.Style("popup_border") or Menu.Style("outline") or Color(70, 62, 66, 180)
+	local sep_c = Menu.Style("separator") or outline
+	local text_c = Menu.Style("active_widgets_text") or Color(242, 238, 240, 255)
+	local dim_c = Menu.Style("primary_widgets_text") or Color(205, 198, 202, 255)
+	local btn_bg = Menu.Style("button_background") or primary
+	local btn_border = Menu.Style("outline") or primary
 
-	Render.Blur(p_start, p_end, 1.0, a * 0.92, 12)
-	Render.FilledRect(p_start, p_end, updater.with_alpha(bg_base, 185 * a), 12)
-	Render.Rect(p_start, p_end, updater.with_alpha(outline, 180 * a), 12, Enum.DrawFlags.None, 1)
+	local blur_factor = menu_blur_widget and menu_blur_widget:Get() or 0
+	local bg_alpha = (bg_base.a or 225) * a
+	if blur_factor > 0 and bg_alpha < 250 then
+		Render.Blur(p_start, p_end, blur_factor, a, 12)
+	end
+	Render.FilledRect(p_start, p_end, updater.with_alpha(bg_base, bg_alpha), 12)
+	Render.Rect(p_start, p_end, updater.with_alpha(outline, (outline.a or 180) * a), 12, Enum.DrawFlags.None, 1)
 
 	local icon_sz = 56
 	local icon_x = math.floor(x + (w - icon_sz) * 0.5)
@@ -3088,19 +3094,19 @@ function updater.draw_panel()
 
 	local title = "Bex"
 	local title_ts = Render.TextSize(updater.title_font, 20, title)
-	Render.Text(updater.title_font, 20, title, Vec2(math.floor(x + (w - title_ts.x) * 0.5), icon_y + icon_sz + 8), updater.with_alpha(text_c, 255 * a))
+	Render.Text(updater.title_font, 20, title, Vec2(math.floor(x + (w - title_ts.x) * 0.5), icon_y + icon_sz + 8), updater.with_alpha(text_c, (text_c.a or 255) * a))
 
 	local sub = string.format("%s  ·  v%s", L("bex_upd_panel_sub"), ver)
 	local sub_ts = Render.TextSize(updater.body_font, 13, sub)
-	Render.Text(updater.body_font, 13, sub, Vec2(math.floor(x + (w - sub_ts.x) * 0.5), icon_y + icon_sz + 32), updater.with_alpha(primary, 240 * a))
+	Render.Text(updater.body_font, 13, sub, Vec2(math.floor(x + (w - sub_ts.x) * 0.5), icon_y + icon_sz + 32), updater.with_alpha(primary, (primary.a or 240) * a))
 
 	local div_y = icon_y + icon_sz + 56
-	Render.FilledRect(Vec2(x + 24, div_y), Vec2(x + w - 24, div_y + 1), updater.with_alpha(outline, 140 * a), 0)
+	Render.FilledRect(Vec2(x + 24, div_y), Vec2(x + w - 24, div_y + 1), updater.with_alpha(sep_c, (sep_c.a or 140) * a), 0)
 
 	local ny = div_y + 14
 	for i = 1, #notes do
-		Render.FilledRect(Vec2(x + 26, ny + 7), Vec2(x + 31, ny + 12), updater.with_alpha(primary, 235 * a), 2)
-		Render.Text(updater.body_font, 13, notes[i], Vec2(x + 40, ny), updater.with_alpha(dim_c, 245 * a))
+		Render.FilledRect(Vec2(x + 26, ny + 7), Vec2(x + 31, ny + 12), updater.with_alpha(primary, (primary.a or 235) * a), 2)
+		Render.Text(updater.body_font, 13, notes[i], Vec2(x + 40, ny), updater.with_alpha(dim_c, (dim_c.a or 245) * a))
 		ny = ny + line_h
 	end
 
@@ -3108,11 +3114,14 @@ function updater.draw_panel()
 	local bx = math.floor(x + (w - btn_w) * 0.5)
 	local by = y + h - btn_h - 14
 	updater.close_rect = { x = bx, y = by, w = btn_w, h = btn_h }
-	Render.FilledRect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(primary, 52 * a), 8)
-	Render.Rect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(primary, 165 * a), 8, Enum.DrawFlags.None, 1)
+	local mx, my = Input.GetCursorPos()
+	local hover = point_in_rect(mx, my, updater.close_rect)
+	local btn_fill = hover and (Menu.Style("button_active_background") or primary) or btn_bg
+	Render.FilledRect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(btn_fill, (btn_fill.a or 140) * a), 8)
+	Render.Rect(Vec2(bx, by), Vec2(bx + btn_w, by + btn_h), updater.with_alpha(hover and primary or btn_border, (hover and (primary.a or 220) or (btn_border.a or 165)) * a), 8, Enum.DrawFlags.None, 1)
 	local cls = L("bex_upd_panel_close")
 	local cls_ts = Render.TextSize(updater.title_font, 13, cls)
-	Render.Text(updater.title_font, 13, cls, Vec2(math.floor(bx + (btn_w - cls_ts.x) * 0.5), math.floor(by + (btn_h - cls_ts.y) * 0.5)), updater.with_alpha(text_c, 255 * a))
+	Render.Text(updater.title_font, 13, cls, Vec2(math.floor(bx + (btn_w - cls_ts.x) * 0.5), math.floor(by + (btn_h - cls_ts.y) * 0.5)), updater.with_alpha(text_c, (text_c.a or 255) * a))
 end
 
 function updater.handle_key(data)
