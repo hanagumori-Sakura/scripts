@@ -4,9 +4,14 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.1.0"
+local SCRIPT_VERSION = "1.1.1"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.1.1
+-- ru: Исправлено отслеживание цели во время Shriek of Shuggoth (3-й скилл)
+-- ru: Ускорено наведение (20 Гц) и учтено время полёта луча при предикте
+-- en: Fixed target tracking during Shriek of Shuggoth (3rd spell)
+-- en: Faster aim updates (20 Hz) with projectile travel-time prediction
 -- ver: 1.1.0
 -- ru: Поиск цели переведён на радиус от курсора с гистерезисом в режиме Фиксации
 -- ru: Исправлен каст Shriek of Shuggoth (NO_TARGET) во время Howling Mass и спам в логе
@@ -2564,10 +2569,11 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 				end
 			else
 				local r = cast_range(me, shriek, 1100)
-				if dist <= r then
+				if dist <= r + 100 then
 					local aim = predict_pos(target, 0.3 + dist / 1500 + latency()) or target_pos
 					Ability.CastPosition(shriek, aim)
 					combat.next_shriek_cast = now + 0.8
+					combat.next_shriek_turn = 0
 					delay_order(now, shriek, 0.25)
 					log(tag .. id)
 					return true
@@ -2733,9 +2739,21 @@ local function try_bex_abilities(me, target, now)
 	return false
 end
 
+local function is_shriek_active(me, shriek)
+	if not shriek then return false end
+	if Ability.IsChannelling(shriek) then return true end
+	local stop_ab = NPC.GetAbility(me, "bex_shriek_stop")
+	if stop_ab and not Ability.IsHidden(stop_ab) then return true end
+	return has_modifier_fragment(me, "shriek")
+end
+
 local function handle_shriek_channel(me, target, now)
+	if is_in_howling_mass(me) then
+		combat.shriek_lost_at = nil
+		return false
+	end
 	local shriek = NPC.GetAbility(me, "bex_shriek")
-	if not shriek or not Ability.IsChannelling(shriek) then
+	if not is_shriek_active(me, shriek) then
 		combat.shriek_lost_at = nil
 		return false
 	end
@@ -2744,12 +2762,8 @@ local function handle_shriek_channel(me, target, now)
 	local valid = target and Entity.IsAlive(target) and not Entity.IsDormant(target)
 		and NPC.IsVisible(target) and not is_immune(target) and dist_entities(me, target) <= shriek_range
 
-	local in_ult = is_in_howling_mass(me)
-	local stop_on = not in_ult and ui.shriek_stop:Get()
-	local turn_on = not in_ult and ui.shriek_turn:Get()
-
 	if not valid then
-		if stop_on then
+		if ui.shriek_stop:Get() then
 			if not combat.shriek_lost_at then
 				combat.shriek_lost_at = now
 			elseif (now - combat.shriek_lost_at) >= 0.25 then
@@ -2765,16 +2779,17 @@ local function handle_shriek_channel(me, target, now)
 	end
 
 	combat.shriek_lost_at = nil
-	if turn_on and now >= combat.next_shriek_turn then
+	if ui.shriek_turn:Get() and now >= combat.next_shriek_turn then
 		local player = Players.GetLocal()
-		local aim = predict_pos(target, 0.15 + latency())
+		local dist = dist_entities(me, target)
+		local aim = predict_pos(target, dist / 1500 + latency()) or Entity.GetAbsOrigin(target)
 		if player and aim then
 			Player.PrepareUnitOrders(
 				player, U.DOTA_UNIT_ORDER_MOVE_TO_DIRECTION, nil, aim,
 				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
 				false, false, false, false, "bex_shriek_aim", false
 			)
-			combat.next_shriek_turn = now + 0.12
+			combat.next_shriek_turn = now + 0.05
 		end
 	end
 	return true
@@ -3010,6 +3025,17 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.1.1",
+			ru = {
+				"Исправлено отслеживание цели во время Shriek of Shuggoth (3-й скилл)",
+				"Ускорено наведение (20 Гц) и учтено время полёта луча при предикте",
+			},
+			en = {
+				"Fixed target tracking during Shriek of Shuggoth (3rd spell)",
+				"Faster aim updates (20 Hz) with projectile travel-time prediction",
+			},
+		},
 		{
 			ver = "1.1.0",
 			ru = {
