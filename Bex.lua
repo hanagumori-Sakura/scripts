@@ -1304,6 +1304,7 @@ local combat = {
 	next_units = 0,
 	next_shriek_turn = 0,
 	next_shriek_cast = 0,
+	next_target_log = 0,
 	shriek_lost_at = nil,
 	engorge_until = 0,
 	engorge_check_at = 0,
@@ -1322,6 +1323,7 @@ local function clear_match()
 	combat.next_units = 0
 	combat.next_shriek_turn = 0
 	combat.next_shriek_cast = 0
+	combat.next_target_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_until = 0
 	combat.engorge_check_at = 0
@@ -1399,6 +1401,9 @@ local function select_target(me)
 		return Entity.IsHero(unit) or is_included_unit(unit)
 	end
 
+	local now = GameRules.GetGameTime()
+	local debug_on = ui.debug:Get() and now >= combat.next_target_log
+
 	local acquire_radius = radius + 40
 	local keep_radius = locked_style and (radius + 140) or acquire_radius
 	if locked_style and state.target and can_pick(state.target)
@@ -1422,10 +1427,11 @@ local function select_target(me)
 	)
 
 	local best, best_score
+	local debug_parts = debug_on and {} or nil
 	for i = 1, #enemies do
 		local enemy = enemies[i]
+		local d = dist_entities(me, enemy)
 		if can_pick(enemy) then
-			local d = dist_entities(me, enemy)
 			local score = d
 			if mode == 0 and cursor then
 				local ex, ey = Entity.GetAbsOriginXYZ(enemy)
@@ -1435,10 +1441,26 @@ local function select_target(me)
 			elseif mode == 2 then
 				score = hp_percent(enemy) * 10000 + d
 			end
+			if debug_parts then
+				debug_parts[#debug_parts + 1] = string.format("%s(d=%.0f,s=%.0f)", NPC.GetUnitName(enemy) or "?", d, score)
+			end
 			if not best_score or score < best_score then
 				best, best_score = enemy, score
 			end
+		elseif debug_parts and Entity.IsHero(enemy) then
+			debug_parts[#debug_parts + 1] = string.format("%s(SKIP,d=%.0f)", NPC.GetUnitName(enemy) or "?", d)
 		end
+	end
+
+	if debug_on then
+		combat.next_target_log = now + 0.35
+		local all_heroes = Heroes.InRadius(Vector(mx, my, mz), 2200, Entity.GetTeamNum(me), Enum.TeamType.TEAM_ENEMY, false, true)
+		local picked = best and NPC.GetUnitName(best) or "none"
+		log(string.format(
+			"select: mode=%d style=%d r=%d acq=%d keep=%d found=%d nearby2200=%d picked=%s [%s]",
+			mode, ui.target_style:Get(), radius, acquire_radius, keep_radius,
+			#enemies, #all_heroes, picked, table.concat(debug_parts, ", ")
+		))
 	end
 
 	return best
