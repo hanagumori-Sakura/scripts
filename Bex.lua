@@ -14,12 +14,14 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- ru: Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail
 -- ru: Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril
 -- ru: Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга
+-- ru: В панели Что нового? иконка Bex заменена на портрет героя с рамкой
 -- en: Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)
 -- en: Fixed hud_cache reset in clear_match, Ability0..6 slot indexing, overwritten language callback, and RU LMB label typo
 -- en: Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence
 -- en: Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail
 -- en: Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd
 -- en: Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing
+-- en: Replaced Bex icon with the framed hero portrait inside the What's new panel
 -- ver: 1.4.1
 -- ru: Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости
 -- en: Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability
@@ -976,6 +978,7 @@ local function item_icon(name)
 end
 
 local HERO_ICON = "panorama/images/heroes/icons/" .. HERO_NAME .. "_png.vtex_c"
+local HERO_PORTRAIT = "panorama/images/heroes/" .. HERO_NAME .. "_png.vtex_c"
 
 local function ability_rows(list)
 	local out = {}
@@ -3554,6 +3557,7 @@ local updater = {
 				"Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail",
 				"Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril",
 				"Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга",
+				"В панели Что нового? иконка Bex заменена на портрет героя с рамкой",
 			},
 			en = {
 				"Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)",
@@ -3562,6 +3566,7 @@ local updater = {
 				"Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail",
 				"Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd",
 				"Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing",
+				"Replaced Bex icon with the framed hero portrait inside the What's new panel",
 			},
 		},
 		{
@@ -3773,6 +3778,7 @@ local updater = {
 	prev_rect = nil,
 	next_rect = nil,
 	hero_img = nil,
+	hero_is_portrait = false,
 	title_font = nil,
 	body_font = nil,
 	status_key = "bex_upd_idle",
@@ -3930,7 +3936,14 @@ end
 
 function updater.ensure_assets()
 	if not updater.hero_img then
-		updater.hero_img = Render.LoadImage(HERO_ICON)
+		local portrait = Render.LoadImage(HERO_PORTRAIT)
+		if portrait and portrait ~= 0 then
+			updater.hero_img = portrait
+			updater.hero_is_portrait = true
+		else
+			updater.hero_img = Render.LoadImage(HERO_ICON)
+			updater.hero_is_portrait = false
+		end
 	end
 	if not updater.title_font then
 		updater.title_font = Render.LoadFont("Inter", Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.BOLD)
@@ -3967,9 +3980,11 @@ function updater.draw_panel()
 		end
 	end
 
+	local img_w = updater.hero_is_portrait and 128 or 56
+	local img_h = updater.hero_is_portrait and 72 or 56
 	local w = math.floor(math.max(460, math.min(screen.x * 0.9, max_note_w + 76)))
 	local line_h = 24
-	local h = 166 + math.max(1, #notes) * line_h + 48
+	local h = 110 + img_h + math.max(1, #notes) * line_h + 48
 	local x = math.floor((screen.x - w) * 0.5)
 	local y = math.floor((screen.y - h) * 0.5)
 	local p_start = Vec2(x, y)
@@ -3993,21 +4008,24 @@ function updater.draw_panel()
 	Render.FilledRect(p_start, p_end, updater.with_alpha(bg_base, bg_alpha), 12)
 	Render.Rect(p_start, p_end, updater.with_alpha(outline, (outline.a or 180) * a), 12, Enum.DrawFlags.None, 1)
 
-	local icon_sz = 56
-	local icon_x = math.floor(x + (w - icon_sz) * 0.5)
+	local icon_x = math.floor(x + (w - img_w) * 0.5)
 	local icon_y = y + 20
 	if updater.hero_img and updater.hero_img ~= 0 then
-		Render.Image(updater.hero_img, Vec2(icon_x, icon_y), Vec2(icon_sz, icon_sz), Color(255, 255, 255, math.floor(255 * a)), 12)
+		local r = updater.hero_is_portrait and 8 or 12
+		Render.Image(updater.hero_img, Vec2(icon_x, icon_y), Vec2(img_w, img_h), Color(255, 255, 255, math.floor(255 * a)), r)
+		if updater.hero_is_portrait then
+			Render.Rect(Vec2(icon_x, icon_y), Vec2(icon_x + img_w, icon_y + img_h), updater.with_alpha(outline, (outline.a or 180) * a), r, Enum.DrawFlags.None, 1)
+		end
 	end
 
 	local title = "Bex"
 	local title_ts = Render.TextSize(updater.title_font, 20, title)
-	Render.Text(updater.title_font, 20, title, Vec2(math.floor(x + (w - title_ts.x) * 0.5), icon_y + icon_sz + 8), updater.with_alpha(text_c, (text_c.a or 255) * a))
+	Render.Text(updater.title_font, 20, title, Vec2(math.floor(x + (w - title_ts.x) * 0.5), icon_y + img_h + 8), updater.with_alpha(text_c, (text_c.a or 255) * a))
 
 	local sub = string.format("%s  ·  v%s", L("bex_upd_panel_sub"), ver)
 	local sub_ts = Render.TextSize(updater.body_font, 13, sub)
 	local sub_x = math.floor(x + (w - sub_ts.x) * 0.5)
-	local sub_y = icon_y + icon_sz + 32
+	local sub_y = icon_y + img_h + 32
 	Render.Text(updater.body_font, 13, sub, Vec2(sub_x, sub_y), updater.with_alpha(primary, (primary.a or 240) * a))
 
 	updater.prev_rect = nil
@@ -4041,7 +4059,7 @@ function updater.draw_panel()
 		Render.Text(updater.title_font, 11, ">", Vec2(math.floor(next_x + (nav_sz - r_ts.x) * 0.5), math.floor(nav_y + (nav_sz - r_ts.y) * 0.5)), updater.with_alpha(n_col, n_a))
 	end
 
-	local div_y = icon_y + icon_sz + 56
+	local div_y = icon_y + img_h + 56
 	Render.FilledRect(Vec2(x + 24, div_y), Vec2(x + w - 24, div_y + 1), updater.with_alpha(sep_c, (sep_c.a or 140) * a), 0)
 
 	local ny = div_y + 14
