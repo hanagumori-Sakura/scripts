@@ -4,9 +4,12 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.1.1"
+local SCRIPT_VERSION = "1.1.2"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.1.2
+-- ru: Исправлена проверка радиуса Eldritch Grasp (tentacle_range вместо latch_range + запас на задержку)
+-- en: Fixed Eldritch Grasp hit radius check (tentacle_range instead of latch_range + delay margin)
 -- ver: 1.1.1
 -- ru: Исправлено отслеживание цели во время Shriek of Shuggoth (3-й скилл)
 -- ru: Ускорено наведение (20 Гц) и учтено время полёта луча при предикте
@@ -2324,13 +2327,20 @@ end
 local function pick_grasp_unit(me, target, grasp, mode_override)
 	local mode = mode_override or ui.grasp_target:Get()
 	local my_range = cast_range(me, grasp, 700)
-	local latch_range = special(grasp, "latch_range", 700)
+	local tentacle_range = special(grasp, "tentacle_range", 425)
+	local first_delay = special(grasp, "latch_first_tick_delay", 0.25)
+	local hit_range = math.max(150, tentacle_range - 35)
 	local target_pos = Entity.GetAbsOrigin(target)
+	local pred_pos = predict_pos(target, first_delay + latency()) or target_pos
 
 	local function valid_anchor(unit)
 		if not unit or not Entity.IsAlive(unit) or not Entity.IsSameTeam(me, unit) then return false end
 		if dist_entities(me, unit) > my_range then return false end
-		return dist_entities(unit, target) <= latch_range
+		local ux, uy = Entity.GetAbsOriginXYZ(unit)
+		if not ux then return false end
+		if dist_xy(ux, uy, target_pos.x, target_pos.y) > hit_range then return false end
+		if dist_xy(ux, uy, pred_pos.x, pred_pos.y) > tentacle_range then return false end
+		return true
 	end
 
 	if mode == 1 then
@@ -2357,7 +2367,7 @@ local function pick_grasp_unit(me, target, grasp, mode_override)
 	if not best and mode == 2 and valid_anchor(me) then
 		return me
 	end
-	if not best and target_pos and valid_anchor(me) then
+	if not best and valid_anchor(me) then
 		return me
 	end
 	return best
@@ -3025,6 +3035,15 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.1.2",
+			ru = {
+				"Исправлена проверка радиуса Eldritch Grasp (tentacle_range вместо latch_range + запас на задержку)",
+			},
+			en = {
+				"Fixed Eldritch Grasp hit radius check (tentacle_range instead of latch_range + delay margin)",
+			},
+		},
 		{
 			ver = "1.1.1",
 			ru = {
