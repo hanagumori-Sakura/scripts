@@ -13,11 +13,15 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- ru: В cast_ally_item добавлена проверка активных баффов Glimmer/Solar/Pavise/Lotus против двойных сейвов
 -- ru: AoE/ground и self-предметы (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase-форс) теперь работают сквозь Lotus/Linken
 -- ru: Mask of Madness проверяет готовность всех 6 способностей Bex, добавлены nil-гарды, сброс await_attack_until при потере цели и тайминг Eul's >= 1.9с
+-- ru: Уточнено описание Mirror Shield в Сбитии Linken, добавлены бережные проверки для Refresher и BKB/Manta/Disperser при выносе в Engorge
+-- ru: В control_units ограничен радиус движения к курсору, расширены слоты скиллов до 0..5 и добавлен предикт bodyblock; возвращён fallback на себя в Eldritch Grasp, удалён мёртвый engorge_until и добавлен разовый debug-лог модификаторов Madness
 -- en: Fixed Engorge cancel and double-cast: split engorge_cast_until and check Modifier.GetCaster instead of blind engorge_until
 -- en: Stopped bex_shriek_aim spam during 3rd spell cast point and delayed bex_ult_roll after ult Shriek cast
 -- en: Added active buff checks in cast_ally_item (Glimmer/Solar/Pavise/Lotus) to prevent duplicate saves
 -- en: AoE/ground and self items (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase push) now bypass Lotus/Linken blocks
 -- en: Mask of Madness now checks all 6 Bex abilities, added nil guards, early await_attack_until reset, and Eul's window >= 1.9s
+-- en: Clarified Mirror Shield label in Linken Breaker, added conservative checks for Refresher and BKB/Manta/Disperser during Engorge pull
+-- en: Scoped control_units cursor move to search range, extended ability scan to slots 0..5, predicted bodyblock positions, restored solo self-fallback in Eldritch Grasp, removed dead engorge_until, and added one-shot madness modifier debug logging
 -- ver: 1.4.3
 -- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)
 -- ru: В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)
@@ -558,7 +562,7 @@ local localization = qLocalization.new({
 
 		bex_lbl_linken = "Linken Breaker",
 		bex_gear_linken = "Linken Breaker",
-		bex_break_lotus = "Include Lotus & Mirror Shield",
+		bex_break_lotus = "Include Mirror Shield",
 		bex_linken = "Breaker Priority",
 
 		bex_grp_target = "Target Selector",
@@ -654,7 +658,7 @@ local localization = qLocalization.new({
 		bex_tip_smart_nullifier = "Casts Nullifier only against save items\nand buffs (Glimmer, Ghost, Eul, Aeon)",
 		bex_tip_brick_mode = "Use Brick always, wait for ready barriers,\nor cast only on active barriers",
 		bex_tip_use_in_stun = "Allows casting Orchid or Bloodthorn\non targets that are already stunned",
-		bex_tip_break_lotus = "Also pops Lotus Orb and Mirror Shield\nin addition to Linken's Sphere",
+		bex_tip_break_lotus = "Also pops Mirror Shield\nin addition to Linken's Sphere",
 		bex_tip_linken = "Item order used to break protection;\ndrag items to reorder priority",
 		bex_tip_target_style = "Free switches targets dynamically;\nLocked keeps one target until lost or dead",
 		bex_tip_target_mode = "Priority when picking a new target:\ncursor, closest enemy, or lowest HP",
@@ -751,7 +755,7 @@ local localization = qLocalization.new({
 
 		bex_lbl_linken = "Сбитие Linken",
 		bex_gear_linken = "Сбитие Linken",
-		bex_break_lotus = "Учитывать Lotus и Mirror Shield",
+		bex_break_lotus = "Учитывать Mirror Shield",
 		bex_linken = "Приоритет сбития",
 
 		bex_grp_target = "Выбор цели",
@@ -847,7 +851,7 @@ local localization = qLocalization.new({
 		bex_tip_smart_nullifier = "Жмёт Nullifier только в сейв-предметы\nи баффы (Glimmer, Ghost, Eul, Aeon)",
 		bex_tip_brick_mode = "Всегда использовать, ждать готовый барьер\nили жать только по активному барьеру",
 		bex_tip_use_in_stun = "Разрешает жать Orchid и Bloodthorn\nпо цели, уже находящейся в стане",
-		bex_tip_break_lotus = "Сбивает Lotus Orb и Mirror Shield\nвместе с Linken's Sphere",
+		bex_tip_break_lotus = "Сбивает Mirror Shield\nвместе с Linken's Sphere",
 		bex_tip_linken = "Порядок предметов для сбития защиты,\nможно менять перетаскиванием",
 		bex_tip_target_style = "Свободный меняет цель динамически;\nФиксация держит одну цель до смерти или потери",
 		bex_tip_target_mode = "Приоритет при выборе новой цели:\nу курсора, ближайший враг или меньше HP",
@@ -1490,13 +1494,13 @@ local combat = {
 	target_push_until = 0,
 	next_target_log = 0,
 	shriek_lost_at = nil,
-	engorge_until = 0,
 	engorge_cast_until = 0,
 	engorge_check_at = 0,
 	engorge_cached = false,
 	fountain_pos = nil,
 	unit_cd = {},
 	item_cd = {},
+	madness_seen = {},
 }
 
 local function clear_match()
@@ -1517,13 +1521,13 @@ local function clear_match()
 	combat.target_push_until = 0
 	combat.next_target_log = 0
 	combat.shriek_lost_at = nil
-	combat.engorge_until = 0
 	combat.engorge_cast_until = 0
 	combat.engorge_check_at = 0
 	combat.engorge_cached = false
 	combat.fountain_pos = nil
 	combat.unit_cd = {}
 	combat.item_cd = {}
+	combat.madness_seen = {}
 	state.hero = nil
 	state.target = nil
 	state.swallow_key = nil
@@ -2579,23 +2583,28 @@ local function try_team_and_hp_items(me, target, now)
 
 	if ui.refresher_enable:Get() and item_on("item_refresher") and target
 		and mp >= ui.refresher_min_mana:Get()
-		and hp <= ui.refresher_hp:Get()
-		and #enemies_in_radius(me, my_pos, 900, true) >= ui.refresher_enemies:Get() then
-		local req_spells = ui.refresher_spells:ListEnabled()
-		local tracked = 0
-		local all_on_cd = true
-		for i = 1, #req_spells do
-			local ab = NPC.GetAbility(me, req_spells[i])
-			if ab and Ability.GetLevel(ab) > 0 then
-				tracked = tracked + 1
-				if Ability.IsReady(ab) then
-					all_on_cd = false
-					break
+		and hp <= ui.refresher_hp:Get() then
+		local near_en = #enemies_in_radius(me, my_pos, 900, true)
+		if near_en >= ui.refresher_enemies:Get() and (hp_percent(target) >= 25 or near_en >= 2) then
+			local req_spells = ui.refresher_spells:ListEnabled()
+			local tracked = 0
+			local all_on_cd = true
+			for i = 1, #req_spells do
+				local sname = req_spells[i]
+				if spell_on(sname) then
+					local ab = NPC.GetAbility(me, sname)
+					if ab and Ability.GetLevel(ab) > 0 then
+						tracked = tracked + 1
+						if Ability.IsReady(ab) then
+							all_on_cd = false
+							break
+						end
+					end
 				end
 			end
-		end
-		if tracked > 0 and all_on_cd then
-			if cast_nt("item_refresher") then return true end
+			if tracked > 0 and all_on_cd then
+				if cast_nt("item_refresher") then return true end
+			end
 		end
 	end
 
@@ -2881,7 +2890,7 @@ local function pick_grasp_unit(me, target, grasp, mode_override)
 			end
 		end
 	end
-	if not best and mode == 0 and valid_anchor(me) then
+	if not best and valid_anchor(me) then
 		return me
 	end
 	return best
@@ -2974,6 +2983,14 @@ local function has_madness_debuff(unit)
 		local m = mods[i]
 		local name = Modifier.GetName(m)
 		if name and name:find("madness", 1, true) then
+			local stacks = Modifier.GetStackCount(m) or 0
+			if ui.debug:Get() then
+				local seen_key = name .. ":" .. tostring(stacks >= 100)
+				if not combat.madness_seen[seen_key] then
+					combat.madness_seen[seen_key] = true
+					log("madness mod: " .. name .. " stacks=" .. tostring(stacks))
+				end
+			end
 			if name:find("debuff", 1, true)
 				or name:find("active", 1, true)
 				or name:find("triggered", 1, true)
@@ -2981,7 +2998,7 @@ local function has_madness_debuff(unit)
 				or name:find("proc", 1, true)
 				or name:find("loss", 1, true)
 				or name:find("berserk", 1, true)
-				or (Modifier.GetStackCount(m) or 0) >= 100 then
+				or stacks >= 100 then
 				return true
 			end
 		end
@@ -3220,14 +3237,19 @@ local function try_pull_escape_items(me, dest, now)
 	end
 
 	local near_enemies = #enemies_in_radius(me, my_pos, 850, true)
-	local threat = near_enemies > 0 or hp_percent(me) <= 75
-	if threat and not NPC.HasState(me, S.MODIFIER_STATE_MAGIC_IMMUNE) and not NPC.HasState(me, S.MODIFIER_STATE_DEBUFF_IMMUNE) then
+	local close_enemies = #enemies_in_radius(me, my_pos, 700, true)
+	local my_hp = hp_percent(me)
+	local controlled = NPC.IsSilenced(me) or NPC.HasState(me, S.MODIFIER_STATE_ROOTED)
+	local threat = near_enemies > 0 or my_hp <= 75
+	local bkb_threat = controlled or close_enemies >= 2 or my_hp <= 60
+	local dispel_threat = controlled or my_hp <= 60
+	if bkb_threat and not NPC.HasState(me, S.MODIFIER_STATE_MAGIC_IMMUNE) and not NPC.HasState(me, S.MODIFIER_STATE_DEBUFF_IMMUNE) then
 		if cast_nt("item_black_king_bar") then return true end
 		if cast_nt("item_minotaur_horn") then return true end
 	end
 
-	if threat and cast_self("item_disperser") then return true end
-	if threat and cast_nt("item_manta") then return true end
+	if dispel_threat and cast_self("item_disperser") then return true end
+	if dispel_threat and cast_nt("item_manta") then return true end
 	if cast_nt("item_phase_boots") then return true end
 	if cast_nt("item_boots_of_bearing") then return true end
 	if cast_nt("item_ancient_janggo") then return true end
@@ -3540,13 +3562,15 @@ local function control_units(me, target, now)
 		if ui.no_target_move:Get() == 1 and ui.move_to_cursor:Get() then
 			local cursor = Input.GetWorldCursorPos()
 			if cursor then
+				local search_r = ui.units_search_range:Get()
 				local all = NPCs.GetAll()
 				for i = 1, #all do
 					local u = all[i]
 					if u ~= me and Entity.IsAlive(u) and Entity.IsSameTeam(me, u)
 						and not NPC.IsCourier(u)
 						and Entity.IsControllableByPlayer(u, player_id)
-						and NPC.GetUnitName(u) ~= "npc_dota_bex_tendril" then
+						and NPC.GetUnitName(u) ~= "npc_dota_bex_tendril"
+						and dist_entities(me, u) <= search_r then
 						Player.PrepareUnitOrders(
 							player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, cursor,
 							nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
@@ -3588,7 +3612,7 @@ local function control_units(me, target, now)
 				local cast_done = false
 				local uid = Entity.GetIndex(u)
 				if now >= (combat.unit_cd[uid] or 0) then
-					for idx = 0, 3 do
+					for idx = 0, 5 do
 						local ab = NPC.GetAbilityByIndex(u, idx)
 						if ab and can_ability(u, ab) then
 							local aname = Ability.GetName(ab)
@@ -3644,24 +3668,44 @@ local function control_units(me, target, now)
 	local use_block = ui.bodyblock:Get()
 	local surround = ui.surround_enemy:Get()
 	local fwd = Entity.GetRotation(target):GetForward()
+	local pred_pos = predict_pos(target, 0.25 + latency()) or target_pos
 
 	for i = 1, count do
 		local u = blockers[i]
-		if use_block and surround and dist_entities(u, target) <= 320 then
+		local d_target = dist_entities(u, target)
+		if use_block and surround and d_target <= 320 then
 			local angle = ((i - 1) / count) * math.pi * 2
-			local spot = Vector(target_pos.x + math.cos(angle) * 75, target_pos.y + math.sin(angle) * 75, target_pos.z)
-			Player.PrepareUnitOrders(
-				player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, spot,
-				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
-				false, false, false, false, "bex_unit_surround", false
-			)
-		elseif use_block and NPC.IsRunning(target) and fwd and dist_entities(u, target) <= 260 then
-			local ahead = Vector(target_pos.x + fwd.x * 95, target_pos.y + fwd.y * 95, target_pos.z)
-			Player.PrepareUnitOrders(
-				player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, ahead,
-				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
-				false, false, false, false, "bex_unit_block", false
-			)
+			local spot = Vector(pred_pos.x + math.cos(angle) * 75, pred_pos.y + math.sin(angle) * 75, pred_pos.z)
+			local ux, uy = Entity.GetAbsOriginXYZ(u)
+			if ux and dist_xy(ux, uy, spot.x, spot.y) > 45 then
+				Player.PrepareUnitOrders(
+					player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, spot,
+					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+					false, false, false, false, "bex_unit_surround", false
+				)
+			else
+				Player.PrepareUnitOrders(
+					player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+					false, false, false, false, "bex_unit_attack", false
+				)
+			end
+		elseif use_block and NPC.IsRunning(target) and fwd and d_target <= 260 then
+			local ahead = Vector(pred_pos.x + fwd.x * 95, pred_pos.y + fwd.y * 95, pred_pos.z)
+			local ux, uy = Entity.GetAbsOriginXYZ(u)
+			if ux and dist_xy(ux, uy, ahead.x, ahead.y) > 55 then
+				Player.PrepareUnitOrders(
+					player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, ahead,
+					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+					false, false, false, false, "bex_unit_block", false
+				)
+			else
+				Player.PrepareUnitOrders(
+					player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+					false, false, false, false, "bex_unit_attack", false
+				)
+			end
 		else
 			Player.PrepareUnitOrders(
 				player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
@@ -3741,6 +3785,8 @@ local updater = {
 				"В cast_ally_item добавлена проверка активных баффов Glimmer/Solar/Pavise/Lotus против двойных сейвов",
 				"AoE/ground и self-предметы (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase-форс) теперь работают сквозь Lotus/Linken",
 				"Mask of Madness проверяет готовность всех 6 способностей Bex, добавлены nil-гарды, сброс await_attack_until при потере цели и тайминг Eul's >= 1.9с",
+				"Уточнено описание Mirror Shield в Сбитии Linken, добавлены бережные проверки для Refresher и BKB/Manta/Disperser при выносе в Engorge",
+				"В control_units ограничен радиус движения к курсору, расширены слоты скиллов до 0..5 и добавлен предикт bodyblock; возвращён fallback на себя в Eldritch Grasp, удалён мёртвый engorge_until и добавлен разовый debug-лог модификаторов Madness",
 			},
 			en = {
 				"Fixed Engorge cancel and double-cast: split engorge_cast_until and check Modifier.GetCaster instead of blind engorge_until",
@@ -3748,6 +3794,8 @@ local updater = {
 				"Added active buff checks in cast_ally_item (Glimmer/Solar/Pavise/Lotus) to prevent duplicate saves",
 				"AoE/ground and self items (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase push) now bypass Lotus/Linken blocks",
 				"Mask of Madness now checks all 6 Bex abilities, added nil guards, early await_attack_until reset, and Eul's window >= 1.9s",
+				"Clarified Mirror Shield label in Linken Breaker, added conservative checks for Refresher and BKB/Manta/Disperser during Engorge pull",
+				"Scoped control_units cursor move to search range, extended ability scan to slots 0..5, predicted bodyblock positions, restored solo self-fallback in Eldritch Grasp, removed dead engorge_until, and added one-shot madness modifier debug logging",
 			},
 		},
 		{
