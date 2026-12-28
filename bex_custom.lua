@@ -862,7 +862,10 @@ do
 
 	local lbl_spells = left:Label("bex_lbl_spells", "\u{f890}")
 	local g_spells = lbl_spells:Gear("bex_gear_spells")
-	ui.order_normal = g_spells:MultiSelect("bex_order_normal", {
+
+	local lbl_normal = g_spells:Label("bex_order_normal", "\u{f890}")
+	local g_normal = lbl_normal:Gear("bex_order_normal")
+	ui.order_normal = g_normal:MultiSelect("bex_order_normal", {
 		{ "bex_tendril", ability_icon("bex_tendril"), true },
 		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
 		{ "bex_cosmic_horrors", ability_icon("bex_cosmic_horrors"), true },
@@ -873,7 +876,37 @@ do
 	ui.order_normal:Icon("\u{f890}")
 	ui.order_normal:DragAllowed(true)
 
-	ui.order_ult = g_spells:MultiSelect("bex_order_ult", {
+	ui.cosmic_predict = g_normal:Switch("bex_cosmic_predict", true, "\u{f05b}")
+	ui.cosmic_predict:ToolTip("bex_tip_cosmic_predict")
+	ui.cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
+	ui.grasp_target = g_normal:Combo("bex_grasp_target", {
+		"bex_grasp_nearest_unit",
+		"bex_grasp_self",
+		"bex_grasp_nearest_ally",
+		"bex_grasp_closest_to_target",
+	}, 0)
+	ui.grasp_target:ToolTip("bex_tip_grasp_target")
+	ui.grasp_target:Image(ability_icon("bex_eldritch_grasp"))
+	ui.shriek_turn = g_normal:Switch("bex_shriek_turn", true, "\u{f01e}")
+	ui.shriek_turn:ToolTip("bex_tip_shriek_turn")
+	ui.shriek_turn:Image(ability_icon("bex_shriek"))
+	ui.shriek_stop = g_normal:Switch("bex_shriek_stop", false, "\u{f28d}")
+	ui.shriek_stop:ToolTip("bex_shriek_stop_tip")
+	ui.shriek_stop:Image(ability_icon("bex_shriek"))
+	ui.tendril_enemies = g_normal:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
+	ui.tendril_enemies:ToolTip("bex_tip_tendril_enemies")
+	ui.tendril_enemies:Image(ability_icon("bex_tendril"))
+	ui.ult_enemies = g_normal:Slider("bex_ult_enemies", 1, 5, 2, "%d")
+	ui.ult_enemies:ToolTip("bex_tip_ult_enemies")
+	ui.ult_enemies:Image(ability_icon("bex_howling_mass"))
+	ui.ult_hp = g_normal:Slider("bex_ult_hp", 10, 100, 85, "%d%%")
+	ui.ult_hp:ToolTip("bex_tip_ult_hp")
+	ui.ult_hp:Image(ability_icon("bex_howling_mass"))
+
+	local lbl_ult = g_spells:Label("bex_order_ult", "\u{f890}")
+	lbl_ult:Image(ability_icon("bex_howling_mass"))
+	local g_ult = lbl_ult:Gear("bex_order_ult")
+	ui.order_ult = g_ult:MultiSelect("bex_order_ult", {
 		{ "bex_engorge", ability_icon("bex_engorge"), true },
 		{ "bex_tendril", ability_icon("bex_tendril"), true },
 		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
@@ -884,33 +917,7 @@ do
 	ui.order_ult:Icon("\u{f890}")
 	ui.order_ult:DragAllowed(true)
 
-	ui.cosmic_predict = g_spells:Switch("bex_cosmic_predict", true, "\u{f05b}")
-	ui.cosmic_predict:ToolTip("bex_tip_cosmic_predict")
-	ui.cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
-	ui.grasp_target = g_spells:Combo("bex_grasp_target", {
-		"bex_grasp_nearest_unit",
-		"bex_grasp_self",
-		"bex_grasp_nearest_ally",
-		"bex_grasp_closest_to_target",
-	}, 0)
-	ui.grasp_target:ToolTip("bex_tip_grasp_target")
-	ui.grasp_target:Image(ability_icon("bex_eldritch_grasp"))
-	ui.shriek_turn = g_spells:Switch("bex_shriek_turn", true, "\u{f01e}")
-	ui.shriek_turn:ToolTip("bex_tip_shriek_turn")
-	ui.shriek_turn:Image(ability_icon("bex_shriek"))
-	ui.shriek_stop = g_spells:Switch("bex_shriek_stop", false, "\u{f28d}")
-	ui.shriek_stop:ToolTip("bex_shriek_stop_tip")
-	ui.shriek_stop:Image(ability_icon("bex_shriek"))
-	ui.tendril_enemies = g_spells:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
-	ui.tendril_enemies:ToolTip("bex_tip_tendril_enemies")
-	ui.tendril_enemies:Image(ability_icon("bex_tendril"))
-	ui.ult_enemies = g_spells:Slider("bex_ult_enemies", 1, 5, 2, "%d")
-	ui.ult_enemies:ToolTip("bex_tip_ult_enemies")
-	ui.ult_enemies:Image(ability_icon("bex_howling_mass"))
-	ui.ult_hp = g_spells:Slider("bex_ult_hp", 10, 100, 85, "%d%%")
-	ui.ult_hp:ToolTip("bex_tip_ult_hp")
-	ui.ult_hp:Image(ability_icon("bex_howling_mass"))
-	ui.engorge_enemies = g_spells:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
+	ui.engorge_enemies = g_ult:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
 	ui.engorge_enemies:ToolTip("bex_tip_engorge_enemies")
 	ui.engorge_enemies:Image(ability_icon("bex_engorge"))
 
@@ -1106,7 +1113,7 @@ do
 	ui._lockable = {
 		ui.combo_in_reflect, ui.debug,
 		ui.combo_key, ui.abilities,
-		lbl_spells, ui.order_normal, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
+		lbl_spells, lbl_normal, ui.order_normal, lbl_ult, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
 		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
 		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
 		ui.distance_from_target, ui.hurricane_mode,
