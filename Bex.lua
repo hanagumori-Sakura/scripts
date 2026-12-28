@@ -4,9 +4,20 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.3"
+local SCRIPT_VERSION = "1.4.4"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 -- CHANGELOG_START
+-- ver: 1.4.4
+-- ru: Исправлен срыв и двойной каст Engorge: отдельный engorge_cast_until и проверка кастера Modifier.GetCaster вместо слепого engorge_until
+-- ru: Убран спам bex_shriek_aim во время cast point 3-го скилла и добавлена пауза bex_ult_roll после no-target Shriek в ульте
+-- ru: В cast_ally_item добавлена проверка активных баффов Glimmer/Solar/Pavise/Lotus против двойных сейвов
+-- ru: AoE/ground и self-предметы (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase-форс) теперь работают сквозь Lotus/Linken
+-- ru: Mask of Madness проверяет готовность всех 6 способностей Bex, добавлены nil-гарды, сброс await_attack_until при потере цели и тайминг Eul's >= 1.9с
+-- en: Fixed Engorge cancel and double-cast: split engorge_cast_until and check Modifier.GetCaster instead of blind engorge_until
+-- en: Stopped bex_shriek_aim spam during 3rd spell cast point and delayed bex_ult_roll after ult Shriek cast
+-- en: Added active buff checks in cast_ally_item (Glimmer/Solar/Pavise/Lotus) to prevent duplicate saves
+-- en: AoE/ground and self items (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase push) now bypass Lotus/Linken blocks
+-- en: Mask of Madness now checks all 6 Bex abilities, added nil guards, early await_attack_until reset, and Eul's window >= 1.9s
 -- ver: 1.4.3
 -- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)
 -- ru: В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)
@@ -1480,6 +1491,7 @@ local combat = {
 	next_target_log = 0,
 	shriek_lost_at = nil,
 	engorge_until = 0,
+	engorge_cast_until = 0,
 	engorge_check_at = 0,
 	engorge_cached = false,
 	fountain_pos = nil,
@@ -1506,6 +1518,7 @@ local function clear_match()
 	combat.next_target_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_until = 0
+	combat.engorge_cast_until = 0
 	combat.engorge_check_at = 0
 	combat.engorge_cached = false
 	combat.fountain_pos = nil
@@ -2466,10 +2479,23 @@ local function try_team_and_hp_items(me, target, now)
 
 	local function cast_ally_item(name, ally)
 		if not ally or not item_on(name) then return false end
+		if name == "item_glimmer_cape" and (NPC.HasModifier(ally, "modifier_item_glimmer_cape_fade") or NPC.HasModifier(ally, "modifier_item_glimmer_cape_barrier")) then
+			return false
+		end
+		if name == "item_solar_crest" and NPC.HasModifier(ally, "modifier_item_solar_crest_armor_addition") then
+			return false
+		end
+		if name == "item_pavise" and NPC.HasModifier(ally, "modifier_item_pavise_shield") then
+			return false
+		end
+		if name == "item_lotus_orb" and NPC.HasModifier(ally, "modifier_item_lotus_orb_active") then
+			return false
+		end
 		local item = get_item(me, name)
 		if not can_item(me, item) then return false end
 		Ability.CastTarget(item, ally)
 		delay_order(now, item, 0.08)
+		combat.item_cd[name] = now + 0.6 + latency()
 		log("team save: " .. name)
 		return true
 	end
@@ -2534,10 +2560,13 @@ local function try_team_and_hp_items(me, target, now)
 		if cast_nt("item_phase_boots") then return true end
 		if cast_nt("item_armlet") then return true end
 		if item_on("item_mask_of_madness") then
-			local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
-			local shriek = NPC.GetAbility(me, "bex_shriek")
-			local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
-			local ready_spell = can_ability(me, cosmic) or can_ability(me, shriek) or can_ability(me, grasp)
+			local ready_spell = false
+			for _, ab_name in ipairs({ "bex_cosmic_horrors", "bex_shriek", "bex_eldritch_grasp", "bex_tendril", "bex_howling_mass", "bex_engorge" }) do
+				if can_ability(me, NPC.GetAbility(me, ab_name)) then
+					ready_spell = true
+					break
+				end
+			end
 			if not ready_spell and cast_nt("item_mask_of_madness") then return true end
 		end
 		if cast_nt("item_ancient_janggo") then return true end
@@ -2649,11 +2678,12 @@ local function try_offensive_items(me, target, now)
 		end
 	end
 
-	if not immune and not linken_up and not reflect_up then
-		if can_cc and cast_tgt("item_sheepstick") then return true end
+	if not immune then
+		local can_target = not linken_up and not reflect_up
+		if can_target and can_cc and cast_tgt("item_sheepstick") then return true end
 
 		local target_stunned = NPC.HasState(target, S.MODIFIER_STATE_STUNNED)
-		if not NPC.HasState(target, S.MODIFIER_STATE_SILENCED) then
+		if can_target and not NPC.HasState(target, S.MODIFIER_STATE_SILENCED) then
 			if (not target_stunned or ui.use_in_stun:Get("item_bloodthorn")) and cast_tgt("item_bloodthorn") then
 				return true
 			end
@@ -2667,37 +2697,37 @@ local function try_offensive_items(me, target, now)
 				combat.root_cast_until = now + dist / 1600 + 0.35 + latency()
 				return true
 			end
-			if cast_tgt("item_rod_of_atos") then
+			if can_target and cast_tgt("item_rod_of_atos") then
 				combat.root_cast_until = now + dist / 1600 + 0.35 + latency()
 				return true
 			end
 		end
 
-		if cast_tgt("item_disperser") then return true end
-		if cast_tgt("item_diffusal_blade") then return true end
+		if can_target and cast_tgt("item_disperser") then return true end
+		if can_target and cast_tgt("item_diffusal_blade") then return true end
 		if not NPC.HasModifier(target, "modifier_item_veil_of_discord_debuff") and cast_pos("item_veil_of_discord", 1800) then return true end
-		if cast_tgt("item_ethereal_blade") then return true end
-		if cast_tgt("item_skypiercer") then return true end
-		if cast_tgt("item_dagon") then return true end
+		if can_target and cast_tgt("item_ethereal_blade") then return true end
+		if can_target and cast_tgt("item_skypiercer") then return true end
+		if can_target and cast_tgt("item_dagon") then return true end
 		if not NPC.HasModifier(target, "modifier_item_blood_grenade_debuff") and cast_pos("item_blood_grenade", 1200) then return true end
-		if cast_tgt("item_bloodslinger") then return true end
-		if not NPC.HasModifier(target, "modifier_item_spirit_vessel_damage") and cast_tgt("item_spirit_vessel") then return true end
-		if not NPC.HasModifier(target, "modifier_item_urn_damage") and cast_tgt("item_urn_of_shadows") then return true end
-		if cast_tgt("item_solar_crest") then return true end
-		if cast_tgt("item_essence_distiller") then return true end
-		if cast_tgt("item_jidi_pollen_bag") then return true end
-		if cast_tgt("item_crippling_crossbow") then return true end
+		if can_target and cast_tgt("item_bloodslinger") then return true end
+		if can_target and not NPC.HasModifier(target, "modifier_item_spirit_vessel_damage") and cast_tgt("item_spirit_vessel") then return true end
+		if can_target and not NPC.HasModifier(target, "modifier_item_urn_damage") and cast_tgt("item_urn_of_shadows") then return true end
+		if can_target and cast_tgt("item_solar_crest") then return true end
+		if can_target and cast_tgt("item_essence_distiller") then return true end
+		if can_target and cast_tgt("item_jidi_pollen_bag") then return true end
+		if can_target and cast_tgt("item_crippling_crossbow") then return true end
 		if cast_tgt("item_heavy_blade") then return true end
 		if cast_tgt("item_riftshadow_prism") then return true end
-		if cast_tgt("item_polliwog_charm") then return true end
-		if dist >= 300 and cast_tgt("item_harpoon") then return true end
-		if can_cc and NPC.IsAttacking(target) and not NPC.HasState(target, S.MODIFIER_STATE_DISARMED) then
+		if can_target and cast_tgt("item_polliwog_charm") then return true end
+		if can_target and dist >= 300 and cast_tgt("item_harpoon") then return true end
+		if can_target and can_cc and NPC.IsAttacking(target) and not NPC.HasState(target, S.MODIFIER_STATE_DISARMED) then
 			if cast_tgt("item_heavens_halberd") then return true end
 		end
 		if cast_pos("item_fallen_sky", 1400) then return true end
 
 		local cc_rem = math.max(immobile_rem, disable_rem)
-		local engorging_now = now < combat.engorge_until or has_modifier_fragment(me, "engorge")
+		local engorging_now = now < combat.engorge_cast_until or combat.engorge_cached or has_modifier_fragment(me, "engorge")
 		if not engorging_now and not is_in_forced_motion(me, now) then
 			local target_pos = Entity.GetAbsOrigin(target)
 			local base_ms = NPC.GetBaseSpeed(target) or 300
@@ -2738,7 +2768,7 @@ local function try_offensive_items(me, target, now)
 				if can_item(me, push_item) then
 					local mode = ui.hurricane_mode:Get()
 					if mode == 0 then
-						if dist <= cast_range(me, push_item, 550) + 20 and cast_tgt(push_name) then
+						if can_target and dist <= cast_range(me, push_item, 550) + 20 and cast_tgt(push_name) then
 							combat.target_push_until = now + 0.55
 							return true
 						end
@@ -2746,7 +2776,7 @@ local function try_offensive_items(me, target, now)
 						local my_pos = Entity.GetAbsOrigin(me)
 						local t_pos = Entity.GetAbsOrigin(target)
 						local fwd = Entity.GetRotation(me):GetForward()
-						if fwd then
+						if my_pos and t_pos and fwd then
 							local dx, dy = t_pos.x - my_pos.x, t_pos.y - my_pos.y
 							local len = math.sqrt(dx * dx + dy * dy)
 							if len > 1 and (fwd.x * (dx / len) + fwd.y * (dy / len)) >= 0.78 then
@@ -2783,11 +2813,11 @@ local function try_offensive_items(me, target, now)
 		end
 	end
 
-	local engorging_now = now < combat.engorge_until or has_modifier_fragment(me, "engorge")
+	local engorging_now = now < combat.engorge_cast_until or combat.engorge_cached or has_modifier_fragment(me, "engorge")
 	if not engorging_now and not is_in_forced_motion(me, now) then
 		local cyclone_mod = NPC.GetModifier(target, "modifier_eul_cyclone") or NPC.GetModifier(target, "modifier_wind_waker")
 		local cyclone_rem = cyclone_mod and ((Modifier.GetDieTime(cyclone_mod) or 0) - now) or 0
-		if cyclone_rem >= 1.5 and cyclone_rem <= 2.7 then
+		if cyclone_rem >= 1.9 and cyclone_rem <= 2.7 then
 			local target_pos = Entity.GetAbsOrigin(target)
 			if target_pos then
 				for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
@@ -2866,9 +2896,6 @@ local function is_in_howling_mass(me)
 end
 
 local function is_engorging(me, now)
-	if now < combat.engorge_until then
-		return true
-	end
 	if now < combat.engorge_check_at then
 		return combat.engorge_cached
 	end
@@ -2877,11 +2904,21 @@ local function is_engorging(me, now)
 		combat.engorge_cached = true
 		return true
 	end
-	local near = enemies_in_radius(me, Entity.GetAbsOrigin(me), 450, true)
-	for i = 1, #near do
-		if has_modifier_fragment(near[i], "engorge") then
-			combat.engorge_cached = true
-			return true
+	local my_pos = Entity.GetAbsOrigin(me)
+	if my_pos then
+		local near = enemies_in_radius(me, my_pos, 450, true)
+		for i = 1, #near do
+			local mods = NPC.GetModifiers(near[i])
+			if mods then
+				for j = 1, #mods do
+					local m = mods[j]
+					local mname = Modifier.GetName(m)
+					if mname and mname:find("engorge", 1, true) and Modifier.GetCaster(m) == me then
+						combat.engorge_cached = true
+						return true
+					end
+				end
+			end
 		end
 	end
 	combat.engorge_cached = false
@@ -2993,7 +3030,9 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 			local r = special(engorge, "radius", 350)
 			if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
 				Ability.CastNoTarget(engorge)
-				combat.engorge_until = now + (Ability.GetCastPoint(engorge, true) or 0) + latency() + 0.25
+				local cp = Ability.GetCastPoint(engorge, true) or 0
+				combat.engorge_cast_until = now + cp + latency() + 0.14
+				combat.next_move = math.max(combat.next_move, combat.engorge_cast_until)
 				delay_order(now, engorge, 0.15)
 				log(tag .. id)
 				return true
@@ -3095,6 +3134,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 						Ability.CastPosition(shriek, aim)
 					end
 					combat.next_shriek_cast = now + 0.6
+					combat.next_move = math.max(combat.next_move, now + (Ability.GetCastPoint(shriek, true) or 0.3) + latency() + 0.08)
 					delay_order(now, shriek, 0.2)
 					log(tag .. id .. " (no_target=" .. tostring(is_no_target) .. ")")
 					return true
@@ -3112,7 +3152,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					local cp = Ability.GetCastPoint(shriek, true) or 0.3
 					Ability.CastPosition(shriek, aim)
 					combat.next_shriek_cast = now + 0.55
-					combat.next_shriek_turn = 0
+					combat.next_shriek_turn = now + cp + latency() + 0.08
 					combat.shriek_guard_until = now + cp + latency() + 0.12
 					delay_order(now, shriek, 0.2)
 					log(tag .. id)
@@ -3228,6 +3268,8 @@ local function handle_howling_mass(me, target, now)
 	local player = Players.GetLocal()
 	if not player then return true end
 	local my_pos = Entity.GetAbsOrigin(me)
+	if not my_pos then return true end
+	if now < combat.engorge_cast_until then return true end
 	local busy = NPC.IsChannellingAbility(me) or is_casting_phase(me)
 	local can_act = now >= combat.next_order and not NPC.IsStunned(me) and not busy
 	local allow_reflect = ui.combo_in_reflect:Get() or not (target and NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS))
@@ -3362,6 +3404,7 @@ local function do_hit_and_run(me, target, now)
 	if not player then return end
 
 	if not target then
+		combat.await_attack_until = 0
 		if ui.no_target_move:Get() == 1 and ui.move_to_cursor:Get() and now >= combat.next_move then
 			local cursor = Input.GetWorldCursorPos()
 			if cursor then
@@ -3378,12 +3421,16 @@ local function do_hit_and_run(me, target, now)
 
 	local atk_range = NPC.GetAttackRange(me) + NPC.GetAttackRangeBonus(me)
 	local dist = dist_entities(me, target)
+	if not Entity.IsAlive(target) or dist > atk_range + 80 then
+		combat.await_attack_until = 0
+	end
 	if is_ethereal(me) or is_ethereal(target) then
+		combat.await_attack_until = 0
 		if now >= combat.next_move and now >= combat.next_order then
 			local cursor = Input.GetWorldCursorPos()
 			if cursor then
 				local my_pos = Entity.GetAbsOrigin(me)
-				if dist_xy(my_pos.x, my_pos.y, cursor.x, cursor.y) >= ui.min_move_distance:Get() then
+				if my_pos and dist_xy(my_pos.x, my_pos.y, cursor.x, cursor.y) >= ui.min_move_distance:Get() then
 					Player.PrepareUnitOrders(
 						player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, cursor,
 						nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
@@ -3449,11 +3496,13 @@ local function do_hit_and_run(me, target, now)
 	if move_style == 0 then return end
 
 	local my_pos = Entity.GetAbsOrigin(me)
+	if not my_pos then return end
 	local dest
 	if move_style == 2 then
 		dest = Input.GetWorldCursorPos()
 	else
 		local target_pos = Entity.GetAbsOrigin(target)
+		if not target_pos then return end
 		local keep_dist = atk_range * (ui.keep_distance:Get() / 100)
 		local dx, dy = my_pos.x - target_pos.x, my_pos.y - target_pos.y
 		local len = math.sqrt(dx * dx + dy * dy)
@@ -3684,6 +3733,23 @@ local updater = {
 	remote_body = nil,
 	remote_history = {},
 	local_history = {
+		{
+			ver = "1.4.4",
+			ru = {
+				"Исправлен срыв и двойной каст Engorge: отдельный engorge_cast_until и проверка кастера Modifier.GetCaster вместо слепого engorge_until",
+				"Убран спам bex_shriek_aim во время cast point 3-го скилла и добавлена пауза bex_ult_roll после no-target Shriek в ульте",
+				"В cast_ally_item добавлена проверка активных баффов Glimmer/Solar/Pavise/Lotus против двойных сейвов",
+				"AoE/ground и self-предметы (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase-форс) теперь работают сквозь Lotus/Linken",
+				"Mask of Madness проверяет готовность всех 6 способностей Bex, добавлены nil-гарды, сброс await_attack_until при потере цели и тайминг Eul's >= 1.9с",
+			},
+			en = {
+				"Fixed Engorge cancel and double-cast: split engorge_cast_until and check Modifier.GetCaster instead of blind engorge_until",
+				"Stopped bex_shriek_aim spam during 3rd spell cast point and delayed bex_ult_roll after ult Shriek cast",
+				"Added active buff checks in cast_ally_item (Glimmer/Solar/Pavise/Lotus) to prevent duplicate saves",
+				"AoE/ground and self items (Veil, Gleipnir, Blood Grenade, Fallen Sky, Meteor/Starforge, chase push) now bypass Lotus/Linken blocks",
+				"Mask of Madness now checks all 6 Bex abilities, added nil guards, early await_attack_until reset, and Eul's window >= 1.9s",
+			},
+		},
 		{
 			ver = "1.4.3",
 			ru = {
@@ -4140,6 +4206,7 @@ function updater.draw_panel()
 	end
 
 	updater.ensure_assets()
+	if not updater.body_font or not updater.title_font then return end
 	local screen = Render.ScreenSize()
 	local a = updater.panel_alpha
 	local notes, ver, idx, total = updater.active_notes()
