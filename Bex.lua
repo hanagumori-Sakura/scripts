@@ -10,8 +10,10 @@ local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/
 -- ver: 1.4.3
 -- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP
 -- ru: В Условия предметов добавлен переключатель Использовать Refresher с gear-настройками (скиллы, предметы, мин. врагов, HP и мана)
+-- ru: Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, порог 0.9с, приоритет до push-предметов и сохранение цели в Eul's/Wind Waker
 -- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP
 -- en: Added Use Refresher toggle with gear conditions in Items Conditions (spells, items, min enemies, HP, and mana)
+-- en: Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, lowered threshold to 0.9s, casts before push items, and keeps cycloned targets for Eul's/Wind Waker timing
 -- ver: 1.4.2
 -- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
 -- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
@@ -1583,7 +1585,11 @@ local function select_target(me)
 		if Entity.IsSameTeam(me, unit) then return false end
 		if not unsafe and (NPC.HasState(unit, Enum.ModifierState.MODIFIER_STATE_INVULNERABLE)
 			or NPC.HasState(unit, Enum.ModifierState.MODIFIER_STATE_OUT_OF_GAME)) then
-			return false
+			local meteor_eul_ok = (item_on("item_starforge") and NPC.GetItem(me, "item_starforge", true) ~= nil)
+				or (item_on("item_meteor_hammer") and NPC.GetItem(me, "item_meteor_hammer", true) ~= nil)
+			if not (meteor_eul_ok and (NPC.HasModifier(unit, "modifier_eul_cyclone") or NPC.HasModifier(unit, "modifier_wind_waker"))) then
+				return false
+			end
 		end
 		if NPC.IsIllusion(unit) then
 			return is_included_unit(unit)
@@ -2700,6 +2706,38 @@ local function try_offensive_items(me, target, now)
 		end
 		if cast_pos("item_fallen_sky", 1400) then return true end
 
+		local cc_rem = math.max(immobile_rem, disable_rem)
+		local engorge_ab = NPC.GetAbility(me, "bex_engorge")
+		local in_ult = (engorge_ab and not Ability.IsHidden(engorge_ab)) or has_modifier_fragment(me, "bex_howling_mass")
+		if not in_ult and not is_in_forced_motion(me, now) then
+			local target_pos = Entity.GetAbsOrigin(target)
+			local clump_ok = cc_rem >= 0.4 and target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
+			local cc_ok = cc_rem >= 0.9
+			local safe_hp = hp_percent(me) > 30 or (hp_percent(target) <= 35 and cc_rem >= 1.2)
+			if safe_hp and (cc_ok or clump_ok) and target_pos then
+				for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
+					if item_on(mname) then
+						local mitem = get_item(me, mname)
+						if can_item(me, mitem) and dist <= cast_range(me, mitem, 600) + 30 then
+							local my_pos = Entity.GetAbsOrigin(me)
+							local aim = target_pos
+							if cc_rem < 1.3 then
+								local lead = clamp(2.5 - cc_rem, 0.2, 1.0) * 0.45 + latency()
+								aim = predict_pos(target, lead) or target_pos
+							end
+							if my_pos then
+								aim = clamp_to_range(my_pos, aim, 0, cast_range(me, mitem, 600))
+							end
+							Ability.CastPosition(mitem, aim)
+							delay_order(now, mitem, 0.25)
+							log("item: " .. mname)
+							return true
+						end
+					end
+				end
+			end
+		end
+
 		for _, push_name in ipairs({ "item_hurricane_pike", "item_force_staff", "item_caduceus" }) do
 			if item_on(push_name) then
 				local push_item = get_item(me, push_name)
@@ -2756,31 +2794,20 @@ local function try_offensive_items(me, target, now)
 	if not in_ult and not is_in_forced_motion(me, now) then
 		local cyclone_mod = NPC.GetModifier(target, "modifier_eul_cyclone") or NPC.GetModifier(target, "modifier_wind_waker")
 		local cyclone_rem = cyclone_mod and ((Modifier.GetDieTime(cyclone_mod) or 0) - now) or 0
-		local cyclone_ok = cyclone_rem >= 1.5 and cyclone_rem <= 2.7
-		local target_pos = Entity.GetAbsOrigin(target)
-		local clump_ok = not immune and not linken_up and not reflect_up and immobile_rem >= 0.8
-			and target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
-		local cc_ok = not immune and not linken_up and not reflect_up and immobile_rem >= 1.35
-		local safe_hp = hp_percent(me) > 30 or (hp_percent(target) <= 35 and (immobile_rem >= 1.5 or cyclone_ok))
-
-		if safe_hp and (cyclone_ok or cc_ok or clump_ok) and target_pos then
-			for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
-				if item_on(mname) then
-					local mitem = get_item(me, mname)
-					if can_item(me, mitem) and dist <= cast_range(me, mitem, 600) + 30 then
-						local my_pos = Entity.GetAbsOrigin(me)
-						local aim = target_pos
-						if not cyclone_ok and immobile_rem < 1.5 then
-							local lead = clamp(2.5 - immobile_rem, 0.2, 1.0) * 0.45 + latency()
-							aim = predict_pos(target, lead) or target_pos
+		if cyclone_rem >= 1.5 and cyclone_rem <= 2.7 then
+			local target_pos = Entity.GetAbsOrigin(target)
+			if target_pos then
+				for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
+					if item_on(mname) then
+						local mitem = get_item(me, mname)
+						if can_item(me, mitem) and dist <= cast_range(me, mitem, 600) + 30 then
+							local my_pos = Entity.GetAbsOrigin(me)
+							local aim = my_pos and clamp_to_range(my_pos, target_pos, 0, cast_range(me, mitem, 600)) or target_pos
+							Ability.CastPosition(mitem, aim)
+							delay_order(now, mitem, 0.25)
+							log("item: " .. mname .. " (cyclone)")
+							return true
 						end
-						if my_pos then
-							aim = clamp_to_range(my_pos, aim, 0, cast_range(me, mitem, 600))
-						end
-						Ability.CastPosition(mitem, aim)
-						delay_order(now, mitem, 0.25)
-						log("item: " .. mname)
-						return true
 					end
 				end
 			end
@@ -3652,10 +3679,12 @@ local updater = {
 			ru = {
 				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge: учёт контроля (stun/hex/root), тайминга Eul's/Wind Waker, запрет ченела в ульте/полёте и при низком HP",
 				"В Условия предметов добавлен переключатель Использовать Refresher с gear-настройками (скиллы, предметы, мин. врагов, HP и мана)",
+				"Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick) в контроле, порог 0.9с, приоритет до push-предметов и сохранение цели в Eul's/Wind Waker",
 			},
 			en = {
 				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic: stun/hex/root check, Eul's/Wind Waker timing, blocks channeling during ult/forced motion and low HP",
 				"Added Use Refresher toggle with gear conditions in Items Conditions (spells, items, min enemies, HP, and mana)",
+				"Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick) as CC, lowered threshold to 0.9s, casts before push items, and keeps cycloned targets for Eul's/Wind Waker timing",
 			},
 		},
 		{
