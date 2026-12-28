@@ -2967,8 +2967,11 @@ function updater.parse_changelog(text)
 end
 
 function updater.active_history()
-	if #updater.remote_history > 0 and updater.remote_ver and updater.compare_versions(updater.remote_ver, SCRIPT_VERSION) >= 0 then
-		return updater.remote_history
+	if #updater.remote_history > 0 and updater.remote_ver then
+		local cmp = updater.compare_versions(updater.remote_ver, SCRIPT_VERSION)
+		if cmp > 0 or (cmp == 0 and #updater.remote_history >= #updater.local_history) then
+			return updater.remote_history
+		end
 	end
 	return updater.local_history
 end
@@ -3002,7 +3005,8 @@ function updater.check()
 	ui.upd_apply_btn:Disabled(true)
 	updater.refresh_labels()
 
-	HTTP.Request("GET", UPDATE_URL, { timeout = 12 }, function(res)
+	local url = UPDATE_URL .. "?t=" .. tostring(os.time())
+	HTTP.Request("GET", url, { timeout = 12 }, function(res)
 		updater.busy = false
 		ui.upd_check_btn:Disabled(false)
 		local code = tonumber(res and res.code) or 0
