@@ -1387,7 +1387,6 @@ local combat = {
 	fountain_pos = nil,
 	unit_cd = {},
 	item_cd = {},
-	mod_seen = {},
 }
 
 local function clear_match()
@@ -1414,7 +1413,6 @@ local function clear_match()
 	combat.fountain_pos = nil
 	combat.unit_cd = {}
 	combat.item_cd = {}
-	combat.mod_seen = {}
 	state.hero = nil
 	state.target = nil
 	state.swallow_key = nil
@@ -2863,26 +2861,7 @@ local function find_pull_destination(me)
 end
 
 local function has_madness_debuff(unit)
-	if not unit then return false end
-	local mods = NPC.GetModifiers(unit)
-	if not mods then return false end
-	for i = 1, #mods do
-		local m = mods[i]
-		local name = Modifier.GetName(m)
-		if name and name:find("madness", 1, true) then
-			if name:find("debuff", 1, true)
-				or name:find("active", 1, true)
-				or name:find("triggered", 1, true)
-				or name:find("victim", 1, true)
-				or name:find("proc", 1, true)
-				or name:find("loss", 1, true)
-				or name:find("berserk", 1, true)
-				or (Modifier.GetStackCount(m) or 0) >= 100 then
-				return true
-			end
-		end
-	end
-	return false
+	return unit ~= nil and NPC.HasModifier(unit, "modifier_bex_madness_debuff")
 end
 
 local function find_shriek_target(me, primary_target, shriek_range)
@@ -2976,7 +2955,9 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 
 	if id == "bex_eldritch_grasp" then
 		local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
-		if can_ability(me, grasp) and not immune and not NPC.HasModifier(target, "modifier_bex_eldritch_grasp") then
+		if can_ability(me, grasp) and not immune
+			and not NPC.HasModifier(target, "modifier_bex_eldritch_grasp_latch")
+			and not NPC.HasModifier(target, "modifier_bex_eldritch_grasp_pull") then
 			local mode = in_ult and ui.ult_grasp_target:Get() or ui.grasp_target:Get()
 			local anchor = pick_grasp_unit(me, target, grasp, mode)
 			if anchor then
@@ -3609,24 +3590,6 @@ end
 local function run_combo(me, target, now)
 	if not me or not Entity.IsAlive(me) then return end
 	update_motion(me, now)
-
-	if ui.debug:Get() and target then
-		local mods = NPC.GetModifiers(target)
-		if mods then
-			for i = 1, #mods do
-				local m = mods[i]
-				local name = Modifier.GetName(m)
-				if name and (name:find("bex", 1, true) or name:find("mad", 1, true)) then
-					local stacks = Modifier.GetStackCount(m) or 0
-					local key = name .. ":" .. tostring(stacks >= 100)
-					if not combat.mod_seen[key] then
-						combat.mod_seen[key] = true
-						log("target mod: " .. name .. " stacks=" .. tostring(stacks))
-					end
-				end
-			end
-		end
-	end
 
 	if handle_shriek_channel(me, target, now) then
 		control_units(me, target, now)
