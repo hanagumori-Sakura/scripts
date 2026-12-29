@@ -6,139 +6,16 @@
 
 local SCRIPT_VERSION = "1.4.4"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
--- CHANGELOG_START
--- ver: 1.4.4
--- ru: Исправлен срыв и двойной каст Engorge во время ульты
--- ru: Убран спам поворотом во время старта Shriek of Shuggoth и рывок сразу после ультового Shriek
--- ru: Исправлены повторные сейвы союзников (Glimmer, Solar Crest, Pavise, Lotus Orb)
--- ru: AoE- и self-предметы (Veil, Gleipnir, Meteor/Starforge и др.) теперь работают сквозь Lotus и Linken
--- ru: Улучшены Mask of Madness, Refresher, вынос в Engorge, контроль юнитов и Eldritch Grasp
--- ru: Панель Что нового? переведена на шрифт MuseoSansEx 500 с адаптивным размером текста под любой монитор
--- en: Fixed Engorge cancel and double-cast during ultimate
--- en: Stopped Shriek of Shuggoth aim spam during cast point and immediate roll after ult Shriek
--- en: Fixed duplicate ally saves (Glimmer, Solar Crest, Pavise, Lotus Orb)
--- en: AoE and self items (Veil, Gleipnir, Meteor/Starforge, etc.) now bypass Lotus and Linken
--- en: Improved Mask of Madness, Refresher, Engorge pull saves, unit controller, and Eldritch Grasp
--- en: Switched What's new panel to MuseoSansEx 500 with resolution-scaled readable text
--- ver: 1.4.3
--- ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)
--- ru: В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)
--- ru: Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick), любой контроль/замедление, полёт Gleipnir/Atos, кластер >=2 врагов, защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker
--- ru: Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк
--- en: Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic (works during Howling Mass, paused while pulling in Engorge, with channel protection)
--- en: Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)
--- en: Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick), any CC/slow, incoming Gleipnir/Atos root, 2+ enemy clumps, protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing
--- en: Made What's new panel more compact (max width 520px) with automatic word wrapping
--- ver: 1.4.2
--- ru: Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)
--- ru: Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ
--- ru: Усилена логика боя: Linken не блокирует остальные предметы, разделены Linken и Lotus/Counterspell, убран авто-сайленс от Mask of Madness
--- ru: Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail
--- ru: Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril
--- ru: Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга
--- ru: В панели Что нового? иконка Bex заменена на портрет героя с рамкой
--- ru: Убран дубль порядка скиллов в Вне ульты: приоритет теперь задаётся перетаскиванием иконок в Способности
--- en: Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)
--- en: Fixed hud_cache reset in clear_match, Ability0..6 slot indexing, overwritten language callback, and RU LMB label typo
--- en: Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence
--- en: Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail
--- en: Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd
--- en: Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing
--- en: Replaced Bex icon with the framed hero portrait inside the What's new panel
--- en: Removed duplicate spell order in Outside ultimate: priority is now configured by dragging icons in Abilities
--- ver: 1.4.1
--- ru: Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости
--- en: Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability
--- ver: 1.4.0
--- ru: Исправлен индикатор способностей и предметов: скрывается при выборе другого юнита/врага/курьера, не сбивает позиции на своём герое и не дёргает Panorama каждые 10 сек (убраны микрофризы)
--- en: Fixed abilities and items indicator: hides when selecting another unit/enemy/courier, stops misaligning hero slots, and caches Panorama bounds without periodic 10s refreshes (eliminated stutters)
--- ver: 1.3.9
--- ru: Улучшена логика Shriek of Shuggoth вне ульты: если на цели уже есть Потеря рассудка, луч переключается на ближайшего врага без него без смены цели комбо, а если таких врагов нет и включён Автостоп Shriek, канал отменяется
--- en: Improved non-ult Shriek of Shuggoth: if the target already has Madness debuff, aims at the nearest enemy without it without changing combo target, and cancels the channel if none are nearby and Auto-stop Shriek is enabled
--- ver: 1.3.8
--- ru: Исправлен критический баг с Caduceus и Force Staff: проверка полёта теперь смотрит только активные модификаторы modifier_item_forcestaff_active и modifier_item_hurricane_pike_active вместо пассивного modifier_item_caduceus
--- en: Fixed critical bug with Caduceus and Force Staff: forced motion check now matches only active modifiers modifier_item_forcestaff_active and modifier_item_hurricane_pike_active instead of passive modifier_item_caduceus
--- ver: 1.3.7
--- ru: Усилена защита от взаимного сбития скиллов и предметов (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)
--- ru: do_hit_and_run и атаки теперь ждут combat.next_order, добавлена единая проверка is_in_forced_motion
--- ru: delay_order учитывает пинг для направленных предметов, а is_casting_phase проверяет также слоты предметов
--- en: Strengthened anti-cancel protection between spells and items (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)
--- en: do_hit_and_run and attacks now wait for combat.next_order, added unified is_in_forced_motion check
--- en: delay_order accounts for latency on directional items and is_casting_phase also checks item slots
--- ver: 1.3.6
--- ru: Исправлен срыв Shriek of Shuggoth во время полёта от Hurricane Pike, Force Staff и Caduceus
--- en: Fixed Shriek of Shuggoth canceling during Hurricane Pike, Force Staff, and Caduceus push movement
--- ver: 1.3.5
--- ru: Усилена защита старта Shriek of Shuggoth и добавлен разовый лог состояния канала для диагностики
--- en: Strengthened Shriek of Shuggoth cast guard and added one-shot channel state debug log
--- ver: 1.3.4
--- ru: Исправлена отмена Shriek of Shuggoth (3-й скилл) другими предметами и скиллами во время старта каста
--- ru: Добавлена защита shriek_guard_until и убраны микроподрагивания Hit & Run между приказами
--- en: Fixed Shriek of Shuggoth (3rd spell) getting canceled by items/spells during cast startup
--- en: Added shriek_guard_until lock and removed Hit & Run micro-jitter between orders
--- ver: 1.3.3
--- ru: Во время ульты Howling Mass без цели Bex теперь катится за курсором вместо остановки
--- en: During Howling Mass without a target, Bex now rolls toward the cursor instead of standing still
--- ver: 1.3.2
--- ru: В форме Бесплотности (у себя или у врага) герой бегает за курсором и продолжает кастить комбо без автоатак
--- en: While Ethereal (self or target), Bex follows the cursor and keeps casting combo without auto-attacking
--- ver: 1.3.1
--- ru: Исправлен Контроллер юнитов: курьер больше не участвует в комбо и не бегает к курсору
--- ru: Убраны ситуативные предметы из Использования предметов (Wand, Stick, Faerie Fire, Holy Locket, Pavise)
--- ru: Добавлен Crella's Crozier (item_crellas_crozier) в Полу-важные, в комбо и при выносе в Engorge
--- en: Fixed Unit Controller: courier is no longer controlled in combo or moved to cursor
--- en: Removed situational items from Items Usage (Wand, Stick, Faerie Fire, Holy Locket, Pavise)
--- en: Added Crella's Crozier (item_crellas_crozier) to Semi-Important, combo, and Engorge pull escape
--- ver: 1.3.0
--- ru: Добавлены Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher
--- ru: Ускорено комбо: мгновенная связка предметов без пауз через персональный анти-спам combat.item_cd
--- ru: Добавлена защита от отмены кастпойнта через Ability.IsInAbilityPhase
--- ru: Caduceus и Force Staff поддержаны в Linken Breaker, режиме оттолкнуть/догнать и при выносе в Engorge
--- en: Added Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher
--- en: Faster combo chaining with per-item anti-spam combat.item_cd instead of stalling the whole combo
--- en: Added cast-point cancellation protection via Ability.IsInAbilityPhase
--- en: Supported Caduceus and Force Staff in Linken Breaker, push/chase modes, and Engorge pull escape
--- ver: 1.2.0
--- ru: Исправлен Hurricane Pike: в режиме Оттолкнуть тратит все заряды атак без сближения, в Догнать толкает себя к цели
--- ru: Контроллер юнитов теперь ведёт всех подконтрольных юнитов к курсору, если цели нет
--- ru: Добавлены командные сейв/хил предметы: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand
--- en: Fixed Hurricane Pike: Push spends all bonus range attacks without chasing, Chase pushes self toward target
--- en: Unit Controller now moves controlled summons together to cursor when there is no target
--- en: Added team save/heal items: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand
--- ver: 1.1.2
--- ru: Исправлена проверка радиуса Eldritch Grasp (tentacle_range вместо latch_range + запас на задержку)
--- en: Fixed Eldritch Grasp hit radius check (tentacle_range instead of latch_range + delay margin)
--- ver: 1.1.1
--- ru: Исправлено отслеживание цели во время Shriek of Shuggoth (3-й скилл)
--- ru: Ускорено наведение (20 Гц) и учтено время полёта луча при предикте
--- en: Fixed target tracking during Shriek of Shuggoth (3rd spell)
--- en: Faster aim updates (20 Hz) with projectile travel-time prediction
--- ver: 1.1.0
--- ru: Поиск цели переведён на радиус от курсора с гистерезисом в режиме Фиксации
--- ru: Исправлен каст Shriek of Shuggoth (NO_TARGET) во время Howling Mass и спам в логе
--- ru: Добавлены предметы для быстрого выноса врагов к союзникам/фонтану в Engorge
--- ru: Учтён пинг в задержках приказов для устранения двойных кастов и убран лишний код
--- en: Switched target search to cursor-centered radius with Lock-mode hysteresis
--- en: Fixed Shriek of Shuggoth (NO_TARGET) cast during Howling Mass and log spam
--- en: Added pull/escape items to carry engorged enemies to allies or fountain
--- en: Added latency compensation to order delay to stop double-casts and cleaned dead keys
--- ver: 1.0.1
--- ru: Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?
--- ru: Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge
--- ru: Полная синхронизация панели с темой чита, прозрачностью и Menu Blur Factor
--- ru: Добавлено переключение истории версий прямо в панели Что нового?
--- en: Fixed target search at low radius and What's new panel layout
--- en: Improved combo logic, Howling Mass rolling, and Engorge pull behavior
--- en: Full panel sync with cheat theme colors, opacity, and Menu Blur Factor
--- en: Added version history navigation inside What's new panel
--- ver: 1.0.0
--- ru: Первый релиз Bex: меню, раздельный порядок скиллов вне и во время ульты
--- ru: Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов
--- ru: HUD-индикаторы с переключением ЛКМ/СКМ и автообновление через GitHub
--- en: Initial Bex release: menu, separate spell order outside and during ultimate
--- en: Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller
--- en: HUD indicators with LMB/MMB toggle and GitHub auto-updater
--- CHANGELOG_END
+local CHANGELOG_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/changelogs/Bex.txt"
+
+local storage
+if db ~= nil then
+	if db.bex_script == nil then db.bex_script = {} end
+	local branch = db.bex_script
+	if type(branch) == "userdata" and type(branch.to_table) == "function" then
+		storage = branch
+	end
+end
 
 local qLocalization = (function()
 	local lib = {}
@@ -3763,266 +3640,9 @@ local updater = {
 	checked = false,
 	remote_ver = nil,
 	remote_body = nil,
-	remote_history = {},
-	local_history = {
-		{
-			ver = "1.4.4",
-			ru = {
-				"Исправлен срыв и двойной каст Engorge во время ульты",
-				"Убран спам поворотом во время старта Shriek of Shuggoth и рывок сразу после ультового Shriek",
-				"Исправлены повторные сейвы союзников (Glimmer, Solar Crest, Pavise, Lotus Orb)",
-				"AoE- и self-предметы (Veil, Gleipnir, Meteor/Starforge и др.) теперь работают сквозь Lotus и Linken",
-				"Улучшены Mask of Madness, Refresher, вынос в Engorge, контроль юнитов и Eldritch Grasp",
-				"Панель Что нового? переведена на шрифт MuseoSansEx 500 с адаптивным размером текста под любой монитор",
-			},
-			en = {
-				"Fixed Engorge cancel and double-cast during ultimate",
-				"Stopped Shriek of Shuggoth aim spam during cast point and immediate roll after ult Shriek",
-				"Fixed duplicate ally saves (Glimmer, Solar Crest, Pavise, Lotus Orb)",
-				"AoE and self items (Veil, Gleipnir, Meteor/Starforge, etc.) now bypass Lotus and Linken",
-				"Improved Mask of Madness, Refresher, Engorge pull saves, unit controller, and Eldritch Grasp",
-				"Switched What's new panel to MuseoSansEx 500 with resolution-scaled readable text",
-			},
-		},
-		{
-			ver = "1.4.3",
-			ru = {
-				"Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)",
-				"В Настройки предметов добавлен переключатель Использовать Refresher с gear-настройками (только скиллы, мин. врагов, HP и мана)",
-				"Исправлен запуск Meteor Hammer / Starforge: учёт Hex (Sheepstick), любой контроль/замедление, полёт Gleipnir/Atos, кластер >=2 врагов, защита канала meteor_guard_until и сохранение цели в Eul's/Wind Waker",
-				"Панель Что нового? стала компактнее (макс. ширина 520px) с переносом длинных строк",
-			},
-			en = {
-				"Fixed Starforge (was CastTarget instead of CastPosition) and added unified Meteor Hammer / Starforge logic (works during Howling Mass, paused while pulling in Engorge, with channel protection)",
-				"Added Use Refresher toggle with gear conditions in Items Settings (abilities only, min enemies, HP, and mana)",
-				"Fixed Meteor Hammer / Starforge triggering: counts Hex (Sheepstick), any CC/slow, incoming Gleipnir/Atos root, 2+ enemy clumps, protects channel with meteor_guard_until, and keeps cycloned targets for Eul's/Wind Waker timing",
-				"Made What's new panel more compact (max width 520px) with automatic word wrapping",
-			},
-		},
-		{
-			ver = "1.4.2",
-			ru = {
-				"Исправлен краш OnDraw при нейтральном предмете (не передавалась theme в draw_pill)",
-				"Исправлен сброс hud_cache в clear_match, индексация слотов Ability0..6, перезапись callback языка и опечатка ВКЛ/ВЫКЛ",
-				"Усилена логика боя: Linken не блокирует остальные предметы, разделены Linken и Lotus/Counterspell, убран авто-сайленс от Mask of Madness",
-				"Сокращены слепые таймеры shriek_guard_until, engorge_until и item_cd, сейвы и движение работают при Blade Mail",
-				"Исправлены pick_grasp_unit, проверки дебаффов DoT-предметов, условие Meteor Hammer, мёртвая зона кайта и unit_cd для tendril",
-				"Исправлен орб-волк в Hit & Run (включая To cursor): ожидание вылета снаряда через OnProjectile, учёт AttackAnimationPoint, поворота и пинга",
-				"В панели Что нового? иконка Bex заменена на портрет героя с рамкой",
-				"Убран дубль порядка скиллов в Вне ульты: приоритет теперь задаётся перетаскиванием иконок в Способности",
-			},
-			en = {
-				"Fixed OnDraw crash with neutral item (missing theme arg in draw_pill)",
-				"Fixed hud_cache reset in clear_match, Ability0..6 slot indexing, overwritten language callback, and RU LMB label typo",
-				"Fixed combat logic: Linken no longer aborts all items, split Linken vs Lotus/Counterspell, prevented Mask of Madness self-silence",
-				"Shortened blind shriek_guard_until, engorge_until, and item_cd timers, kept saves and movement active into Blade Mail",
-				"Fixed pick_grasp_unit fallback, DoT item debuff checks, Meteor Hammer CC condition, kite deadzone, and tendril unit_cd",
-				"Fixed Hit & Run orb-walking (including To cursor): waits for projectile launch via OnProjectile with AttackAnimationPoint, turn, and latency timing",
-				"Replaced Bex icon with the framed hero portrait inside the What's new panel",
-				"Removed duplicate spell order in Outside ultimate: priority is now configured by dragging icons in Abilities",
-			},
-		},
-		{
-			ver = "1.4.1",
-			ru = {
-				"Обновлён дизайн HUD-индикаторов: цвет ON и обводка синхронизируются с акцентом темы чита, добавлены скругление и тень для читаемости",
-			},
-			en = {
-				"Updated HUD indicator visuals: ON text and border sync with the cheat theme accent, added rounded corners and subtle shadow for readability",
-			},
-		},
-		{
-			ver = "1.4.0",
-			ru = {
-				"Исправлен индикатор способностей и предметов: скрывается при выборе другого юнита/врага/курьера, не сбивает позиции на своём герое и не дёргает Panorama каждые 10 сек (убраны микрофризы)",
-			},
-			en = {
-				"Fixed abilities and items indicator: hides when selecting another unit/enemy/courier, stops misaligning hero slots, and caches Panorama bounds without periodic 10s refreshes (eliminated stutters)",
-			},
-		},
-		{
-			ver = "1.3.9",
-			ru = {
-				"Улучшена логика Shriek of Shuggoth вне ульты: если на цели уже есть Потеря рассудка, луч переключается на ближайшего врага без него без смены цели комбо, а если таких врагов нет и включён Автостоп Shriek, канал отменяется",
-			},
-			en = {
-				"Improved non-ult Shriek of Shuggoth: if the target already has Madness debuff, aims at the nearest enemy without it without changing combo target, and cancels the channel if none are nearby and Auto-stop Shriek is enabled",
-			},
-		},
-		{
-			ver = "1.3.8",
-			ru = {
-				"Исправлен критический баг с Caduceus и Force Staff: проверка полёта теперь смотрит только активные модификаторы modifier_item_forcestaff_active и modifier_item_hurricane_pike_active вместо пассивного modifier_item_caduceus",
-			},
-			en = {
-				"Fixed critical bug with Caduceus and Force Staff: forced motion check now matches only active modifiers modifier_item_forcestaff_active and modifier_item_hurricane_pike_active instead of passive modifier_item_caduceus",
-			},
-		},
-		{
-			ver = "1.3.7",
-			ru = {
-				"Усилена защита от взаимного сбития скиллов и предметов (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)",
-				"do_hit_and_run и атаки теперь ждут combat.next_order, добавлена единая проверка is_in_forced_motion",
-				"delay_order учитывает пинг для направленных предметов, а is_casting_phase проверяет также слоты предметов",
-			},
-			en = {
-				"Strengthened anti-cancel protection between spells and items (Meteor Hammer, Manta, Blink, Engorge, Howling Mass)",
-				"do_hit_and_run and attacks now wait for combat.next_order, added unified is_in_forced_motion check",
-				"delay_order accounts for latency on directional items and is_casting_phase also checks item slots",
-			},
-		},
-		{
-			ver = "1.3.6",
-			ru = {
-				"Исправлен срыв Shriek of Shuggoth во время полёта от Hurricane Pike, Force Staff и Caduceus",
-			},
-			en = {
-				"Fixed Shriek of Shuggoth canceling during Hurricane Pike, Force Staff, and Caduceus push movement",
-			},
-		},
-		{
-			ver = "1.3.5",
-			ru = {
-				"Усилена защита старта Shriek of Shuggoth и добавлен разовый лог состояния канала для диагностики",
-			},
-			en = {
-				"Strengthened Shriek of Shuggoth cast guard and added one-shot channel state debug log",
-			},
-		},
-		{
-			ver = "1.3.4",
-			ru = {
-				"Исправлена отмена Shriek of Shuggoth (3-й скилл) другими предметами и скиллами во время старта каста",
-				"Добавлена защита shriek_guard_until и убраны микроподрагивания Hit & Run между приказами",
-			},
-			en = {
-				"Fixed Shriek of Shuggoth (3rd spell) getting canceled by items/spells during cast startup",
-				"Added shriek_guard_until lock and removed Hit & Run micro-jitter between orders",
-			},
-		},
-		{
-			ver = "1.3.3",
-			ru = {
-				"Во время ульты Howling Mass без цели Bex теперь катится за курсором вместо остановки",
-			},
-			en = {
-				"During Howling Mass without a target, Bex now rolls toward the cursor instead of standing still",
-			},
-		},
-		{
-			ver = "1.3.2",
-			ru = {
-				"В форме Бесплотности (у себя или у врага) герой бегает за курсором и продолжает кастить комбо без автоатак",
-			},
-			en = {
-				"While Ethereal (self or target), Bex follows the cursor and keeps casting combo without auto-attacking",
-			},
-		},
-		{
-			ver = "1.3.1",
-			ru = {
-				"Исправлен Контроллер юнитов: курьер больше не участвует в комбо и не бегает к курсору",
-				"Убраны ситуативные предметы из Использования предметов (Wand, Stick, Faerie Fire, Holy Locket, Pavise)",
-				"Добавлен Crella's Crozier (item_crellas_crozier) в Полу-важные, в комбо и при выносе в Engorge",
-			},
-			en = {
-				"Fixed Unit Controller: courier is no longer controlled in combo or moved to cursor",
-				"Removed situational items from Items Usage (Wand, Stick, Faerie Fire, Holy Locket, Pavise)",
-				"Added Crella's Crozier (item_crellas_crozier) to Semi-Important, combo, and Engorge pull escape",
-			},
-		},
-		{
-			ver = "1.3.0",
-			ru = {
-				"Добавлены Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher",
-				"Ускорено комбо: мгновенная связка предметов без пауз через персональный анти-спам combat.item_cd",
-				"Добавлена защита от отмены кастпойнта через Ability.IsInAbilityPhase",
-				"Caduceus и Force Staff поддержаны в Linken Breaker, режиме оттолкнуть/догнать и при выносе в Engorge",
-			},
-			en = {
-				"Added Caduceus, Force Staff, Glimmer Cape, Lotus Orb, Pavise, Holy Locket, Wand, Stick, Faerie Fire, Ghost, Cyclone, Wind Waker, Refresher",
-				"Faster combo chaining with per-item anti-spam combat.item_cd instead of stalling the whole combo",
-				"Added cast-point cancellation protection via Ability.IsInAbilityPhase",
-				"Supported Caduceus and Force Staff in Linken Breaker, push/chase modes, and Engorge pull escape",
-			},
-		},
-		{
-			ver = "1.2.0",
-			ru = {
-				"Исправлен Hurricane Pike: в режиме Оттолкнуть тратит все заряды атак без сближения, в Догнать толкает себя к цели",
-				"Контроллер юнитов теперь ведёт всех подконтрольных юнитов к курсору, если цели нет",
-				"Добавлены командные сейв/хил предметы: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand",
-			},
-			en = {
-				"Fixed Hurricane Pike: Push spends all bonus range attacks without chasing, Chase pushes self toward target",
-				"Unit Controller now moves controlled summons together to cursor when there is no target",
-				"Added team save/heal items: Glimmer Cape, Solar Crest/Pavise, Lotus Orb, Holy Locket/Wand",
-			},
-		},
-		{
-			ver = "1.1.2",
-			ru = {
-				"Исправлена проверка радиуса Eldritch Grasp (tentacle_range вместо latch_range + запас на задержку)",
-			},
-			en = {
-				"Fixed Eldritch Grasp hit radius check (tentacle_range instead of latch_range + delay margin)",
-			},
-		},
-		{
-			ver = "1.1.1",
-			ru = {
-				"Исправлено отслеживание цели во время Shriek of Shuggoth (3-й скилл)",
-				"Ускорено наведение (20 Гц) и учтено время полёта луча при предикте",
-			},
-			en = {
-				"Fixed target tracking during Shriek of Shuggoth (3rd spell)",
-				"Faster aim updates (20 Hz) with projectile travel-time prediction",
-			},
-		},
-		{
-			ver = "1.1.0",
-			ru = {
-				"Поиск цели переведён на радиус от курсора с гистерезисом в режиме Фиксации",
-				"Исправлен каст Shriek of Shuggoth (NO_TARGET) во время Howling Mass и спам в логе",
-				"Добавлены предметы для быстрого выноса врагов к союзникам/фонтану в Engorge",
-				"Учтён пинг в задержках приказов для устранения двойных кастов и убран лишний код",
-			},
-			en = {
-				"Switched target search to cursor-centered radius with Lock-mode hysteresis",
-				"Fixed Shriek of Shuggoth (NO_TARGET) cast during Howling Mass and log spam",
-				"Added pull/escape items to carry engorged enemies to allies or fountain",
-				"Added latency compensation to order delay to stop double-casts and cleaned dead keys",
-			},
-		},
-		{
-			ver = "1.0.1",
-			ru = {
-				"Исправлены баги с поиском цели на низком радиусе и отображением панели Что нового?",
-				"Улучшена логика комбо, переката в Howling Mass и утаскивания после Engorge",
-				"Полная синхронизация панели с темой чита, прозрачностью и Menu Blur Factor",
-				"Добавлено переключение истории версий прямо в панели Что нового?",
-			},
-			en = {
-				"Fixed target search at low radius and What's new panel layout",
-				"Improved combo logic, Howling Mass rolling, and Engorge pull behavior",
-				"Full panel sync with cheat theme colors, opacity, and Menu Blur Factor",
-				"Added version history navigation inside What's new panel",
-			},
-		},
-		{
-			ver = "1.0.0",
-			ru = {
-				"Первый релиз Bex: меню, раздельный порядок скиллов вне и во время ульты",
-				"Предметы, Linken/Lotus breaker, Hit & Run, кайтинг и контроль юнитов",
-				"HUD-индикаторы с переключением ЛКМ/СКМ и автообновление через GitHub",
-			},
-			en = {
-				"Initial Bex release: menu, separate spell order outside and during ultimate",
-				"Items, Linken/Lotus breaker, Hit & Run, kiting, and unit controller",
-				"HUD indicators with LMB/MMB toggle and GitHub auto-updater",
-			},
-		},
-	},
+	changelog_busy = false,
+	changelog_loaded = false,
+	history = {},
 	history_index = 1,
 	panel_open = false,
 	panel_alpha = 0,
@@ -4056,21 +3676,17 @@ end
 
 function updater.parse_changelog(text)
 	local entries = {}
-	local block = text and text:match("%-%-%s*CHANGELOG_START(.-)%-%-%s*CHANGELOG_END") or nil
-	if not block then return entries end
+	if not text or text == "" then return entries end
 	local current
-	for line in block:gmatch("[^\r\n]+") do
-		local v = line:match("^%s*%-%-%s*ver:%s*([%d%.]+)%s*$")
+	for line in text:gmatch("[^\r\n]+") do
+		local clean = line:gsub("^%s*%-%-%s*", "")
+		local v = clean:match("^%s*ver:%s*([%d%.]+)%s*$")
 		if v then
 			current = { ver = v, ru = {}, en = {} }
 			entries[#entries + 1] = current
-		else
-			if not current then
-				current = { ver = updater.parse_version(text) or SCRIPT_VERSION, ru = {}, en = {} }
-				entries[#entries + 1] = current
-			end
-			local r = line:match("^%s*%-%-%s*ru:%s*(.+)%s*$")
-			local e = line:match("^%s*%-%-%s*en:%s*(.+)%s*$")
+		elseif current then
+			local r = clean:match("^%s*ru:%s*(.+)%s*$")
+			local e = clean:match("^%s*en:%s*(.+)%s*$")
 			if r and r ~= "" then current.ru[#current.ru + 1] = r end
 			if e and e ~= "" then current.en[#current.en + 1] = e end
 		end
@@ -4078,14 +3694,38 @@ function updater.parse_changelog(text)
 	return entries
 end
 
+if storage and type(storage.changelog_raw) == "string" then
+	updater.history = updater.parse_changelog(storage.changelog_raw)
+end
+
 function updater.active_history()
-	if #updater.remote_history > 0 and updater.remote_ver then
-		local cmp = updater.compare_versions(updater.remote_ver, SCRIPT_VERSION)
-		if cmp > 0 or (cmp == 0 and #updater.remote_history >= #updater.local_history) then
-			return updater.remote_history
+	return updater.history
+end
+
+function updater.fetch_changelog()
+	if updater.changelog_busy then return end
+	updater.changelog_busy = true
+	local url = CHANGELOG_URL .. "?t=" .. tostring(os.time())
+	HTTP.Request("GET", url, { timeout = 12 }, function(res)
+		updater.changelog_busy = false
+		local code = tonumber(res and res.code) or 0
+		local body = res and res.response or ""
+		if code ~= 200 or #body < 10 then
+			log("changelog fetch failed: HTTP " .. tostring(code))
+			return
 		end
-	end
-	return updater.local_history
+		local parsed = updater.parse_changelog(body)
+		if #parsed == 0 then
+			log("changelog fetch failed: empty entries")
+			return
+		end
+		updater.history = parsed
+		updater.changelog_loaded = true
+		updater.history_index = 1
+		if storage and storage.changelog_raw ~= body then
+			storage.changelog_raw = body
+		end
+	end)
 end
 
 function updater.wrap_text(font, font_sz, text, max_w)
@@ -4113,7 +3753,10 @@ function updater.active_notes()
 	local idx = clamp(updater.history_index, 1, math.max(1, #hist))
 	updater.history_index = idx
 	local entry = hist[idx]
-	if not entry then return {}, SCRIPT_VERSION, idx, 0 end
+	if not entry then
+		local fallback = updater.changelog_busy and L("bex_upd_checking") or L("bex_upd_idle")
+		return { fallback }, SCRIPT_VERSION, 1, 1
+	end
 	local list = is_ru and entry.ru or entry.en
 	return list, entry.ver, idx, #hist
 end
@@ -4157,8 +3800,7 @@ function updater.check()
 		end
 		updater.remote_ver = remote_ver
 		updater.remote_body = body
-		updater.remote_history = updater.parse_changelog(body)
-		updater.history_index = 1
+		updater.fetch_changelog()
 		if updater.compare_versions(remote_ver, SCRIPT_VERSION) > 0 then
 			updater.status_key = "bex_upd_available"
 			ui.upd_apply_btn:Disabled(false)
@@ -4199,6 +3841,9 @@ end
 
 function updater.toggle_panel()
 	updater.panel_open = not updater.panel_open
+	if updater.panel_open and not updater.changelog_loaded then
+		updater.fetch_changelog()
+	end
 end
 
 function updater.with_alpha(c, a)
