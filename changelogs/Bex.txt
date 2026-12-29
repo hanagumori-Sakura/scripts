@@ -6,6 +6,7 @@ ru: AoE- и self-предметы (Veil, Gleipnir, Meteor/Starforge и др.) т
 ru: Улучшены Mask of Madness, Refresher, вынос в Engorge, контроль юнитов и Eldritch Grasp
 ru: Панель Что нового? переведена на шрифт MuseoSansEx 500 с адаптивным размером текста под любой монитор
 ru: История изменений вынесена из кода скрипта в changelogs/Bex.txt с кэшированием в db
+ru: Логи отладки теперь дублируются в консоль Dota 2 через Engine.ConsoleColorPrintf (в цвете темы чита)
 en: Fixed Engorge cancel and double-cast during ultimate
 en: Stopped Shriek of Shuggoth aim spam during cast point and immediate roll after ult Shriek
 en: Fixed duplicate ally saves (Glimmer, Solar Crest, Pavise, Lotus Orb)
@@ -13,6 +14,7 @@ en: AoE and self items (Veil, Gleipnir, Meteor/Starforge, etc.) now bypass Lotus
 en: Improved Mask of Madness, Refresher, Engorge pull saves, unit controller, and Eldritch Grasp
 en: Switched What's new panel to MuseoSansEx 500 with resolution-scaled readable text
 en: Moved changelog out of the script into changelogs/Bex.txt with db caching
+en: Debug logs now also print to the Dota 2 console via Engine.ConsoleColorPrintf in theme accent color
 
 ver: 1.4.3
 ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)

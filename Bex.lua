@@ -1284,10 +1284,23 @@ do
 end
 
 local function log(text)
-	if ui.debug:Get() then
-		Log.Write("[Bex] " .. text)
+	if not ui.debug:Get() then return end
+	local line = "[Bex] " .. tostring(text)
+	Log.Write(line)
+	if Engine and Engine.ConsoleColorPrintf then
+		local primary = Menu.Style("primary")
+		local r = primary and primary.r or 216
+		local g = primary and primary.g or 152
+		local b = primary and primary.b or 152
+		Engine.ConsoleColorPrintf(r, g, b, 255, line .. "\n")
 	end
 end
+
+ui.debug:SetCallback(function()
+	if ui.debug:Get() then
+		log("debug logging enabled")
+	end
+end)
 
 local function refresh_disabled()
 	local on = ui.enabled:Get()
