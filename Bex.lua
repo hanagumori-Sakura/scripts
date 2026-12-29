@@ -1283,16 +1283,15 @@ do
 	}
 end
 
+local bex_logger = Logger and Logger("Bex") or nil
+
 local function log(text)
 	if not ui.debug:Get() then return end
-	local line = "[Bex] " .. tostring(text)
-	Log.Write(line)
-	if Engine and Engine.ConsoleColorPrintf then
-		local primary = Menu.Style("primary")
-		local r = primary and primary.r or 216
-		local g = primary and primary.g or 152
-		local b = primary and primary.b or 152
-		Engine.ConsoleColorPrintf(r, g, b, 255, line .. "\n")
+	local msg = tostring(text)
+	if bex_logger then
+		bex_logger:info(msg)
+	else
+		Log.Write("[Bex] " .. msg)
 	end
 end
 
