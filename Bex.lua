@@ -2628,10 +2628,14 @@ local function try_offensive_items(me, target, now)
 			local ms = NPC.GetMoveSpeed(target) or 300
 			local slowed = ms <= 280 or (base_ms > 0 and ms <= base_ms * 0.92)
 			local root_flying = now < combat.root_cast_until
+			local own_cc_ready = not NPC.IsSilenced(me) and (
+				(spell_on("bex_cosmic_horrors") and can_ability(me, NPC.GetAbility(me, "bex_cosmic_horrors")))
+				or (spell_on("bex_eldritch_grasp") and can_ability(me, NPC.GetAbility(me, "bex_eldritch_grasp")))
+			)
 			local clump_ok = target_pos ~= nil and #enemies_in_radius(me, target_pos, 400, true) >= 2
 			local cc_ok = cc_rem > 0 or root_flying
 			local safe_hp = hp_percent(me) > 25 or (hp_percent(target) <= 40 and cc_rem > 0)
-			if safe_hp and (cc_ok or slowed or clump_ok) and target_pos then
+			if safe_hp and (cc_ok or (not own_cc_ready and (slowed or clump_ok))) and target_pos then
 				for _, mname in ipairs({ "item_starforge", "item_meteor_hammer" }) do
 					if item_on(mname) then
 						local mitem = get_item(me, mname)

@@ -8,6 +8,7 @@ ru: Панель Что нового? переведена на шрифт Museo
 ru: История изменений вынесена из кода скрипта в changelogs/Bex.txt с кэшированием в db
 ru: Логи отладки переведены на Logger("Bex") с записью напрямую в debug.log (без спама в консоль Dota 2)
 ru: Точные проверки модификаторов modifier_bex_madness_debuff (Потеря рассудка) и modifier_bex_eldritch_grasp_latch/pull
+ru: Исправлен ранний запуск Meteor Hammer / Starforge в начале комбо и после Refresher: без контроля ждёт каста Cosmic Horrors и Eldritch Grasp
 en: Fixed Engorge cancel and double-cast during ultimate
 en: Stopped Shriek of Shuggoth aim spam during cast point and immediate roll after ult Shriek
 en: Fixed duplicate ally saves (Glimmer, Solar Crest, Pavise, Lotus Orb)
@@ -17,6 +18,7 @@ en: Switched What's new panel to MuseoSansEx 500 with resolution-scaled readable
 en: Moved changelog out of the script into changelogs/Bex.txt with db caching
 en: Debug logs now use Logger("Bex") to write directly to debug.log without spamming the Dota 2 console
 en: Replaced modifier heuristics with exact modifier_bex_madness_debuff and modifier_bex_eldritch_grasp_latch/pull checks
+en: Fixed premature Meteor Hammer / Starforge opener and post-Refresher cast: waits for Cosmic Horrors and Eldritch Grasp when target has no CC
 
 ver: 1.4.3
 ru: Исправлен Starforge (был CastTarget вместо CastPosition) и добавлена общая логика Meteor Hammer / Starforge (работает и во время Howling Mass, кроме выноса в Engorge, с защитой канала)
