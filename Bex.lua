@@ -1509,6 +1509,7 @@ local state = {
 	target = nil,
 	tombstone_patient = nil,
 	pending_key = nil,
+	combo_key_down = false,
 }
 
 local combat = {
@@ -3873,20 +3874,22 @@ end
 
 function PanoramaInd.create_label(hotkey_container, is_item)
 	if type(Panorama.CreatePanel) ~= "function" then return nil end
-	for i = 0, hotkey_container:GetChildCount() - 1 do
+	local count = hotkey_container:GetChildCount() or 0
+	for i = 0, count - 1 do
 		local child = hotkey_container:GetChild(i)
 		if child and child:IsValid() and child:HasClass(PanoramaInd.marker_class) then
 			local existing = child:FindChild("HotkeyText")
 			if existing and existing:IsValid() then return existing end
 		end
 	end
-	local panel = Panorama.CreatePanel("Panel", "Hotkey", hotkey_container, nil, nil)
+	local panel = Panorama.CreatePanel("Panel", nil, hotkey_container, nil, nil)
 	if not panel or not panel:IsValid() then return nil end
 	local p_cls = PanoramaInd.marker_class .. " Reborn LowVisualQuality" .. (is_item and " ItemInventory" or "")
 	panel:AddClasses(p_cls)
 	panel:SetID("Hotkey")
-	panel:SetStyle("horizontal-align: right; vertical-align: top;")
-	local label = Panorama.CreatePanel("Label", "HotkeyText", panel, nil, nil)
+	panel:SetStyle("horizontal-align: right;")
+	panel:SetStyle("vertical-align: top;")
+	local label = Panorama.CreatePanel("Label", nil, panel, nil, nil)
 	if not label or not label:IsValid() then return nil end
 	label:AddClasses("Reborn" .. (is_item and " ItemInventory" or ""))
 	label:SetID("HotkeyText")
@@ -3896,13 +3899,7 @@ function PanoramaInd.create_label(hotkey_container, is_item)
 	return label
 end
 
-function PanoramaInd.resolve_name(me, slot_idx, slot_panel, is_item)
-	if slot_panel and type(Ability.GetNormalizedNameFromPanel) == "function" then
-		local resolved = Ability.GetNormalizedNameFromPanel(slot_panel)
-		if resolved and resolved ~= "" then
-			return is_item and Core.normalize_item_key(resolved) or resolved
-		end
-	end
+function PanoramaInd.resolve_name(me, slot_idx, is_item)
 	if not me then return nil end
 	if is_item then
 		local item = NPC.GetItemByIndex(me, slot_idx)
@@ -4011,7 +4008,8 @@ function PanoramaInd.rebuild(me)
 		local slot_panel = neutral_container:FindChild("inventory_neutral_slot")
 		local box = slot_panel and PanoramaInd.find_child_chain(slot_panel, { "ButtonAndLevel", "ButtonWithLevelUpTab", "ButtonWell", "ButtonSize" })
 		if hk and hk:IsValid() then
-			hk:SetStyle("width: 50px; margin-right: 0px;")
+			hk:SetStyle("width: 50px;")
+			hk:SetStyle("margin-right: 0px;")
 			local lbl = PanoramaInd.create_label(hk, true)
 			if lbl then
 				PanoramaInd.items[16] = { label = lbl, panel = slot_panel }
@@ -4041,7 +4039,10 @@ function PanoramaInd.apply_label(lbl, visible, enabled)
 	if not visible then return end
 	local th = Visuals.theme()
 	local c = enabled and th.active or th.inactive
-	local hex = string.format("#%02X%02X%02X", c.r, c.g, c.b)
+	local r = math.floor(Core.clamp(tonumber(c and c.r) or 0, 0, 255))
+	local g = math.floor(Core.clamp(tonumber(c and c.g) or 0, 0, 255))
+	local b = math.floor(Core.clamp(tonumber(c and c.b) or 0, 0, 255))
+	local hex = string.format("#%02X%02X%02X", r, g, b)
 	lbl:SetText(enabled and L("bex_ind_on") or L("bex_ind_off"))
 	lbl:SetStyle("color: " .. hex .. ";")
 end
@@ -4053,7 +4054,7 @@ function PanoramaInd.refresh(me)
 	end
 	local show_ab = ui.show_ability_ind:Get()
 	for slot, entry in pairs(PanoramaInd.abilities) do
-		local name = show_ab and PanoramaInd.resolve_name(me, slot, entry.panel, false) or nil
+		local name = show_ab and PanoramaInd.resolve_name(me, slot, false) or nil
 		if name and ui._spell_ids[name] then
 			PanoramaInd.apply_label(entry.label, true, Core.spell_on(name))
 		else
@@ -4062,7 +4063,7 @@ function PanoramaInd.refresh(me)
 	end
 	local show_it = ui.show_item_ind:Get()
 	for slot, entry in pairs(PanoramaInd.items) do
-		local name = show_it and PanoramaInd.resolve_name(me, slot, entry.panel, true) or nil
+		local name = show_it and PanoramaInd.resolve_name(me, slot, true) or nil
 		if name and ui._item_owner[name] then
 			PanoramaInd.apply_label(entry.label, true, Core.item_on(name))
 		else
@@ -4106,7 +4107,7 @@ function PanoramaInd.on_key_event(me, data)
 		local hit = (lmb and PanoramaInd.cursor_in_panel(cx, cy, entry.label))
 			or (mmb and PanoramaInd.cursor_in_panel(cx, cy, PanoramaInd.box_panels[entry.label]))
 		if hit then
-			local name = PanoramaInd.resolve_name(me, slot, entry.panel, false)
+			local name = PanoramaInd.resolve_name(me, slot, false)
 			if name and ui._spell_ids[name] then
 				ui.abilities:Set(name, not ui.abilities:Get(name))
 				PanoramaInd.refresh(me)
@@ -4119,7 +4120,7 @@ function PanoramaInd.on_key_event(me, data)
 		local hit = (lmb and PanoramaInd.cursor_in_panel(cx, cy, entry.label))
 			or (mmb and PanoramaInd.cursor_in_panel(cx, cy, PanoramaInd.box_panels[entry.label]))
 		if hit then
-			local name = PanoramaInd.resolve_name(me, slot, entry.panel, true)
+			local name = PanoramaInd.resolve_name(me, slot, true)
 			local widget = name and ui._item_owner[name] or nil
 			if widget then
 				widget:Set(name, not widget:Get(name))
@@ -4173,6 +4174,7 @@ function Hero.clear_match()
 	state.target = nil
 	state.tombstone_patient = nil
 	state.pending_key = nil
+	state.combo_key_down = false
 end
 
 function Hero.pick_grasp_unit(me, target, grasp, mode_override)
@@ -5210,15 +5212,24 @@ function script.OnUpdate()
 	end
 
 	local now = GameRules.GetGameTime()
-	PanoramaInd.on_update(me, now)
 	Core.update_bind_island(ui.enabled:Get())
 	if not ui.enabled:Get() then
 		state.target = nil
+		state.combo_key_down = false
 		Visuals.destroy_all_particles()
+		PanoramaInd.hide_all()
 		return
 	end
+	PanoramaInd.on_update(me, now)
 
-	if not ui.combo_key:IsDown() or Input.IsInputCaptured() or not Entity.IsAlive(me) then
+	local key_down = ui.combo_key:IsDown()
+	local captured = Input.IsInputCaptured()
+	local alive = Entity.IsAlive(me)
+	if key_down ~= state.combo_key_down then
+		state.combo_key_down = key_down
+		Core.log("combo_key=" .. tostring(key_down) .. " captured=" .. tostring(captured) .. " alive=" .. tostring(alive))
+	end
+	if not key_down or captured or not alive then
 		state.target = nil
 		combat.shriek_auto = false
 		combat.shriek_lost_at = nil
