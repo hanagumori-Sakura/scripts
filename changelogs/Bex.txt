@@ -1,3 +1,17 @@
+ver: 1.5.0
+ru: Исправлены режимы каста 7 предметов (Veil of Discord, Bloodslinger, Solar Crest, Jidi Pollen Bag, Heavy Blade, Riftshadow Prism, Polliwog Charm) и работа Pavise / Holy Locket по слайдерам HP
+ru: Cosmic Horrors: кластерный AoE-поиск центра, проверка покрытия после обрезки дальности и отмена замаха через HoldPosition при выходе цели из круга
+ru: Howling Mass / Engorge / Shriek: учёт modifier_bex_howling_mass_transform, убраны Blink/Fallen Sky при выносе цели, проверка Scepter для Tendril и точные радиусы с GetHullRadius
+ru: Исправлен баг приоритета предикта Cosmic Horrors в ульте, работа ui.order_ult независимо от ui.abilities и проверка маны перед Refresher
+ru: Hit & Run: поворот через NPC.GetTimeToFace, пропуск атак в Borrowed Time и чужой Nightmare, учёт режима движения в эфире
+ru: Защита каст-поинтов в контроле юнитов, привязанные к цели таймеры root/push/E-Blade, автостоп только для скриптового Shriek, переключение индикаторов по KEY_UP и атомарное сохранение при обновлении
+en: Fixed cast modes for 7 items (Veil of Discord, Bloodslinger, Solar Crest, Jidi Pollen Bag, Heavy Blade, Riftshadow Prism, Polliwog Charm) and Pavise / Holy Locket HP slider gating
+en: Cosmic Horrors: cluster AoE center search, coverage check after range clamping, and in-phase HoldPosition cancel when the target leaves the circle
+en: Howling Mass / Engorge / Shriek: tracks modifier_bex_howling_mass_transform, removed Blink/Fallen Sky during Engorge pull, Scepter check for Tendril, and hull-radius reach checks
+en: Fixed ult Cosmic Horrors predict fallback bug, made ui.order_ult independent of ui.abilities, and added post-cost mana check for Refresher
+en: Hit & Run: uses NPC.GetTimeToFace, skips attacks into Borrowed Time and enemy Nightmare, and respects move style while ethereal
+en: Protected controlled unit cast points, target-scoped root/push/E-Blade timers, script-only Shriek auto-stop, KEY_UP indicator toggling, and atomic updater writes
+
 ver: 1.4.4
 ru: Исправлен срыв и двойной каст Engorge во время ульты
 ru: Убран спам поворотом во время старта Shriek of Shuggoth и рывок сразу после ультового Shriek

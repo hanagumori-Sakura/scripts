@@ -4,7 +4,7 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.4.4"
+local SCRIPT_VERSION = "1.5.0"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 local CHANGELOG_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/changelogs/Bex.txt"
 
@@ -1337,7 +1337,7 @@ local state = {
 	target = nil,
 	line_particle = nil,
 	mark_particle = nil,
-	swallow_key = nil,
+	pending_key = nil,
 }
 
 local function destroy_line_particle()
@@ -1375,15 +1375,24 @@ local combat = {
 	next_shriek_turn = 0,
 	next_shriek_cast = 0,
 	shriek_guard_until = 0,
+	shriek_auto = false,
 	meteor_guard_until = 0,
 	root_cast_until = 0,
+	root_cast_target = nil,
 	push_until = 0,
 	target_push_until = 0,
+	target_push_target = nil,
+	eblade_fly_until = 0,
+	eblade_fly_target = nil,
 	next_target_log = 0,
 	shriek_lost_at = nil,
 	engorge_cast_until = 0,
 	engorge_check_at = 0,
 	engorge_cached = false,
+	ult_pending_until = 0,
+	cosmic_aim_pos = nil,
+	cosmic_aim_target = nil,
+	cosmic_phase_end = 0,
 	fountain_pos = nil,
 	unit_cd = {},
 	item_cd = {},
@@ -1401,21 +1410,30 @@ local function clear_match()
 	combat.next_shriek_turn = 0
 	combat.next_shriek_cast = 0
 	combat.shriek_guard_until = 0
+	combat.shriek_auto = false
 	combat.meteor_guard_until = 0
 	combat.root_cast_until = 0
+	combat.root_cast_target = nil
 	combat.push_until = 0
 	combat.target_push_until = 0
+	combat.target_push_target = nil
+	combat.eblade_fly_until = 0
+	combat.eblade_fly_target = nil
 	combat.next_target_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_cast_until = 0
 	combat.engorge_check_at = 0
 	combat.engorge_cached = false
+	combat.ult_pending_until = 0
+	combat.cosmic_aim_pos = nil
+	combat.cosmic_aim_target = nil
+	combat.cosmic_phase_end = 0
 	combat.fountain_pos = nil
 	combat.unit_cd = {}
 	combat.item_cd = {}
 	state.hero = nil
 	state.target = nil
-	state.swallow_key = nil
+	state.pending_key = nil
 	ui._indicator_hits = {}
 	hud_cache.ready = false
 	hud_cache.at = 0
@@ -1775,8 +1793,24 @@ local function draw_pill(right_x, top_y, enabled, on_txt, off_txt, font_sz, scal
 end
 
 local function handle_indicator_key(data)
-	if data.event == Enum.EKeyEvent.EKeyEvent_KEY_UP and state.swallow_key == data.key then
-		state.swallow_key = nil
+	local pending = state.pending_key
+	if data.event == Enum.EKeyEvent.EKeyEvent_KEY_UP and pending and pending.key == data.key then
+		state.pending_key = nil
+		if is_bex_hero(state.hero) and ui.enabled:Get() and is_hero_selected(state.hero) and not Input.IsInputCaptured() then
+			local cx, cy = Input.GetCursorPos()
+			local hits = ui._indicator_hits
+			for i = 1, #hits do
+				local hit = hits[i]
+				if hit.widget == pending.widget and hit.key == pending.item_key then
+					local matched = (pending.lmb and point_in_rect(cx, cy, hit.pill))
+						or (pending.mmb and (point_in_rect(cx, cy, hit.pill) or point_in_rect(cx, cy, hit.icon)))
+					if matched then
+						hit.widget:Set(hit.key, not hit.widget:Get(hit.key))
+					end
+					break
+				end
+			end
+		end
 		return false
 	end
 	if data.event ~= Enum.EKeyEvent.EKeyEvent_KEY_DOWN then return true end
@@ -1793,8 +1827,13 @@ local function handle_indicator_key(data)
 		local matched = (lmb and point_in_rect(cx, cy, hit.pill))
 			or (mmb and (point_in_rect(cx, cy, hit.pill) or point_in_rect(cx, cy, hit.icon)))
 		if matched then
-			hit.widget:Set(hit.key, not hit.widget:Get(hit.key))
-			state.swallow_key = data.key
+			state.pending_key = {
+				key = data.key,
+				widget = hit.widget,
+				item_key = hit.key,
+				lmb = lmb,
+				mmb = mmb,
+			}
 			return false
 		end
 	end
@@ -2119,6 +2158,7 @@ local function can_ability(me, ab)
 	if name and GameRules.GetGameTime() < (combat.item_cd[name] or 0) then
 		return false
 	end
+	if Ability.CanBeExecuted(ab) ~= -1 then return false end
 	return Ability.IsCastable(ab, NPC.GetMana(me))
 end
 
@@ -2128,6 +2168,7 @@ local function can_item(me, item)
 	if name and GameRules.GetGameTime() < (combat.item_cd[name] or 0) then
 		return false
 	end
+	if Ability.CanBeExecuted(item) ~= -1 then return false end
 	return Ability.IsCastable(item, NPC.GetMana(me))
 end
 
@@ -2367,7 +2408,10 @@ local function try_team_and_hp_items(me, target, now)
 	end
 
 	local function cast_ally_item(name, ally)
-		if not ally or not item_on(name) then return false end
+		if not ally then return false end
+		if name ~= "item_pavise" and name ~= "item_holy_locket" and not item_on(name) then
+			return false
+		end
 		if name == "item_glimmer_cape" and (NPC.HasModifier(ally, "modifier_item_glimmer_cape_fade") or NPC.HasModifier(ally, "modifier_item_glimmer_cape_barrier")) then
 			return false
 		end
@@ -2440,6 +2484,15 @@ local function try_team_and_hp_items(me, target, now)
 
 	if target and dist_entities(me, target) <= 900 then
 		if cast_nt("item_crellas_crozier") then return true end
+		if item_on("item_polliwog_charm") then
+			local charm = get_item(me, "item_polliwog_charm")
+			if can_item(me, charm) then
+				Ability.CastTarget(charm, me)
+				delay_order(now, charm, 0.08)
+				log("item: item_polliwog_charm")
+				return true
+			end
+		end
 	end
 
 	if target and dist_entities(me, target) <= 850 then
@@ -2473,6 +2526,7 @@ local function try_team_and_hp_items(me, target, now)
 		if near_en >= ui.refresher_enemies:Get() and (hp_percent(target) >= 25 or near_en >= 2) then
 			local req_spells = ui.refresher_spells:ListEnabled()
 			local tracked = 0
+			local total_cost = 0
 			local all_on_cd = true
 			for i = 1, #req_spells do
 				local sname = req_spells[i]
@@ -2480,6 +2534,7 @@ local function try_team_and_hp_items(me, target, now)
 					local ab = NPC.GetAbility(me, sname)
 					if ab and Ability.GetLevel(ab) > 0 then
 						tracked = tracked + 1
+						total_cost = total_cost + (Ability.GetManaCost(ab) or 0)
 						if Ability.IsReady(ab) then
 							all_on_cd = false
 							break
@@ -2487,7 +2542,10 @@ local function try_team_and_hp_items(me, target, now)
 					end
 				end
 			end
-			if tracked > 0 and all_on_cd then
+			local ref_item = get_item(me, "item_refresher")
+			local ref_cost = ref_item and (Ability.GetManaCost(ref_item) or 0) or 0
+			if ref_cost <= 0 then ref_cost = 325 end
+			if tracked > 0 and all_on_cd and (NPC.GetMana(me) - ref_cost) >= total_cost then
 				if cast_nt("item_refresher") then return true end
 			end
 		end
@@ -2530,10 +2588,21 @@ local function try_offensive_items(me, target, now)
 	end
 
 	local dist = dist_entities(me, target)
+	local tid = Entity.GetIndex(target)
 	local immune = is_immune(target)
 	local disable_rem = state_remaining(target, HARD_DISABLE_STATES)
 	local immobile_rem = state_remaining(target, IMMOBILE_STATES)
 	local can_cc = disable_rem <= 0.3
+
+	local function cast_nt_near(name, max_r)
+		if not item_on(name) then return false end
+		local item = get_item(me, name)
+		if not can_item(me, item) or dist > (max_r or 600) then return false end
+		Ability.CastNoTarget(item)
+		delay_order(now, item, 0.08)
+		log("item: " .. name)
+		return true
+	end
 
 	local function cast_tgt(name, extra)
 		if not item_on(name) then return false end
@@ -2545,11 +2614,11 @@ local function try_offensive_items(me, target, now)
 		return true
 	end
 
-	local function cast_pos(name, travel_speed, extra)
+	local function cast_pos(name, travel_speed, extra, windup)
 		if not item_on(name) then return false end
 		local item = get_item(me, name)
 		if not can_item(me, item) or dist > cast_range(me, item, 700) + (extra or 30) then return false end
-		local delay = latency() + (travel_speed and (dist / travel_speed) or 0.2)
+		local delay = latency() + (windup or 0) + (travel_speed and (dist / travel_speed) or 0.2)
 		local pos = predict_pos(target, delay)
 		if not pos then return false end
 		Ability.CastPosition(item, pos)
@@ -2589,31 +2658,36 @@ local function try_offensive_items(me, target, now)
 		if immobile_rem <= 0.35 then
 			if cast_pos("item_gungir", 1600) then
 				combat.root_cast_until = now + dist / 1600 + 0.35 + latency()
+				combat.root_cast_target = tid
 				return true
 			end
 			if can_target and cast_tgt("item_rod_of_atos") then
 				combat.root_cast_until = now + dist / 1600 + 0.35 + latency()
+				combat.root_cast_target = tid
 				return true
 			end
 		end
 
 		if can_target and cast_tgt("item_disperser") then return true end
 		if can_target and cast_tgt("item_diffusal_blade") then return true end
-		if not NPC.HasModifier(target, "modifier_item_veil_of_discord_debuff") and cast_pos("item_veil_of_discord", 1800) then return true end
-		if can_target and cast_tgt("item_ethereal_blade") then return true end
+		if not NPC.HasModifier(target, "modifier_item_veil_of_discord_debuff") and cast_nt_near("item_veil_of_discord", 600) then return true end
+		if can_target and cast_tgt("item_ethereal_blade") then
+			combat.eblade_fly_until = now + dist / 1275 + 0.08 + latency()
+			combat.eblade_fly_target = tid
+			return true
+		end
 		if can_target and cast_tgt("item_skypiercer") then return true end
-		if can_target and cast_tgt("item_dagon") then return true end
-		if not NPC.HasModifier(target, "modifier_item_blood_grenade_debuff") and cast_pos("item_blood_grenade", 1200) then return true end
-		if can_target and cast_tgt("item_bloodslinger") then return true end
+		local wait_eblade = now < combat.eblade_fly_until and combat.eblade_fly_target == tid
+		if can_target and not wait_eblade and cast_tgt("item_dagon") then return true end
+		if not NPC.HasModifier(target, "modifier_item_blood_grenade_debuff") and cast_pos("item_blood_grenade", 1100, 30, 0.2) then return true end
+		if cast_pos("item_bloodslinger", 1400) then return true end
 		if can_target and not NPC.HasModifier(target, "modifier_item_spirit_vessel_damage") and cast_tgt("item_spirit_vessel") then return true end
 		if can_target and not NPC.HasModifier(target, "modifier_item_urn_damage") and cast_tgt("item_urn_of_shadows") then return true end
-		if can_target and cast_tgt("item_solar_crest") then return true end
 		if can_target and cast_tgt("item_essence_distiller") then return true end
-		if can_target and cast_tgt("item_jidi_pollen_bag") then return true end
+		if cast_nt_near("item_jidi_pollen_bag", 600) then return true end
 		if can_target and cast_tgt("item_crippling_crossbow") then return true end
-		if cast_tgt("item_heavy_blade") then return true end
-		if cast_tgt("item_riftshadow_prism") then return true end
-		if can_target and cast_tgt("item_polliwog_charm") then return true end
+		if cast_pos("item_heavy_blade", 1400) then return true end
+		if cast_nt_near("item_riftshadow_prism", 600) then return true end
 		if can_target and dist >= 300 and cast_tgt("item_harpoon") then return true end
 		if can_target and can_cc and NPC.IsAttacking(target) and not NPC.HasState(target, S.MODIFIER_STATE_DISARMED) then
 			if cast_tgt("item_heavens_halberd") then return true end
@@ -2627,7 +2701,7 @@ local function try_offensive_items(me, target, now)
 			local base_ms = NPC.GetBaseSpeed(target) or 300
 			local ms = NPC.GetMoveSpeed(target) or 300
 			local slowed = ms <= 280 or (base_ms > 0 and ms <= base_ms * 0.92)
-			local root_flying = now < combat.root_cast_until
+			local root_flying = now < combat.root_cast_until and combat.root_cast_target == tid
 			local own_cc_ready = not NPC.IsSilenced(me) and (
 				(spell_on("bex_cosmic_horrors") and can_ability(me, NPC.GetAbility(me, "bex_cosmic_horrors")))
 				or (spell_on("bex_eldritch_grasp") and can_ability(me, NPC.GetAbility(me, "bex_eldritch_grasp")))
@@ -2668,6 +2742,7 @@ local function try_offensive_items(me, target, now)
 					if mode == 0 then
 						if can_target and dist <= cast_range(me, push_item, 550) + 20 and cast_tgt(push_name) then
 							combat.target_push_until = now + 0.55
+							combat.target_push_target = tid
 							return true
 						end
 					elseif mode == 1 and dist >= 420 and not is_in_forced_motion(me, now) then
@@ -2750,7 +2825,7 @@ local function pick_grasp_unit(me, target, grasp, mode_override)
 
 	local function valid_anchor(unit)
 		if not unit or not Entity.IsAlive(unit) or not Entity.IsSameTeam(me, unit) then return false end
-		if dist_entities(me, unit) > my_range then return false end
+		if dist_entities(me, unit) > my_range + (NPC.GetHullRadius(unit) or 24) then return false end
 		local ux, uy = Entity.GetAbsOriginXYZ(unit)
 		if not ux then return false end
 		if dist_xy(ux, uy, target_pos.x, target_pos.y) > hit_range then return false end
@@ -2790,7 +2865,104 @@ local function is_in_howling_mass(me)
 	if engorge and not Ability.IsHidden(engorge) then
 		return true
 	end
-	return has_modifier_fragment(me, "bex_howling_mass")
+	return NPC.HasModifier(me, "modifier_bex_howling_mass_transform") or has_modifier_fragment(me, "bex_howling_mass")
+end
+
+local function is_ult_pending(me, now)
+	return now < combat.ult_pending_until or NPC.HasModifier(me, "modifier_bex_howling_mass_transform")
+end
+
+local function find_cosmic_aoe_pos(me, target, radius, max_range, min_range, cast_time)
+	local my_pos = Entity.GetAbsOrigin(me)
+	if not my_pos then return nil end
+	local p0 = predict_pos(target, cast_time) or Entity.GetAbsOrigin(target)
+	if not p0 then return nil end
+
+	local function fit_center(cand)
+		local d = dist_xy(my_pos.x, my_pos.y, cand.x, cand.y)
+		if d > max_range then
+			cand = clamp_to_range(my_pos, cand, min_range, max_range)
+		elseif d < min_range then
+			cand = clamp_to_range(my_pos, cand, min_range, max_range)
+		end
+		if dist_xy(cand.x, cand.y, p0.x, p0.y) > radius then
+			return nil
+		end
+		return cand
+	end
+
+	local best_pos = fit_center(p0)
+	if not best_pos then return nil end
+
+	local search = enemies_in_radius(me, p0, radius * 2, true)
+	local points = {}
+	for i = 1, #search do
+		local e = search[i]
+		if e ~= target and Entity.IsAlive(e) and not Entity.IsDormant(e) and NPC.IsVisible(e) and not is_immune(e) then
+			local pe = predict_pos(e, cast_time) or Entity.GetAbsOrigin(e)
+			if pe then
+				points[#points + 1] = pe
+			end
+		end
+	end
+
+	if #points == 0 then return best_pos end
+
+	local best_hits = 1
+	for i = 1, #points do
+		if dist_xy(best_pos.x, best_pos.y, points[i].x, points[i].y) <= radius then
+			best_hits = best_hits + 1
+		end
+	end
+	local best_d = dist_xy(best_pos.x, best_pos.y, p0.x, p0.y)
+
+	for i = 1, #points do
+		local pe = points[i]
+		local mid = Vector((p0.x + pe.x) * 0.5, (p0.y + pe.y) * 0.5, p0.z)
+		local cand = fit_center(mid)
+		if cand then
+			local hits = 1
+			for j = 1, #points do
+				if dist_xy(cand.x, cand.y, points[j].x, points[j].y) <= radius then
+					hits = hits + 1
+				end
+			end
+			local cd = dist_xy(cand.x, cand.y, p0.x, p0.y)
+			if hits > best_hits or (hits == best_hits and cd < best_d) then
+				best_pos, best_hits, best_d = cand, hits, cd
+			end
+		end
+	end
+
+	return best_pos
+end
+
+local function check_cosmic_phase(me, target, now)
+	local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
+	if not cosmic or not Ability.IsInAbilityPhase(cosmic) then
+		combat.cosmic_aim_pos = nil
+		combat.cosmic_aim_target = nil
+		return false
+	end
+	local aim = combat.cosmic_aim_pos
+	if not aim or not target or Entity.GetIndex(target) ~= combat.cosmic_aim_target then
+		return false
+	end
+	local radius = math.max(100, special(cosmic, "impact_radius", 275) - 25)
+	local rem = math.max(0.05, combat.cosmic_phase_end - now)
+	local pred = predict_pos(target, rem) or Entity.GetAbsOrigin(target)
+	if not pred or dist_xy(pred.x, pred.y, aim.x, aim.y) > radius + 15 then
+		local player = Players.GetLocal()
+		if player then
+			Player.HoldPosition(player, me, false, false, false, "bex_cosmic_cancel")
+		end
+		combat.cosmic_aim_pos = nil
+		combat.cosmic_aim_target = nil
+		combat.next_order = now + 0.06
+		log("cancel: bex_cosmic_horrors (escaped)")
+		return true
+	end
+	return false
 end
 
 local function is_engorging(me, now)
@@ -2895,10 +3067,11 @@ local function find_shriek_target(me, primary_target, shriek_range)
 end
 
 local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_dest)
-	if not spell_on(id) then return false end
+	if not in_ult and not spell_on(id) then return false end
 	local my_pos = Entity.GetAbsOrigin(me)
 	local target_pos = Entity.GetAbsOrigin(target)
 	local dist = dist_entities(me, target)
+	local tid = Entity.GetIndex(target)
 	local immune = is_immune(target)
 	local tag = in_ult and "ult cast: " or "cast: "
 
@@ -2906,7 +3079,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 		if engorging then return false end
 		local engorge = NPC.GetAbility(me, "bex_engorge")
 		if can_ability(me, engorge) then
-			local r = special(engorge, "radius", 350)
+			local r = special(engorge, "radius", 350) + 24
 			if #enemies_in_radius(me, my_pos, r, true) >= ui.engorge_enemies:Get() then
 				Ability.CastNoTarget(engorge)
 				local cp = Ability.GetCastPoint(engorge, true) or 0
@@ -2928,6 +3101,9 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 			local enemies_ok = #enemies_in_radius(me, my_pos, 800, true) >= ui.ult_enemies:Get()
 			if hp_ok or enemies_ok then
 				Ability.CastNoTarget(ult)
+				local cp = Ability.GetCastPoint(ult, true) or 0.3
+				local tdur = special(ult, "transform_duration", 0.35)
+				combat.ult_pending_until = now + cp + tdur + latency()
 				combat.next_move = 0
 				delay_order(now, ult, 0.35)
 				log(tag .. id)
@@ -2938,6 +3114,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 	end
 
 	if id == "bex_tendril" then
+		if not NPC.HasScepter(me) then return false end
 		local tendril = NPC.GetAbility(me, "bex_tendril")
 		if can_ability(me, tendril) and not immune then
 			local r = cast_range(me, tendril, 900)
@@ -2976,21 +3153,35 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 
 	if id == "bex_cosmic_horrors" then
 		local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
-		if can_ability(me, cosmic) and not immune and now >= combat.target_push_until then
+		local target_pushed = now < combat.target_push_until and combat.target_push_target == tid
+		if can_ability(me, cosmic) and not immune and not target_pushed then
 			local max_r = cast_range(me, cosmic, 900)
 			local min_r = special(cosmic, "min_range", 200)
-			if dist <= max_r + 120 then
-				local cast_pos = target_pos
-				local use_predict = in_ult and ui.ult_cosmic_predict:Get() or ui.cosmic_predict:Get()
-				if in_ult and engorging then
-					cast_pos = pull_dest or my_pos
-				elseif use_predict then
-					local travel = special(cosmic, "projectile_travel_time", 0.75)
-					local cp = Ability.GetCastPoint(cosmic, true) or 0.3
-					cast_pos = predict_pos(target, travel + cp + latency()) or target_pos
+			local impact_r = math.max(100, special(cosmic, "impact_radius", 275) - 25)
+			local travel = special(cosmic, "projectile_travel_time", 0.75)
+			local cp = Ability.GetCastPoint(cosmic, true) or 0.3
+			local use_predict
+			if in_ult then
+				use_predict = ui.ult_cosmic_predict:Get()
+			else
+				use_predict = ui.cosmic_predict:Get()
+			end
+			local cast_pos
+			if in_ult and engorging then
+				if dist_xy(my_pos.x, my_pos.y, (pull_dest or my_pos).x, (pull_dest or my_pos).y) > 10 then
+					cast_pos = clamp_to_range(my_pos, pull_dest or my_pos, min_r, max_r)
 				end
-				cast_pos = clamp_to_range(my_pos, cast_pos, min_r, max_r)
+			elseif use_predict then
+				local lead = travel + cp + latency()
+				cast_pos = find_cosmic_aoe_pos(me, target, impact_r, max_r, min_r, lead)
+			elseif dist <= max_r + impact_r then
+				cast_pos = clamp_to_range(my_pos, target_pos, min_r, max_r)
+			end
+			if cast_pos then
 				Ability.CastPosition(cosmic, cast_pos)
+				combat.cosmic_aim_pos = cast_pos
+				combat.cosmic_aim_target = tid
+				combat.cosmic_phase_end = now + cp + travel + latency()
 				delay_order(now, cosmic, in_ult and 0.15 or 0.18)
 				log(tag .. id)
 				return true
@@ -3002,12 +3193,13 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 	if id == "bex_shriek" then
 		local shriek = NPC.GetAbility(me, "bex_shriek")
 		if now >= combat.next_shriek_cast and can_ability(me, shriek) and not immune
-			and not Ability.IsChannelling(shriek) and not has_modifier_fragment(me, "shriek") then
+			and not Ability.IsChannelling(shriek) and not NPC.HasModifier(me, "modifier_bex_shriek") then
 			local beh = Ability.GetBehavior(shriek, false) or 0
 			local is_no_target = (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0
 			if is_no_target or in_ult then
 				local rad = special(shriek, "radial_blast_radius", 550)
-				if dist <= rad + 80 or #enemies_in_radius(me, my_pos, rad + 80, true) > 0 then
+				local reach = rad + (NPC.GetHullRadius(target) or 24)
+				if dist <= reach or #enemies_in_radius(me, my_pos, rad + 24, true) > 0 then
 					if is_no_target then
 						Ability.CastNoTarget(shriek)
 					else
@@ -3021,11 +3213,12 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					return true
 				end
 			else
-				if is_in_forced_motion(me, now) or now < combat.target_push_until then
+				local target_pushed = now < combat.target_push_until and combat.target_push_target == tid
+				if is_in_forced_motion(me, now) or target_pushed then
 					return false
 				end
 				local r = cast_range(me, shriek, 1100)
-				local aim_target = find_shriek_target(me, target, r + 100)
+				local aim_target = find_shriek_target(me, target, r + (NPC.GetHullRadius(target) or 24) + 60)
 				if aim_target then
 					local aim_dist = dist_entities(me, aim_target)
 					local aim_pos = Entity.GetAbsOrigin(aim_target)
@@ -3035,6 +3228,7 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 					combat.next_shriek_cast = now + 0.55
 					combat.next_shriek_turn = now + cp + latency() + 0.08
 					combat.shriek_guard_until = now + cp + latency() + 0.12
+					combat.shriek_auto = true
 					delay_order(now, shriek, 0.2)
 					log(tag .. id)
 					return true
@@ -3088,18 +3282,6 @@ local function try_pull_escape_items(me, dest, now)
 		return true
 	end
 
-	local function cast_pos(name, max_r, min_d)
-		if not item_on(name) or d_dest < (min_d or 280) then return false end
-		local item = get_item(me, name)
-		if not can_item(me, item) then return false end
-		local r = special(item, "blink_range", max_r) - 20
-		local pos = clamp_to_range(my_pos, dest, 150, math.max(200, r))
-		Ability.CastPosition(item, pos)
-		delay_order(now, item, 0.08)
-		log("pull item: " .. name)
-		return true
-	end
-
 	local near_enemies = #enemies_in_radius(me, my_pos, 850, true)
 	local close_enemies = #enemies_in_radius(me, my_pos, 700, true)
 	local my_hp = hp_percent(me)
@@ -3121,9 +3303,6 @@ local function try_pull_escape_items(me, dest, now)
 	if cast_nt("item_kobold_cup") then return true end
 	if threat and cast_nt("item_ash_legion_shield") then return true end
 	if threat and cast_nt("item_idol_of_screeauk") then return true end
-
-	if cast_pos("item_blink", 1200, 280) then return true end
-	if cast_pos("item_fallen_sky", 1600, 350) then return true end
 
 	local fwd = Entity.GetRotation(me):GetForward()
 	if fwd and d_dest >= 250 and not is_in_forced_motion(me, now) then
@@ -3155,7 +3334,7 @@ local function handle_howling_mass(me, target, now)
 	if not player then return true end
 	local my_pos = Entity.GetAbsOrigin(me)
 	if not my_pos then return true end
-	if now < combat.engorge_cast_until then return true end
+	if now < combat.engorge_cast_until or is_ult_pending(me, now) then return true end
 	local busy = NPC.IsChannellingAbility(me) or is_casting_phase(me)
 	local can_act = now >= combat.next_order and not NPC.IsStunned(me) and not busy
 	local allow_reflect = ui.combo_in_reflect:Get() or not (target and NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS))
@@ -3253,7 +3432,7 @@ local function handle_shriek_channel(me, target, now)
 	local aim_target = find_shriek_target(me, target, shriek_range)
 
 	if not aim_target then
-		if ui.shriek_stop:Get() and now >= combat.shriek_guard_until then
+		if ui.shriek_stop:Get() and combat.shriek_auto and now >= combat.shriek_guard_until then
 			if not combat.shriek_lost_at then
 				combat.shriek_lost_at = now
 			elseif (now - combat.shriek_lost_at) >= 0.25 then
@@ -3261,6 +3440,7 @@ local function handle_shriek_channel(me, target, now)
 				if stop_ab and Ability.IsCastable(stop_ab, 0) then
 					Ability.CastNoTarget(stop_ab)
 					combat.shriek_lost_at = nil
+					combat.shriek_auto = false
 					log("cast: bex_shriek_stop")
 				end
 			end
@@ -3312,7 +3492,7 @@ local function do_hit_and_run(me, target, now)
 	end
 	if is_ethereal(me) or is_ethereal(target) then
 		combat.await_attack_until = 0
-		if now >= combat.next_move and now >= combat.next_order then
+		if ui.hit_and_run:Get() and ui.move_style:Get() ~= 0 and now >= combat.next_move and now >= combat.next_order then
 			local cursor = Input.GetWorldCursorPos()
 			if cursor then
 				local my_pos = Entity.GetAbsOrigin(me)
@@ -3331,7 +3511,18 @@ local function do_hit_and_run(me, target, now)
 
 	local invis_block = blocked_by_invis(me)
 	local reflect_block = not ui.combo_in_reflect:Get() and NPC.HasAnyModifier(target, DAMAGE_RETURN_MODIFIERS)
-	local can_atk = ui.auto_attack:Get() and not invis_block and not reflect_block and not NPC.HasState(me, S.MODIFIER_STATE_DISARMED)
+	local borrowed_block = NPC.HasModifier(target, "modifier_abaddon_borrowed_time")
+	local nightmare_block = false
+	local nightmare_mod = NPC.GetModifier(target, "modifier_bane_nightmare")
+	if nightmare_mod and not Entity.IsSameTeam(me, Modifier.GetCaster(nightmare_mod) or me) then
+		local nm_rem = (Modifier.GetDieTime(nightmare_mod) or 0) - now
+		local bkb_mod = NPC.GetModifier(me, "modifier_black_king_bar_immune")
+		local bkb_rem = bkb_mod and ((Modifier.GetDieTime(bkb_mod) or 0) - now) or 0
+		if bkb_rem < nm_rem then
+			nightmare_block = true
+		end
+	end
+	local can_atk = ui.auto_attack:Get() and not invis_block and not reflect_block and not borrowed_block and not nightmare_block and not NPC.HasState(me, S.MODIFIER_STATE_DISARMED)
 	local spa = math.max(0.25, NPC.GetSecondsPerAttack(me, false) or 1.2)
 	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
 
@@ -3354,22 +3545,7 @@ local function do_hit_and_run(me, target, now)
 			false, false, false, false, "bex_attack", false
 		)
 		local atk_point = spa * (0.45 / 1.7)
-		local turn_pad = 0.02
-		local my_pos = Entity.GetAbsOrigin(me)
-		local t_pos = Entity.GetAbsOrigin(target)
-		local fwd = Entity.GetRotation(me):GetForward()
-		if my_pos and t_pos and fwd then
-			local dx, dy = t_pos.x - my_pos.x, t_pos.y - my_pos.y
-			local len = math.sqrt(dx * dx + dy * dy)
-			if len > 1 then
-				local dot = fwd.x * (dx / len) + fwd.y * (dy / len)
-				if dot < 0 then
-					turn_pad = 0.22
-				elseif dot < 0.9 then
-					turn_pad = 0.14
-				end
-			end
-		end
+		local turn_pad = math.max(0.02, NPC.GetTimeToFace(me, target) or 0.02)
 		local release_time = atk_point + turn_pad + latency() + 0.40
 		combat.next_attack = now + spa
 		combat.await_attack_until = now + release_time
@@ -3536,17 +3712,41 @@ local function control_units(me, target, now)
 
 	for i = 1, count do
 		local u = blockers[i]
-		local d_target = dist_entities(u, target)
-		if use_block and surround and d_target <= 320 then
-			local angle = ((i - 1) / count) * math.pi * 2
-			local spot = Vector(pred_pos.x + math.cos(angle) * 75, pred_pos.y + math.sin(angle) * 75, pred_pos.z)
-			local ux, uy = Entity.GetAbsOriginXYZ(u)
-			if ux and dist_xy(ux, uy, spot.x, spot.y) > 45 then
-				Player.PrepareUnitOrders(
-					player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, spot,
-					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
-					false, false, false, false, "bex_unit_surround", false
-				)
+		if not is_casting_phase(u) and not NPC.IsChannellingAbility(u) then
+			local d_target = dist_entities(u, target)
+			if use_block and surround and d_target <= 320 then
+				local angle = ((i - 1) / count) * math.pi * 2
+				local spot = Vector(pred_pos.x + math.cos(angle) * 75, pred_pos.y + math.sin(angle) * 75, pred_pos.z)
+				local ux, uy = Entity.GetAbsOriginXYZ(u)
+				if ux and dist_xy(ux, uy, spot.x, spot.y) > 45 then
+					Player.PrepareUnitOrders(
+						player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, spot,
+						nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+						false, false, false, false, "bex_unit_surround", false
+					)
+				else
+					Player.PrepareUnitOrders(
+						player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+						nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+						false, false, false, false, "bex_unit_attack", false
+					)
+				end
+			elseif use_block and NPC.IsRunning(target) and fwd and d_target <= 260 then
+				local ahead = Vector(pred_pos.x + fwd.x * 95, pred_pos.y + fwd.y * 95, pred_pos.z)
+				local ux, uy = Entity.GetAbsOriginXYZ(u)
+				if ux and dist_xy(ux, uy, ahead.x, ahead.y) > 55 then
+					Player.PrepareUnitOrders(
+						player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, ahead,
+						nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+						false, false, false, false, "bex_unit_block", false
+					)
+				else
+					Player.PrepareUnitOrders(
+						player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+						nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
+						false, false, false, false, "bex_unit_attack", false
+					)
+				end
 			else
 				Player.PrepareUnitOrders(
 					player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
@@ -3554,28 +3754,6 @@ local function control_units(me, target, now)
 					false, false, false, false, "bex_unit_attack", false
 				)
 			end
-		elseif use_block and NPC.IsRunning(target) and fwd and d_target <= 260 then
-			local ahead = Vector(pred_pos.x + fwd.x * 95, pred_pos.y + fwd.y * 95, pred_pos.z)
-			local ux, uy = Entity.GetAbsOriginXYZ(u)
-			if ux and dist_xy(ux, uy, ahead.x, ahead.y) > 55 then
-				Player.PrepareUnitOrders(
-					player, U.DOTA_UNIT_ORDER_MOVE_TO_POSITION, nil, ahead,
-					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
-					false, false, false, false, "bex_unit_block", false
-				)
-			else
-				Player.PrepareUnitOrders(
-					player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
-					nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
-					false, false, false, false, "bex_unit_attack", false
-				)
-			end
-		else
-			Player.PrepareUnitOrders(
-				player, U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
-				nil, I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, u,
-				false, false, false, false, "bex_unit_attack", false
-			)
 		end
 	end
 end
@@ -3595,6 +3773,11 @@ local function run_combo(me, target, now)
 	if not me or not Entity.IsAlive(me) then return end
 	update_motion(me, now)
 
+	if check_cosmic_phase(me, target, now) then
+		control_units(me, target, now)
+		return
+	end
+
 	if handle_shriek_channel(me, target, now) then
 		control_units(me, target, now)
 		return
@@ -3612,6 +3795,7 @@ local function run_combo(me, target, now)
 
 	if not target then
 		control_units(me, nil, now)
+		if is_casting_phase(me) or NPC.IsChannellingAbility(me) then return end
 		do_hit_and_run(me, nil, now)
 		return
 	end
@@ -3825,15 +4009,61 @@ function updater.apply()
 
 	local cheat_dir = Engine.GetCheatDirectory()
 	local path = (cheat_dir and cheat_dir ~= "" and (cheat_dir .. "/scripts/Bex.lua")) or "scripts/Bex.lua"
-	local file = io.open(path, "wb")
-	if not file then
+	local bak_path = path .. ".bak"
+	local tmp_path = path .. ".tmp"
+
+	local old_file = io.open(path, "rb")
+	if old_file then
+		local old_data = old_file:read("*a")
+		old_file:close()
+		if old_data and #old_data > 0 then
+			local bak = io.open(bak_path, "wb")
+			if bak then
+				bak:write(old_data)
+				bak:close()
+			end
+		end
+	end
+
+	local tmp = io.open(tmp_path, "wb")
+	if not tmp then
 		updater.status_key = "bex_upd_write_err"
 		updater.refresh_labels()
-		log("update write failed: " .. path)
+		log("update write failed: " .. tmp_path)
 		return
 	end
-	file:write(body)
-	file:close()
+	local w_ok = tmp:write(body)
+	local c_ok = tmp:close()
+	if not w_ok or not c_ok then
+		os.remove(tmp_path)
+		updater.status_key = "bex_upd_write_err"
+		updater.refresh_labels()
+		log("update write incomplete: " .. tmp_path)
+		return
+	end
+
+	local rm_ok = os.remove(path)
+	if not rm_ok then
+		local direct = io.open(path, "wb")
+		if not direct or not direct:write(body) or not direct:close() then
+			os.remove(tmp_path)
+			updater.status_key = "bex_upd_write_err"
+			updater.refresh_labels()
+			log("update replace failed: " .. path)
+			return
+		end
+		os.remove(tmp_path)
+	else
+		local rn_ok = os.rename(tmp_path, path)
+		if not rn_ok then
+			os.rename(bak_path, path)
+			updater.status_key = "bex_upd_write_err"
+			updater.refresh_labels()
+			log("update rename failed: " .. path)
+			return
+		end
+	end
+	os.remove(bak_path)
 	log("updated to v" .. updater.remote_ver .. ", reloading")
 	Engine.ReloadScriptSystem()
 end
@@ -4115,6 +4345,8 @@ function script.OnUpdate()
 
 	if not ui.combo_key:IsDown() or Input.IsInputCaptured() or not Entity.IsAlive(me) then
 		state.target = nil
+		combat.shriek_auto = false
+		combat.shriek_lost_at = nil
 		return
 	end
 
