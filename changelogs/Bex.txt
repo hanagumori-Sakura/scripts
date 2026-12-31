@@ -4,17 +4,17 @@ ru: Cosmic Horrors: кластерный AoE-поиск центра, прове
 ru: Howling Mass / Engorge / Shriek: учёт modifier_bex_howling_mass_transform, убраны Blink/Fallen Sky при выносе цели, проверка Scepter для Tendril, безопасный выбор союзника (>=25% HP) и точные радиусы с GetHullRadius
 ru: Исправлен баг приоритета предикта Cosmic Horrors в ульте, работа ui.order_ult независимо от ui.abilities, проверка маны перед Refresher и защита Blink от срыва Pike/Engorge/корней
 ru: Hit & Run: поворот через NPC.GetTimeToFace, пропуск атак в Borrowed Time и чужой Nightmare (с проверкой Debuff Immune), учёт режима движения в эфире
-ru: Выбор цели и визуал: улучшена фиксация Locked, сглаживание курсора в Free и добавлен опциональный круг радиуса поиска цели (6 стилей из official-visuals)
+ru: Выбор цели и визуал: улучшена фиксация Locked, сглаживание курсора в Free и добавлен опциональный круг радиуса поиска цели (6 стилей)
 ru: Защита каст-поинтов в контроле юнитов, фильтр иммунитета для Tendril Strike, привязанные к цели таймеры root/push/E-Blade, автостоп только для скриптового Shriek, KEY_UP индикаторы и атомарное обновление
-ru: Обновлена структура меню под эталон Umbrella: локализованные вкладки с иконками, настройки фаз вынесены в Настройки героя, Настройки предметов приведены 1 в 1 к официальным скриптам (ATK/nearby, прямой список Linkbreaker Items, Настройки поддержки, Условия предметов), зависимые блокировки и карточка О скрипте
+ru: Обновлена структура меню: локализованные вкладки с иконками, настройки фаз вынесены в Настройки героя, обновлён раздел Настройки предметов (ATK/nearby, прямой список Linkbreaker Items, Настройки поддержки, Условия предметов), зависимые блокировки и карточка О скрипте
 en: Fixed cast modes for 7 items (Veil of Discord, Bloodslinger, Solar Crest, Jidi Pollen Bag, Heavy Blade, Riftshadow Prism, Polliwog Charm) and Pavise / Holy Locket HP slider gating
 en: Cosmic Horrors: cluster AoE center search, coverage check after range clamping, and smart in-phase HoldPosition cancel when no enemies remain inside the circle
 en: Howling Mass / Engorge / Shriek: tracks modifier_bex_howling_mass_transform, removed Blink/Fallen Sky during Engorge pull, Scepter check for Tendril, safe ally pull threshold (>=25% HP), and hull-radius reach checks
 en: Fixed ult Cosmic Horrors predict fallback bug, made ui.order_ult independent of ui.abilities, added post-cost mana check for Refresher, and guarded Blink during Pike/Engorge/roots
 en: Hit & Run: uses NPC.GetTimeToFace, skips attacks into Borrowed Time and enemy Nightmare (checking Debuff Immune), and respects move style while ethereal
-en: Target selector and visuals: smarter Locked release, Free cursor hysteresis, and optional search radius circle particle (6 styles from official-visuals)
+en: Target selector and visuals: smarter Locked release, Free cursor hysteresis, and optional search radius circle particle (6 styles)
 en: Protected controlled unit cast points, immunity check for Tendril Strike, target-scoped root/push/E-Blade timers, script-only Shriek auto-stop, KEY_UP indicator toggling, and atomic updater writes
-en: Updated menu structure to match Umbrella hero standards: localized tabs with icons, flattened Hero Settings phase rows, official 1:1 Items Settings layout (ATK/nearby formats, direct Linkbreaker Items list, Support Settings, Items Conditions), parent-child disable states, and Script Info card
+en: Updated menu structure: localized tabs with icons, flattened Hero Settings phase rows, reworked Items Settings layout (ATK/nearby formats, direct Linkbreaker Items list, Support Settings, Items Conditions), parent-child disable states, and Script Info card
 
 ver: 1.4.4
 ru: Исправлен срыв и двойной каст Engorge во время ульты
