@@ -371,6 +371,9 @@ local K = {
 	PENDING_TIMEOUT = 2.0,
 	CHANNEL_EXTRA_TIMEOUT = 8.0,
 	NOTIFY_DURATION = 1.85,
+	ORDER_TARGET_TTL = 3.5,
+	DEFAULT_CAST_RANGE = 600,
+	DEFAULT_AOE_RADIUS = 300,
 	ISLAND_Y = 54,
 	ISLAND_COLLAPSED_W = 88,
 	ISLAND_COLLAPSED_H = 24,
@@ -482,7 +485,8 @@ local localization = qLocalization.new({
 		ar_trigger_if_hidden = "Trigger if in fog",
 		ar_key = "Toggle hotkey",
 		ar_bind_name = "AntiRubick",
-		ar_point_mode = "Point spell target",
+		ar_point_mode = "Smart cast mode",
+		ar_point_smart = "Smart (enemy / cluster)",
 		ar_point_self = "Hero position",
 		ar_point_cursor = "Cursor position",
 		ar_hero_none = "Waiting for hero...",
@@ -517,7 +521,8 @@ local localization = qLocalization.new({
 		ar_trigger_if_hidden = "Срабатывать в тумане",
 		ar_key = "Клавиша вкл/выкл",
 		ar_bind_name = "AntiRubick",
-		ar_point_mode = "Цель для point-скилла",
+		ar_point_mode = "Цель для point/target-скилла",
+		ar_point_smart = "Умная (враг / толпа)",
 		ar_point_self = "Позиция героя",
 		ar_point_cursor = "Позиция курсора",
 		ar_hero_none = "Ожидание героя...",
@@ -550,6 +555,9 @@ local state = {
 	rubick_checked_at = 0,
 	scan_at = 0,
 	last_trigger_time = -10,
+	last_order_target = nil,
+	last_order_pos = nil,
+	last_order_time = -10,
 	pending = nil,
 	toggle_restore = nil,
 	notify_title = nil,
@@ -591,7 +599,7 @@ do
 
 	ui.key = g_main:Bind("ar_key", Enum.ButtonCode.KEY_NONE, "\u{f11c}")
 	ui.key:Properties(L("ar_bind_name"))
-	ui.point_mode = g_main:Combo("ar_point_mode", { "ar_point_self", "ar_point_cursor" }, 0)
+	ui.point_mode = g_main:Combo("ar_point_mode", { "ar_point_smart", "ar_point_self", "ar_point_cursor" }, 0)
 	ui.point_mode:Icon("\u{f05b}")
 
 	ui.hero_label = g_hero:Label("ar_hero_none", "\u{f007}")
@@ -967,6 +975,9 @@ local function clear_match()
 	state.rubick_checked_at = 0
 	state.scan_at = 0
 	state.last_trigger_time = -10
+	state.last_order_target = nil
+	state.last_order_pos = nil
+	state.last_order_time = -10
 	state.pending = nil
 	state.toggle_restore = nil
 	state.notify_title = nil
@@ -1048,61 +1059,233 @@ local function queue_cover_cast(trigger_name, now)
 	log("queued cover=" .. cover_name .. " for trigger=" .. trigger_name)
 end
 
+local function get_cover_cast_range(ability)
+	local range = Ability.GetCastRange(ability)
+	if not range or range <= 0 then
+		return K.DEFAULT_CAST_RANGE
+	end
+	return range
+end
+
+local function get_cover_aoe_radius(ability)
+	local keys = { "radius", "aoe", "area", "aoe_radius", "width", "start_width" }
+	for i = 1, #keys do
+		local val = Ability.GetLevelSpecialValueFor(ability, keys[i])
+		if val and val > 40 then
+			return val
+		end
+	end
+	return K.DEFAULT_AOE_RADIUS
+end
+
+local function is_valid_hero_target(unit)
+	if not unit or not Entity.IsAlive(unit) or Entity.IsDormant(unit) then
+		return false
+	end
+	if NPC.IsIllusion(unit) then
+		return false
+	end
+	if NPC.HasState(unit, Enum.ModifierState.MODIFIER_STATE_UNTARGETABLE) then
+		return false
+	end
+	if NPC.HasState(unit, Enum.ModifierState.MODIFIER_STATE_INVULNERABLE) then
+		return false
+	end
+	return true
+end
+
+local function get_reference_pos(now)
+	if state.last_order_pos and now - state.last_order_time <= K.ORDER_TARGET_TTL then
+		return state.last_order_pos
+	end
+	return Input.GetWorldCursorPos()
+end
+
+local function find_best_cluster_pos(units, aoe_radius, ref_pos)
+	local best_pos = nil
+	local best_count = 0
+	local best_dist = math.huge
+	local count = #units
+	if count == 0 then return nil, 0 end
+
+	for i = 1, count do
+		local anchor = Entity.GetAbsOrigin(units[i])
+		local in_aoe = 0
+		local sum_x, sum_y, sum_z = 0, 0, 0
+		for j = 1, count do
+			local pos = Entity.GetAbsOrigin(units[j])
+			if anchor:Distance(pos) <= aoe_radius then
+				in_aoe = in_aoe + 1
+				sum_x = sum_x + pos.x
+				sum_y = sum_y + pos.y
+				sum_z = sum_z + pos.z
+			end
+		end
+		local center = Vector(sum_x / in_aoe, sum_y / in_aoe, sum_z / in_aoe)
+		local dist = ref_pos and center:Distance(ref_pos) or 0
+		if in_aoe > best_count or (in_aoe == best_count and dist < best_dist) then
+			best_count = in_aoe
+			best_dist = dist
+			best_pos = center
+		end
+	end
+	return best_pos, best_count
+end
+
+local function collect_valid_heroes(hero_pos, cast_range, my_team, team_type)
+	local raw = Heroes.InRadius(hero_pos, cast_range, my_team, team_type, true, true)
+	local list = {}
+	for i = 1, #raw do
+		local h = raw[i]
+		if is_valid_hero_target(h) then
+			list[#list + 1] = h
+		end
+	end
+	return list
+end
+
+local function find_best_point_pos(hero, cover_ability, target_team, now)
+	local mode = ui.point_mode:Get()
+	if mode == 1 then
+		return Entity.GetAbsOrigin(hero)
+	end
+	if mode == 2 then
+		return Input.GetWorldCursorPos()
+	end
+
+	local hero_pos = Entity.GetAbsOrigin(hero)
+	local my_team = Entity.GetTeamNum(hero)
+	local cast_range = get_cover_cast_range(cover_ability)
+	local aoe_radius = get_cover_aoe_radius(cover_ability)
+	local ref_pos = get_reference_pos(now)
+	local can_enemy = (target_team & Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_ENEMY) ~= 0
+		or target_team == Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_NONE
+	local can_friendly = (target_team & Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_FRIENDLY) ~= 0
+
+	if can_enemy then
+		local enemies = collect_valid_heroes(hero_pos, cast_range, my_team, Enum.TeamType.TEAM_ENEMY)
+		if #enemies > 0 then
+			local pos = find_best_cluster_pos(enemies, aoe_radius, ref_pos)
+			if pos then return pos end
+		end
+	end
+
+	if can_friendly then
+		local allies = collect_valid_heroes(hero_pos, cast_range, my_team, Enum.TeamType.TEAM_FRIEND)
+		if #allies > 0 then
+			local pos = find_best_cluster_pos(allies, aoe_radius, ref_pos)
+			if pos then return pos end
+		end
+		return hero_pos
+	end
+
+	return nil
+end
+
+local function find_best_unit_target(hero, cover_ability, target_team, now)
+	local hero_pos = Entity.GetAbsOrigin(hero)
+	local my_team = Entity.GetTeamNum(hero)
+	local cast_range = get_cover_cast_range(cover_ability)
+	local ref_pos = get_reference_pos(now)
+	local can_enemy = (target_team & Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_ENEMY) ~= 0
+	local can_friendly = (target_team & Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_FRIENDLY) ~= 0
+	local recent_target = (state.last_order_target and now - state.last_order_time <= K.ORDER_TARGET_TTL)
+		and state.last_order_target or nil
+
+	if can_enemy then
+		if recent_target and not Entity.IsSameTeam(hero, recent_target)
+			and is_valid_hero_target(recent_target)
+			and NPC.IsEntityInRange(hero, recent_target, cast_range) then
+			return recent_target
+		end
+		local enemies = collect_valid_heroes(hero_pos, cast_range, my_team, Enum.TeamType.TEAM_ENEMY)
+		local best_enemy = nil
+		local best_dist = math.huge
+		for i = 1, #enemies do
+			local e = enemies[i]
+			local dist = Entity.GetAbsOrigin(e):Distance(ref_pos)
+			if dist < best_dist then
+				best_dist = dist
+				best_enemy = e
+			end
+		end
+		if best_enemy then return best_enemy end
+	end
+
+	if can_friendly then
+		if recent_target and Entity.IsSameTeam(hero, recent_target)
+			and is_valid_hero_target(recent_target)
+			and NPC.IsEntityInRange(hero, recent_target, cast_range) then
+			return recent_target
+		end
+		local allies = collect_valid_heroes(hero_pos, cast_range, my_team, Enum.TeamType.TEAM_FRIEND)
+		local best_ally = nil
+		local lowest_pct = 0.85
+		for i = 1, #allies do
+			local a = allies[i]
+			local max_hp = Entity.GetMaxHealth(a)
+			if max_hp > 0 then
+				local pct = Entity.GetHealth(a) / max_hp
+				if pct < lowest_pct then
+					lowest_pct = pct
+					best_ally = a
+				end
+			end
+		end
+		if best_ally then return best_ally end
+		return hero
+	end
+
+	return nil
+end
+
 local function try_cast_cover(hero, cover_ability, cover_name, now)
 	local behavior = Ability.GetBehavior(cover_ability)
 	local is_toggle = has_behavior(behavior, Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_TOGGLE)
 
 	if is_toggle then
 		local toggled = Ability.GetToggleState(cover_ability)
-		if toggled then
-			Ability.Toggle(cover_ability, false, false, true, K.ORDER_ID)
-			if ui.toggle_restore:Get() then
-				state.toggle_restore = {
-					name = cover_name,
-					restore_at = now + ui.toggle_restore_ms:Get() / 1000.0,
-					desired_state = true,
-				}
-			end
-			return true
-		end
 		Ability.Toggle(cover_ability, false, false, true, K.ORDER_ID)
 		if ui.toggle_restore:Get() then
 			state.toggle_restore = {
 				name = cover_name,
 				restore_at = now + ui.toggle_restore_ms:Get() / 1000.0,
-				desired_state = false,
+				desired_state = toggled,
 			}
 		end
-		return true
+		return true, "ok"
 	end
 
 	if Ability.CanBeExecuted(cover_ability) ~= Enum.AbilityCastResult.READY then
-		return false
+		return false, "busy"
 	end
 
 	if has_behavior(behavior, Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) then
 		Ability.CastNoTarget(cover_ability, false, false, true, K.ORDER_ID)
-		return true
+		return true, "ok"
 	end
 
+	local target_team = Ability.GetTargetTeam(cover_ability)
+
 	if has_behavior(behavior, Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_POINT) then
-		local pos = ui.point_mode:Get() == 1 and Input.GetWorldCursorPos() or Entity.GetAbsOrigin(hero)
+		local pos = find_best_point_pos(hero, cover_ability, target_team, now)
+		if not pos then
+			return false, "no_target"
+		end
 		Ability.CastPosition(cover_ability, pos, false, false, true, K.ORDER_ID, false)
-		return true
+		return true, "ok"
 	end
 
 	if has_behavior(behavior, Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_UNIT_TARGET) then
-		local target_team = Ability.GetTargetTeam(cover_ability)
-		local can_self = (target_team & Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_FRIENDLY) ~= 0
-			or (target_team & Enum.TargetTeam.DOTA_UNIT_TARGET_TEAM_BOTH) ~= 0
-		if can_self then
-			Ability.CastTarget(cover_ability, hero, false, false, true, K.ORDER_ID)
-			return true
+		local target = find_best_unit_target(hero, cover_ability, target_team, now)
+		if not target then
+			return false, "no_target"
 		end
-		return false
+		Ability.CastTarget(cover_ability, target, false, false, true, K.ORDER_ID)
+		return true, "ok"
 	end
 
-	return false
+	return false, "unsupported"
 end
 
 local function process_pending(hero, now)
@@ -1135,9 +1318,13 @@ local function process_pending(hero, now)
 		return
 	end
 
-	if try_cast_cover(hero, cover_ab, pending.cover_name, now) then
+	local ok, reason = try_cast_cover(hero, cover_ab, pending.cover_name, now)
+	if ok then
 		log("cast cover=" .. pending.cover_name .. " after trigger=" .. pending.trigger_name)
 		show_notify(pending.trigger_name, pending.cover_name, now)
+		state.pending = nil
+	elseif reason == "no_target" or reason == "unsupported" then
+		log("skipped cover=" .. pending.cover_name .. " reason=" .. tostring(reason))
 		state.pending = nil
 	else
 		if Ability.GetCooldown(cover_ab) > 0.1 or not Ability.IsOwnersManaEnough(cover_ab) then
@@ -1253,12 +1440,27 @@ function script.OnPrepareUnitOrders(data)
 	if not ui.enable:Get() then return true end
 	if not data or not data.ability then return true end
 	if data.identifier == K.ORDER_ID then return true end
-	if data.order ~= Enum.UnitOrder.DOTA_UNIT_ORDER_CAST_NO_TARGET then return true end
 	local hero = state.hero or Heroes.GetLocal()
 	if not hero or data.npc ~= hero then return true end
+
+	local now = GameRules.GetGameTime()
 	local name = Ability.GetName(data.ability)
-	if name and name:find("_release$") then
-		queue_cover_cast(name, GameRules.GetGameTime())
+	if name and ui.triggers:Get(name) then
+		if data.order == Enum.UnitOrder.DOTA_UNIT_ORDER_CAST_TARGET and data.target and Entity.IsNPC(data.target) then
+			state.last_order_target = data.target
+			state.last_order_pos = Entity.GetAbsOrigin(data.target)
+			state.last_order_time = now
+		elseif (data.order == Enum.UnitOrder.DOTA_UNIT_ORDER_CAST_POSITION
+			or data.order == Enum.UnitOrder.DOTA_UNIT_ORDER_VECTOR_TARGET_POSITION)
+			and data.position then
+			state.last_order_target = nil
+			state.last_order_pos = data.position
+			state.last_order_time = now
+		end
+	end
+
+	if data.order == Enum.UnitOrder.DOTA_UNIT_ORDER_CAST_NO_TARGET and name and name:find("_release$") then
+		queue_cover_cast(name, now)
 	end
 	return true
 end
