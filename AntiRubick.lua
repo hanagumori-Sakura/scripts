@@ -619,14 +619,38 @@ local function has_behavior(behavior, flag)
 	return (behavior & flag) ~= 0
 end
 
+local IGNORED_PREFIXES = {
+	"^seasonal_",
+	"^plus_",
+	"^special_bonus_",
+	"^generic_",
+	"^event_",
+	"^consumable_",
+	"^frostivus",
+	"^diretide",
+	"^guild_",
+	"^crownfall_",
+	"^ti%d+_",
+	"^ability_",
+}
+
+local function is_ignored_ability(name)
+	if not name or name == "" or IGNORED_ABILITIES[name] then return true end
+	for i = 1, #IGNORED_PREFIXES do
+		if name:find(IGNORED_PREFIXES[i]) then
+			return true
+		end
+	end
+	return false
+end
+
 local function is_usable_ability(ability, hero_name, preset)
 	if not ability then return false end
 	local name = Ability.GetName(ability)
-	if not name or name == "" or IGNORED_ABILITIES[name] then return false end
+	if is_ignored_ability(name) then return false end
 	if Ability.IsAttributes(ability) then return false end
 	if Ability.IsInnatePassive(ability) then return false end
 	if Ability.IsPassive(ability) then return false end
-	if name:find("^special_bonus_") then return false end
 	local is_preset_trigger = preset and preset.triggers and preset.triggers[name] == true
 	if Ability.IsHidden(ability) and not is_preset_trigger then
 		return false
