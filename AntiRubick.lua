@@ -370,9 +370,14 @@ local K = {
 	TRIGGER_DEBOUNCE = 0.4,
 	PENDING_TIMEOUT = 2.0,
 	CHANNEL_EXTRA_TIMEOUT = 8.0,
-	NOTIFY_DURATION = 1.6,
+	NOTIFY_DURATION = 1.85,
+	ISLAND_Y = 54,
+	ISLAND_COLLAPSED_W = 88,
+	ISLAND_COLLAPSED_H = 24,
+	ISLAND_EXPANDED_H = 38,
 	FONT_NAME = "MuseoSansEx",
-	FONT_SIZE = 15,
+	FONT_SIZE = 14,
+	FONT_BADGE_SIZE = 12,
 	ICON_PREFIX = "panorama/images/spellicons/",
 	ICON_SUFFIX = "_png.vtex_c",
 }
@@ -488,9 +493,9 @@ local localization = qLocalization.new({
 		ar_cover_tip = "Spell cast immediately after a trigger ability to hide it from Spell Steal.",
 		ar_cover_none = "None",
 		ar_reset_hero = "Reset hero defaults",
-		ar_notify_fmt = "AntiRubick: %s -> %s",
-		ar_notify_on = "AntiRubick: ON",
-		ar_notify_off = "AntiRubick: OFF",
+		ar_notify_title = "AntiRubick",
+		ar_badge_on = "ON",
+		ar_badge_off = "OFF",
 	},
 	ru = {
 		ar_group_main = "Основное",
@@ -523,9 +528,9 @@ local localization = qLocalization.new({
 		ar_cover_tip = "Способность, которая нажмётся сразу после триггера.",
 		ar_cover_none = "Нет",
 		ar_reset_hero = "Сбросить настройки героя",
-		ar_notify_fmt = "AntiRubick: %s -> %s",
-		ar_notify_on = "AntiRubick: ВКЛ",
-		ar_notify_off = "AntiRubick: ВЫКЛ",
+		ar_notify_title = "AntiRubick",
+		ar_badge_on = "ВКЛ",
+		ar_badge_off = "ВЫКЛ",
 	},
 })
 
@@ -547,10 +552,13 @@ local state = {
 	last_trigger_time = -10,
 	pending = nil,
 	toggle_restore = nil,
-	notify_text = nil,
+	notify_title = nil,
+	notify_badge = nil,
 	notify_color = nil,
+	notify_started = 0,
 	notify_until = 0,
 	font = nil,
+	font_bold = nil,
 	ui_updating = false,
 }
 
@@ -961,8 +969,10 @@ local function clear_match()
 	state.last_trigger_time = -10
 	state.pending = nil
 	state.toggle_restore = nil
-	state.notify_text = nil
+	state.notify_title = nil
+	state.notify_badge = nil
 	state.notify_color = nil
+	state.notify_started = 0
 	state.notify_until = 0
 	state.ui_updating = true
 	ui.hero_label:Name(L("ar_hero_none"))
@@ -1001,8 +1011,10 @@ end
 
 local function show_status_notify(enabled, now)
 	if not ui.notify:Get() then return end
-	state.notify_text = enabled and L("ar_notify_on") or L("ar_notify_off")
-	state.notify_color = enabled and Color(110, 235, 145, 255) or Color(245, 110, 110, 255)
+	state.notify_title = L("ar_notify_title")
+	state.notify_badge = enabled and L("ar_badge_on") or L("ar_badge_off")
+	state.notify_color = enabled and Color(52, 211, 153, 255) or Color(248, 113, 113, 255)
+	state.notify_started = now
 	state.notify_until = now + K.NOTIFY_DURATION
 end
 
@@ -1010,8 +1022,10 @@ local function show_notify(trigger_name, cover_name, now)
 	if not ui.notify:Get() then return end
 	local t_label = format_name(trigger_name, state.hero_name)
 	local c_label = format_name(cover_name, state.hero_name)
-	state.notify_text = string.format(L("ar_notify_fmt"), t_label, c_label)
-	state.notify_color = Color(235, 240, 255, 255)
+	state.notify_title = t_label
+	state.notify_badge = c_label
+	state.notify_color = Color(96, 165, 250, 255)
+	state.notify_started = now
 	state.notify_until = now + K.NOTIFY_DURATION
 end
 
@@ -1250,45 +1264,97 @@ function script.OnPrepareUnitOrders(data)
 end
 
 function script.OnDraw()
-	if not ui.notify:Get() or not state.notify_text then return end
+	if not ui.notify:Get() or not state.notify_title then return end
 	local now = GameRules.GetGameTime()
+	local elapsed = now - state.notify_started
 	local remaining = state.notify_until - now
-	if remaining <= 0 then
-		state.notify_text = nil
+	if remaining <= 0 or elapsed < 0 then
+		state.notify_title = nil
+		state.notify_badge = nil
 		return
 	end
 
 	if not state.font then
-		state.font = Render.LoadFont(K.FONT_NAME, Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.SEMIBOLD)
+		state.font = Render.LoadFont(K.FONT_NAME, Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.MEDIUM)
+	end
+	if not state.font_bold then
+		state.font_bold = Render.LoadFont(K.FONT_NAME, Enum.FontCreate.FONTFLAG_ANTIALIAS, Enum.FontWeight.SEMIBOLD)
 	end
 
-	local alpha = math.floor(math.min(1, remaining / 0.4) * 235)
-	local c = state.notify_color or Color(235, 240, 255, 255)
-	local screen = Render.ScreenSize()
-	local size = Render.TextSize(state.font, K.FONT_SIZE, state.notify_text)
-	local pad_x, pad_y = 14, 7
-	local bar_w = 3
-	local x = (screen.x - size.x) * 0.5
-	local y = screen.y * 0.22
+	local open_t = math.min(1, elapsed / 0.24)
+	local close_t = math.min(1, remaining / 0.28)
+	local open_ease = 1 - (1 - open_t) ^ 3
+	local close_ease = close_t * close_t * (3 - 2 * close_t)
+	local morph = math.min(open_ease, close_ease)
+	local content_a = math.max(0, math.min(1, (morph - 0.35) / 0.65))
 
+	local accent = state.notify_color or Color(96, 165, 250, 255)
+	local title = state.notify_title
+	local badge = state.notify_badge or ""
+
+	local title_sz = Render.TextSize(state.font_bold, K.FONT_SIZE, title)
+	local badge_sz = Render.TextSize(state.font, K.FONT_BADGE_SIZE, badge)
+	local badge_pad_x = 9
+	local badge_h = 22
+	local badge_w = badge_sz.x + badge_pad_x * 2
+	local gap = 10
+	local dot_area = 26
+	local side_pad = 14
+	local target_w = side_pad + dot_area + title_sz.x + gap + badge_w + side_pad
+
+	local w = K.ISLAND_COLLAPSED_W + (target_w - K.ISLAND_COLLAPSED_W) * morph
+	local h = K.ISLAND_COLLAPSED_H + (K.ISLAND_EXPANDED_H - K.ISLAND_COLLAPSED_H) * morph
+	local rounding = h * 0.5
+
+	local screen = Render.ScreenSize()
+	local cx = screen.x * 0.5
+	local cy = K.ISLAND_Y
+	local p1 = Vec2(cx - w * 0.5, cy - h * 0.5)
+	local p2 = Vec2(cx + w * 0.5, cy + h * 0.5)
+
+	local bg_alpha = math.floor(245 * math.min(1, morph * 1.4))
+	local border_alpha = math.floor(38 * math.min(1, morph * 1.3))
+	local shadow_alpha = math.floor(130 * math.min(1, morph * 1.3))
+
+	Render.Shadow(p1, p2, Color(0, 0, 0, shadow_alpha), 18, rounding)
+	Render.FilledRect(p1, p2, Color(7, 7, 10, bg_alpha), rounding)
+	Render.Rect(p1, p2, Color(255, 255, 255, border_alpha), rounding, Enum.DrawFlags.None, 1.0)
+
+	if content_a <= 0.01 then return end
+
+	local text_alpha = math.floor(255 * content_a)
+	local dot_x = p1.x + side_pad + 8
+	local dot_y = cy
+
+	Render.FilledCircle(Vec2(dot_x, dot_y), 8.5, Color(accent.r, accent.g, accent.b, math.floor(55 * content_a)))
+	Render.FilledCircle(Vec2(dot_x, dot_y), 4.2, Color(accent.r, accent.g, accent.b, text_alpha))
+
+	local title_x = p1.x + side_pad + dot_area
+	local title_y = cy - title_sz.y * 0.5
+	Render.Text(state.font_bold, K.FONT_SIZE, title, Vec2(title_x, title_y), Color(245, 247, 252, text_alpha))
+
+	local badge_x1 = p2.x - side_pad - badge_w
+	local badge_y1 = cy - badge_h * 0.5
 	Render.FilledRect(
-		Vec2(x - pad_x, y - pad_y),
-		Vec2(x + size.x + pad_x, y + size.y + pad_y),
-		Color(18, 18, 24, math.floor(alpha * 0.88)),
-		8
+		Vec2(badge_x1, badge_y1),
+		Vec2(badge_x1 + badge_w, badge_y1 + badge_h),
+		Color(accent.r, accent.g, accent.b, math.floor(42 * content_a)),
+		badge_h * 0.5
 	)
-	Render.FilledRect(
-		Vec2(x - pad_x, y - pad_y + 4),
-		Vec2(x - pad_x + bar_w, y + size.y + pad_y - 4),
-		Color(c.r, c.g, c.b, alpha),
-		2
+	Render.Rect(
+		Vec2(badge_x1, badge_y1),
+		Vec2(badge_x1 + badge_w, badge_y1 + badge_h),
+		Color(accent.r, accent.g, accent.b, math.floor(110 * content_a)),
+		badge_h * 0.5,
+		Enum.DrawFlags.None,
+		1.0
 	)
 	Render.Text(
 		state.font,
-		K.FONT_SIZE,
-		state.notify_text,
-		Vec2(x + 2, y),
-		Color(c.r, c.g, c.b, alpha)
+		K.FONT_BADGE_SIZE,
+		badge,
+		Vec2(badge_x1 + badge_pad_x, cy - badge_sz.y * 0.5),
+		Color(accent.r, accent.g, accent.b, text_alpha)
 	)
 end
 
