@@ -532,10 +532,13 @@ local localization = qLocalization.new({
 		bex_tip_engorge_enemies = "Minimum enemies in 350 radius\nto cast Engorge during ultimate",
 		bex_tip_distance = "Final distance between blink point and target\nATK - Attack Range",
 		bex_tip_hurricane = "Push enemy away or close the gap\nto finish the target",
-		bex_tip_attack_invis = "Avoids breaking the selected invisibility\nwith auto-attacks",
-		bex_tip_smart_nullifier = "Casts Nullifier only against save items\nand buffs (Glimmer, Ghost, Eul, Aeon)",
-		bex_tip_brick_mode = "Use Brick always, wait for ready barriers,\nor cast only on active barriers",
-		bex_tip_use_in_stun = "Allows casting Orchid or Bloodthorn\non targets that are already stunned",
+		bex_tip_attack_invis = "While selected invisibility is active,\nopens with an attack before spells and items",
+		bex_tip_smart_nullifier = "Casts Nullifier only against dispellable saves,\nbarriers, and buffs (Glimmer, Ghost, Eul, Aeon, etc.)",
+		bex_tip_brick_mode = "Always: cast without checks\nWait: wait if target or allies have a ready barrier\nActive Only: cast only on an active barrier",
+		bex_tip_use_in_stun = "Allows casting Orchid or Bloodthorn\non targets that are stunned, hexed, or frozen",
+		bex_tip_satanic_hp = "Triggers Satanic below this HP only when\ntarget is in attack range and not ethereal/disarmed",
+		bex_tip_bloodstone_hp = "Triggers Bloodstone below this HP when\na non-immune target is within 600 range",
+		bex_tip_soul_ring_hp = "Triggers Soul Ring above this HP when\nmana is below 85% and a target is active",
 		bex_tip_break_lotus = "Also pops Mirror Shield\nin addition to Linken's Sphere",
 		bex_tip_linken = "Item order used to break protection;\ndrag items to reorder priority",
 		bex_tip_target_style = "Free switches targets dynamically;\nLocked keeps one target until lost or dead",
@@ -728,10 +731,13 @@ local localization = qLocalization.new({
 		bex_tip_engorge_enemies = "Минимум врагов в радиусе 350\nдля нажатия Engorge во время ульты",
 		bex_tip_distance = "Итоговая дистанция от точки блинка до цели\nАТК - дальность атаки",
 		bex_tip_hurricane = "Оттолкнуть врага от себя\nили сократить дистанцию для добивания",
-		bex_tip_attack_invis = "Не сбивает выбранную невидимость\nавтоатакой",
-		bex_tip_smart_nullifier = "Жмёт Nullifier только в сейв-предметы\nи баффы (Glimmer, Ghost, Eul, Aeon)",
-		bex_tip_brick_mode = "Всегда использовать, ждать готовый барьер\nили жать только по активному барьеру",
-		bex_tip_use_in_stun = "Разрешает жать Orchid и Bloodthorn\nпо цели, уже находящейся в стане",
+		bex_tip_attack_invis = "Пока активна выбранная невидимость,\nсначала бьёт с руки и не сбивает её скиллами/предметами",
+		bex_tip_smart_nullifier = "Жмёт Nullifier только в снимаемые сейвы,\nбарьеры и баффы (Glimmer, Ghost, Eul, Aeon и др.)",
+		bex_tip_brick_mode = "Всегда: без проверок\nЖдать: ждёт готовый барьер у цели или союзников\nТолько активный: жмёт только по уже наложенному барьеру",
+		bex_tip_use_in_stun = "Разрешает жать Orchid и Bloodthorn\nпо цели в стане, хексе или заморозке",
+		bex_tip_satanic_hp = "Жмёт Satanic ниже этого HP, только если\nцель в дальности атаки и нет дисарма/эфира",
+		bex_tip_bloodstone_hp = "Жмёт Bloodstone ниже этого HP, если рядом\n(до 600) есть цель без иммунитета",
+		bex_tip_soul_ring_hp = "Жмёт Soul Ring выше этого HP, если\nманы меньше 85% и есть активная цель",
 		bex_tip_break_lotus = "Сбивает Mirror Shield\nвместе с Linken's Sphere",
 		bex_tip_linken = "Порядок предметов для сбития защиты,\nможно менять перетаскиванием",
 		bex_tip_target_style = "Свободный меняет цель динамически;\nФиксация держит одну цель до смерти или потери",
@@ -912,6 +918,7 @@ local Config = {
 	},
 	SAVE_MODIFIERS = {
 		"modifier_item_glimmer_cape_fade",
+		"modifier_item_glimmer_cape_barrier",
 		"modifier_ghost_state",
 		"modifier_item_ethereal_blade_ethereal",
 		"modifier_eul_cyclone",
@@ -925,6 +932,48 @@ local Config = {
 		"modifier_ember_spirit_flame_guard",
 		"modifier_item_solar_crest_armor_addition",
 		"modifier_item_pavise_shield",
+		"modifier_item_pipe_barrier",
+		"modifier_item_crimson_guard_extra",
+		"modifier_item_eternal_shroud_barrier",
+		"modifier_abaddon_aphotic_shield",
+		"modifier_tinker_defense_matrix",
+		"modifier_oracle_fates_edict",
+		"modifier_omninight_repel",
+		"modifier_legion_commander_press_the_attack",
+		"modifier_lich_frost_shield",
+		"modifier_item_satanic_unholy",
+		"modifier_item_mjollnir_static",
+		"modifier_item_forcestaff_active",
+		"modifier_item_hurricane_pike_active",
+		"modifier_item_silver_edge_windwalk",
+		"modifier_item_invisibility_edge_windwalk",
+		"modifier_ursa_overpower",
+		"modifier_monkey_king_jingu_mastery_buff",
+	},
+	BRICK_BARRIER_SPELLS = {
+		abaddon_aphotic_shield = { amount = "damage_absorb" },
+		tinker_defense_matrix = { amount = "damage_absorb" },
+		marci_bodyguard = { amount = "shared_barrier" },
+		frogmen_water_bubble_small = { amount = "damage_absorb" },
+		frogmen_water_bubble_medium = { amount = "damage_absorb" },
+		frogmen_water_bubble_large = { amount = "damage_absorb" },
+		sven_warcry = { amount = "base_barrier_amount", radius = "radius", shard = true },
+		ember_spirit_flame_guard = { amount = "absorb_amount", self_only = true },
+		obsidian_destroyer_objurgation = { amount = "barrier_flat", self_only = true },
+		spirit_breaker_bulldoze = { amount = "damage_barrier", self_only = true },
+		templar_assassin_refraction = { amount = "shield_per_instance", self_only = true },
+		void_spirit_resonant_pulse = { amount = "base_absorb_amount", self_only = true },
+		shredder_reactive_armor = { amount = "initial_shield", self_only = true, scepter = true },
+		pangolier_shield_crash = { amount = "hero_shield", self_only = true },
+		legion_commander_overwhelming_odds = { amount = "shield_per_damage_pct", self_only = true, shard = true },
+	},
+	BRICK_BARRIER_ITEMS = {
+		item_pavise = { amount = "absorb_amount" },
+		item_solar_crest = { amount = "absorb_amount" },
+		item_glimmer_cape = { amount = "barrier_block" },
+		item_pipe = { amount = "barrier_block", radius = "barrier_radius", recip_cd = "modifier_item_pipe_debuff" },
+		item_ash_legion_shield = { amount = "block_amount", radius = "block_radius" },
+		item_gale_guard = { amount = "barrier_amount", self_only = true },
 	},
 	REFLECT_MODIFIERS = {
 		"modifier_item_lotus_orb_active",
@@ -1024,10 +1073,12 @@ ru: Модульная архитектура скрипта (Config, Core, Cast
 ru: Нативные Panorama-индикаторы ВКЛ/ВЫКЛ с автообновлением по событиям и Render-фоллбэком
 ru: Улучшенный Hit & Run с динамическим расчётом окна атаки и мгновенным сбросом по OnUnitAnimationEnd
 ru: Поддержка Tombstone бункера, яйца Phoenix, Planar Pocket, _custom модификаторов и кластерный AoE-солвер для Cosmic Horrors, Tendril, Meteor Hammer и Starforge
+ru: Обновлены Условия предметов: приоритет атаки из невидимости, реальная проверка готовых барьеров для Brick, расширенный Nullifier, учёт хекса/заморозки в Use in Stun и защиты Satanic/Bloodstone/Soul Ring
 en: Modular script architecture (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 en: Native Panorama ON/OFF HUD badges with event-driven updates and Render fallback
 en: Upgraded Hit & Run with dynamic attack timing and instant reset on OnUnitAnimationEnd
 en: Added Tombstone bunker swap, Phoenix egg targeting, Planar Pocket handling, _custom modifier resolver, and shared cluster AoE solver for Cosmic Horrors, Tendril, Meteor Hammer, and Starforge
+en: Upgraded Items Conditions: attack-first invis handling, real ready-barrier check for Brick, expanded Nullifier dispels, hex/freeze check in Use in Stun, and safer Satanic/Bloodstone/Soul Ring triggers
 ]],
 }
 
@@ -1258,10 +1309,13 @@ local ui = {
 	ui.use_in_stun:ToolTip("bex_tip_use_in_stun")
 	ui.use_in_stun:Icon("\u{e3a5}")
 	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 5, 100, 25, "%d%%")
+	ui.satanic_hp:ToolTip("bex_tip_satanic_hp")
 	ui.satanic_hp:Image(Config.item_icon("item_satanic"))
 	ui.bloodstone_hp = g_cond:Slider("bex_bloodstone_hp", 5, 100, 25, "%d%%")
+	ui.bloodstone_hp:ToolTip("bex_tip_bloodstone_hp")
 	ui.bloodstone_hp:Image(Config.item_icon("item_bloodstone"))
 	ui.soul_ring_hp = g_cond:Slider("bex_soul_ring_hp", 5, 100, 30, "%d%%")
+	ui.soul_ring_hp:ToolTip("bex_tip_soul_ring_hp")
 	ui.soul_ring_hp:Image(Config.item_icon("item_soul_ring"))
 
 	ui.linken = right:MultiSelect("bex_linken", Config.item_rows(Config.DEFAULT_ITEMS.breakers, Config.DEFAULT_BREAKER_OFF), false)
@@ -2456,9 +2510,22 @@ function Items.try_team_and_hp_items(me, target, now)
 		end
 	end
 
-	if hp <= ui.satanic_hp:Get() and cast_nt("item_satanic") then return true end
-	if hp <= ui.bloodstone_hp:Get() and target and Core.dist_entities(me, target) <= 600 and cast_nt("item_bloodstone") then return true end
-	if hp >= ui.soul_ring_hp:Get() and mp <= 85 and cast_nt("item_soul_ring") then return true end
+	if target and hp <= ui.satanic_hp:Get()
+		and not NPC.HasModifier(me, "modifier_item_satanic_unholy")
+		and not NPC.HasState(me, Config.S.MODIFIER_STATE_DISARMED)
+		and not Core.is_ethereal(me) and not Core.is_ethereal(target)
+		and Core.dist_entities(me, target) <= (NPC.GetAttackRange(me) + NPC.GetAttackRangeBonus(me) + 150) then
+		if cast_nt("item_satanic") then return true end
+	end
+	if target and hp <= ui.bloodstone_hp:Get()
+		and not NPC.HasModifier(me, "modifier_item_bloodstone_active")
+		and not Core.is_immune(target)
+		and Core.dist_entities(me, target) <= 600 then
+		if cast_nt("item_bloodstone") then return true end
+	end
+	if target and hp >= ui.soul_ring_hp:Get() and mp <= 85 then
+		if cast_nt("item_soul_ring") then return true end
+	end
 
 	if target and Core.dist_entities(me, target) <= 900 then
 		if cast_nt("item_crellas_crozier") then return true end
@@ -2583,6 +2650,76 @@ function Items.try_meteor_or_starforge(me, target, now, cc_rem, root_flying, cyc
 	return false
 end
 
+function Items.unit_can_cast_barrier(owner, target, ab, spec, mana)
+	if not ab or not Ability.IsActivated(ab) or Ability.IsHidden(ab) then return false end
+	if Ability.GetLevel(ab) <= 0 or not Ability.IsReady(ab) or not Ability.IsCastable(ab, mana) then return false end
+	if spec.shard and not NPC.HasShard(owner) then return false end
+	if spec.scepter and not NPC.HasScepter(owner) then return false end
+	if spec.amount and Core.special(ab, spec.amount, 0) <= 0 then return false end
+	if spec.self_only then return owner == target end
+	if spec.recip_cd and NPC.HasModifier(target, spec.recip_cd) then return false end
+	local r = spec.radius and Core.special(ab, spec.radius, 0) or Core.true_cast_range(owner, ab, 600)
+	if r <= 0 then r = 600 end
+	return owner == target or Core.dist_entities(owner, target) <= r + 40
+end
+
+function Items.owner_has_ready_barrier(owner, target)
+	if not owner or not Entity.IsAlive(owner) or Entity.IsDormant(owner) or NPC.IsIllusion(owner) then return false end
+	if NPC.HasState(owner, Config.S.MODIFIER_STATE_OUT_OF_GAME) then return false end
+	if owner == target then
+		local wraps = NPC.GetItem(owner, "item_consecrated_wraps", true)
+		if wraps and (Item.GetCurrentCharges(wraps) or 0) > 0 then
+			return true
+		end
+	end
+	if NPC.IsStunned(owner) or NPC.HasState(owner, Config.S.MODIFIER_STATE_HEXED)
+		or NPC.HasState(owner, Config.S.MODIFIER_STATE_TAUNTED) then
+		return false
+	end
+	local mana = NPC.GetMana(owner) or 0
+	if not NPC.IsSilenced(owner) then
+		for name, spec in pairs(Config.BRICK_BARRIER_SPELLS) do
+			if (owner == target or not spec.self_only) and Items.unit_can_cast_barrier(owner, target, NPC.GetAbility(owner, name), spec, mana) then
+				return true
+			end
+		end
+	end
+	if not NPC.HasState(owner, Config.S.MODIFIER_STATE_MUTED) then
+		for name, spec in pairs(Config.BRICK_BARRIER_ITEMS) do
+			if (owner == target or not spec.self_only) and Items.unit_can_cast_barrier(owner, target, NPC.GetItem(owner, name, true), spec, mana) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function Items.brick_allowed(target)
+	local mode = ui.brick_mode:Get()
+	if mode == 0 then return true end
+	if not target or not Entity.IsAlive(target) then return false end
+	if NPC.HasAnyModifier(target, Config.BARRIER_MODIFIERS) then return true end
+	if type(NPC.GetBarriers) == "function" then
+		local b = NPC.GetBarriers(target)
+		if b and ((b.all and b.all.current > 0) or (b.physical and b.physical.current > 0) or (b.magic and b.magic.current > 0)) then
+			return true
+		end
+	end
+	if mode == 2 then return false end
+	if Items.owner_has_ready_barrier(target, target) then return false end
+	local t_pos = Entity.GetAbsOrigin(target)
+	if t_pos then
+		local allies = Heroes.InRadius(t_pos, 1200, Entity.GetTeamNum(target), Enum.TeamType.TEAM_FRIEND, true, true) or {}
+		for i = 1, #allies do
+			local ally = allies[i]
+			if ally ~= target and Items.owner_has_ready_barrier(ally, target) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
 function Items.try_offensive_items(me, target, now)
 	if NPC.HasState(me, Config.S.MODIFIER_STATE_MUTED) then return false end
 	local single_blocked = Items.target_blocks_single(target)
@@ -2631,36 +2768,30 @@ function Items.try_offensive_items(me, target, now)
 		return true
 	end
 
-	if Core.item_on("item_nullifier") and not NPC.HasModifier(target, "modifier_spirit_breaker_planar_pocket") then
+	if Core.item_on("item_nullifier") and not single_blocked and not linken_up
+		and not NPC.HasModifier(target, "modifier_item_nullifier_mute") then
 		if not ui.smart_nullifier:Get() or NPC.HasAnyModifier(target, Config.SAVE_MODIFIERS) then
 			if cast_tgt("item_nullifier") then return true end
 		end
 	end
 
-	if Core.item_on("item_brick") and not NPC.HasModifier(target, "modifier_spirit_breaker_planar_pocket") then
-		local mode = ui.brick_mode:Get()
-		local has_barrier = NPC.HasAnyModifier(target, Config.BARRIER_MODIFIERS)
-		if not has_barrier and type(NPC.GetBarriers) == "function" then
-			local b = NPC.GetBarriers(target)
-			if b and ((b.all and b.all.current > 0) or (b.physical and b.physical.current > 0) or (b.magic and b.magic.current > 0)) then
-				has_barrier = true
-			end
-		end
-		if mode == 0 or has_barrier or (mode == 1 and Core.hp_percent(target) <= 45) then
-			if cast_tgt("item_brick") then return true end
-		end
+	if Core.item_on("item_brick") and not NPC.HasModifier(target, "modifier_spirit_breaker_planar_pocket")
+		and Items.brick_allowed(target) then
+		if cast_tgt("item_brick") then return true end
 	end
 
 	if not immune then
 		local can_target = not linken_up and not single_blocked
 		if can_target and can_cc and cast_tgt("item_sheepstick") then return true end
 
-		local target_stunned = NPC.HasState(target, Config.S.MODIFIER_STATE_STUNNED)
-		if can_target and not NPC.HasState(target, Config.S.MODIFIER_STATE_SILENCED) then
-			if (not target_stunned or ui.use_in_stun:Get("item_bloodthorn")) and cast_tgt("item_bloodthorn") then
+		local target_disabled = Core.is_hard_disabled(target)
+		local already_silenced_item = NPC.HasModifier(target, "modifier_item_orchid_malevolence_debuff")
+			or NPC.HasModifier(target, "modifier_bloodthorn_debuff")
+		if can_target and not already_silenced_item and not NPC.HasState(target, Config.S.MODIFIER_STATE_SILENCED) then
+			if (not target_disabled or ui.use_in_stun:Get("item_bloodthorn")) and cast_tgt("item_bloodthorn") then
 				return true
 			end
-			if (not target_stunned or ui.use_in_stun:Get("item_orchid")) and cast_tgt("item_orchid") then
+			if (not target_disabled or ui.use_in_stun:Get("item_orchid")) and cast_tgt("item_orchid") then
 				return true
 			end
 		end
@@ -3132,8 +3263,7 @@ function Orbwalker.step(me, target, now)
 	end
 
 	local safe_reflect = Orbwalker.damage_return_safe(me, target, now)
-	local invis_block = Core.blocked_by_invis(me)
-	local can_atk = ui.auto_attack:Get() and safe_reflect and not invis_block and not NPC.HasState(me, Config.S.MODIFIER_STATE_DISARMED)
+	local can_atk = ui.auto_attack:Get() and safe_reflect and not NPC.HasState(me, Config.S.MODIFIER_STATE_DISARMED)
 	local spa = math.max(0.25, NPC.GetSecondsPerAttack(me, false) or 1.2)
 	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
 
@@ -4464,12 +4594,15 @@ function Hero.run_combo(me, target, now)
 
 	Units.control(me, target, now)
 	local allow_reflect = ui.combo_in_reflect:Get() or not NPC.HasAnyModifier(target, Config.DAMAGE_RETURN_MODIFIERS)
+	local invis_open = Core.blocked_by_invis(me) and not NPC.HasState(me, Config.S.MODIFIER_STATE_DISARMED)
 	if now >= combat.next_order and not NPC.IsChannellingAbility(me) and not Core.is_casting_phase(me) and not NPC.IsStunned(me) then
 		if allow_reflect and Items.try_blink(me, target, now) then return end
-		if Items.try_team_and_hp_items(me, target, now) then return end
-		if allow_reflect then
-			if Items.try_offensive_items(me, target, now) then return end
-			if Hero.try_bex_abilities(me, target, now) then return end
+		if not invis_open then
+			if Items.try_team_and_hp_items(me, target, now) then return end
+			if allow_reflect then
+				if Items.try_offensive_items(me, target, now) then return end
+				if Hero.try_bex_abilities(me, target, now) then return end
+			end
 		end
 	end
 	if not Core.is_casting_phase(me) then
