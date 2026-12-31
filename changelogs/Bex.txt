@@ -1,3 +1,11 @@
+ver: 1.5.1
+ru: Полностью обновлена структура меню без глубокой вложенности: отдельные группы Способности (вне ульты), Ульта (Howling Mass), Использование предметов, Командные предметы, Условия предметов, Linken и Refresher
+ru: Все три вкладки переведены на qLocalization (en/ru) через bex_tab_main, bex_tab_extra и bex_tab_update
+ru: Убраны дубли ключей виджетов в ульте, горячие клавиши индикаторов вынесены наружу, а вкладка Обновление разбита на две колонки (Информация и Действия)
+en: Rebuilt menu structure without deep gear nesting: dedicated groups for Abilities (Normal), Ultimate (Howling Mass), Items Usage, Team Items, Items Conditions, and Linken & Refresher
+en: Localized all three tabs via qLocalization (en/ru) using bex_tab_main, bex_tab_extra, and bex_tab_update
+en: Removed duplicate ult widget keys, flattened indicator hotkeys, and balanced the Update tab into Info and Actions columns
+
 ver: 1.5.0
 ru: Исправлены режимы каста 7 предметов (Veil of Discord, Bloodslinger, Solar Crest, Jidi Pollen Bag, Heavy Blade, Riftshadow Prism, Polliwog Charm) и работа Pavise / Holy Locket по слайдерам HP
 ru: Cosmic Horrors: кластерный AoE-поиск центра, проверка покрытия после обрезки дальности и отмена замаха через HoldPosition при выходе цели из круга
