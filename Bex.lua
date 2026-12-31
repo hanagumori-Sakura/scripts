@@ -443,10 +443,10 @@ local localization = qLocalization.new({
 		bex_target_style = "Style",
 		bex_target_style_free = "Free",
 		bex_target_style_locked = "Locked",
-		bex_target_mode = "Target priority",
-		bex_target_mode_cursor = "Cursor target first",
-		bex_target_mode_closest = "Closest enemy",
-		bex_target_mode_lowest = "Lowest HP enemy",
+		bex_target_mode = "Priority",
+		bex_target_mode_cursor = "Cursor",
+		bex_target_mode_closest = "Closest",
+		bex_target_mode_lowest = "Lowest HP",
 		bex_search_radius = "Search radius",
 		bex_target_indicator = "Target indicator",
 		bex_gear_target_ind = "Target indicator",
@@ -477,36 +477,36 @@ local localization = qLocalization.new({
 		bex_debug = "Debug logs",
 
 		bex_grp_units = "Units Controller",
-		bex_units_in_combo = "Units in combo",
+		bex_units_in_combo = "Units",
 		bex_gear_units_range = "Units search range",
 		bex_units_search_range = "Search range",
 		bex_unit_abilities = "Abilities",
 		bex_bodyblock = "Bodyblock enemies in combo",
 		bex_gear_bodyblock = "Bodyblock enemies in combo",
-		bex_surround_enemy = "Surround enemy",
+		bex_surround_enemy = "Surround Block",
 
 		bex_grp_hnr = "Hit & Run",
 		bex_hnr_enable = "Enabled",
-		bex_auto_attack = "Attack in combo",
-		bex_move_style = "Move style",
+		bex_auto_attack = "Attack Target",
+		bex_move_style = "Move Style",
 		bex_move_none = "Don't move",
 		bex_move_enemy = "To enemy",
 		bex_move_cursor = "To cursor",
-		bex_no_target_move = "If no target",
+		bex_no_target_move = "Cant Attack",
 		bex_no_target_none = "Don't move",
-		bex_no_target_cursor = "Move to cursor",
-		bex_keep_distance = "Keep distance",
-		bex_gear_keep_distance = "Keep distance",
+		bex_no_target_cursor = "To cursor",
+		bex_keep_distance = "Keep Distance",
+		bex_gear_keep_distance = "Keep Distance",
 		bex_min_move_distance = "Min move distance",
 		bex_kiting = "Kiting",
 
 		bex_grp_ind = "Abilities & Items Indicator",
 		bex_show_ability_ind = "Abilities indicator",
 		bex_show_item_ind = "Items indicator",
-		bex_lbl_hotkeys = "Toggle hotkeys",
-		bex_gear_hotkeys = "Toggle hotkeys",
-		bex_ind_lmb_toggle = "LMB for ON/OFF",
-		bex_ind_mmb_toggle = "Mouse wheel on icon",
+		bex_lbl_hotkeys = "Keybinds to Toggle",
+		bex_gear_hotkeys = "Keybinds to Toggle",
+		bex_ind_lmb_toggle = 'LMB on "ON/OFF"',
+		bex_ind_mmb_toggle = "MMB on Icon",
 
 		bex_ind_on = "On",
 		bex_ind_off = "Off",
@@ -554,7 +554,7 @@ local localization = qLocalization.new({
 		bex_tip_unsafe_target = "Allows locking onto targets even when\nthey are protected or in risky positions",
 		bex_tip_units_in_combo = "Which unit types controlled summons\nare allowed to attack during combo",
 		bex_tip_bodyblock = "Moves controlled units ahead of the target\nto block its escape path",
-		bex_tip_surround = "Spreads controlled units around the target\ninstead of stacking on one point",
+		bex_tip_surround = "Surrounds the target with 4+ controllable units\nwhile it is stunned, rooted, or hexed",
 		bex_tip_hnr = "Moves between auto-attacks to chase\nor hold position during combo",
 		bex_tip_keep_distance = "Percent of attack range the hero tries\nto maintain from the target",
 		bex_tip_min_move_dist = "Skips move orders shorter than\nthis distance to reduce jitter",
@@ -648,10 +648,10 @@ local localization = qLocalization.new({
 		bex_target_style = "Стиль",
 		bex_target_style_free = "Свободный",
 		bex_target_style_locked = "Фиксация",
-		bex_target_mode = "Приоритет цели",
-		bex_target_mode_cursor = "Сначала у курсора",
-		bex_target_mode_closest = "Ближайший враг",
-		bex_target_mode_lowest = "Меньше всего HP",
+		bex_target_mode = "Приоритет",
+		bex_target_mode_cursor = "У курсора",
+		bex_target_mode_closest = "Ближайший",
+		bex_target_mode_lowest = "Мин. HP",
 		bex_search_radius = "Радиус поиска",
 		bex_target_indicator = "Индикатор цели",
 		bex_gear_target_ind = "Индикатор цели",
@@ -682,7 +682,7 @@ local localization = qLocalization.new({
 		bex_debug = "Логи отладки",
 
 		bex_grp_units = "Контроллер юнитов",
-		bex_units_in_combo = "Юниты в комбо",
+		bex_units_in_combo = "Юниты",
 		bex_gear_units_range = "Радиус поиска юнитов",
 		bex_units_search_range = "Радиус поиска",
 		bex_unit_abilities = "Способности",
@@ -698,11 +698,11 @@ local localization = qLocalization.new({
 		bex_move_enemy = "К врагу",
 		bex_move_cursor = "К курсору",
 		bex_no_target_move = "Если нет цели",
-		bex_no_target_none = "Не двигаться",
-		bex_no_target_cursor = "Перемещение к курсору",
-		bex_keep_distance = "Сохранять дистанцию",
-		bex_gear_keep_distance = "Сохранять дистанцию",
-		bex_min_move_distance = "Мин. дистанция движения",
+		bex_no_target_none = "Стоять",
+		bex_no_target_cursor = "К курсору",
+		bex_keep_distance = "Дистанция",
+		bex_gear_keep_distance = "Дистанция",
+		bex_min_move_distance = "Мин. шаг движения",
 		bex_kiting = "Кайтинг",
 
 		bex_grp_ind = "Индикаторы способностей и предметов",
@@ -710,8 +710,8 @@ local localization = qLocalization.new({
 		bex_show_item_ind = "Индикатор предметов",
 		bex_lbl_hotkeys = "Горячие клавиши",
 		bex_gear_hotkeys = "Горячие клавиши",
-		bex_ind_lmb_toggle = 'ЛКМ для "ВКЛ/ВЫКЛ"',
-		bex_ind_mmb_toggle = "Колесом мыши по иконке",
+		bex_ind_lmb_toggle = 'ЛКМ по "ВКЛ/ВЫКЛ"',
+		bex_ind_mmb_toggle = "СКМ по иконке",
 
 		bex_ind_on = "Вкл",
 		bex_ind_off = "Выкл",
@@ -759,7 +759,7 @@ local localization = qLocalization.new({
 		bex_tip_unsafe_target = "Разрешает выбирать цель даже под защитой\nили в опасной позиции",
 		bex_tip_units_in_combo = "Какие типы целей могут атаковать\nподконтрольные юниты в комбо",
 		bex_tip_bodyblock = "Ставит подконтрольных юнитов перед целью,\nперекрывая путь отхода",
-		bex_tip_surround = "Распределяет юнитов вокруг цели,\nа не в одну точку спереди",
+		bex_tip_surround = "Окружает цель при 4+ подконтрольных юнитах,\nпока она в стане, руте или хексе",
 		bex_tip_hnr = "Двигается между автоатаками для погони\nили удержания позиции",
 		bex_tip_keep_distance = "Процент от дальности атаки, который герой\nстарается держать до цели",
 		bex_tip_min_move_dist = "Не отдаёт приказ на шаг короче\nэтой дистанции, чтобы не дёргаться",
@@ -1232,7 +1232,7 @@ do
 	ui.units_in_combo:ToolTip("bex_tip_units_in_combo")
 	ui.units_in_combo:Icon("\u{f0c0}")
 	local g_units_range = ui.units_in_combo:Gear("bex_gear_units_range")
-	ui.units_search_range = g_units_range:Slider("bex_units_search_range", 400, 2500, 1500, "%d")
+	ui.units_search_range = g_units_range:Slider("bex_units_search_range", 100, 3000, 1500, "%d")
 	ui.units_search_range:Icon("\u{e024}")
 
 	local unit_ab_rows = {}
@@ -1243,10 +1243,10 @@ do
 	ui.unit_abilities = units_grp:MultiSelect("bex_unit_abilities", unit_ab_rows, false)
 	ui.unit_abilities:Icon("\u{f890}")
 
-	ui.bodyblock = units_grp:Switch("bex_bodyblock", true, "\u{f554}")
+	ui.bodyblock = units_grp:Switch("bex_bodyblock", true, "\u{e553}")
 	ui.bodyblock:ToolTip("bex_tip_bodyblock")
 	local g_bodyblock = ui.bodyblock:Gear("bex_gear_bodyblock")
-	ui.surround_enemy = g_bodyblock:Switch("bex_surround_enemy", false, "\u{f0c0}")
+	ui.surround_enemy = g_bodyblock:Switch("bex_surround_enemy", false, "\u{e595}")
 	ui.surround_enemy:ToolTip("bex_tip_surround")
 
 	ui.hit_and_run = hnr_grp:Switch("bex_hnr_enable", true, "\u{f554}")
@@ -1262,25 +1262,25 @@ do
 		"bex_no_target_none",
 		"bex_no_target_cursor",
 	}, 1)
-	ui.no_target_move:Icon("\u{f6b9}")
+	ui.no_target_move:Icon("\u{e19c}")
 	ui.keep_distance = hnr_grp:Slider("bex_keep_distance", 0, 100, 95, "%d%%")
 	ui.keep_distance:ToolTip("bex_tip_keep_distance")
-	ui.keep_distance:Icon("\u{f337}")
+	ui.keep_distance:Icon("\u{e4ba}")
 	local g_keep_dist = ui.keep_distance:Gear("bex_gear_keep_distance")
 	ui.min_move_distance = g_keep_dist:Slider("bex_min_move_distance", 0, 150, 25, "%d")
 	ui.min_move_distance:ToolTip("bex_tip_min_move_dist")
-	ui.min_move_distance:Icon("\u{f337}")
-	ui.kiting = hnr_grp:Switch("bex_kiting", false, "\u{f554}")
+	ui.min_move_distance:Icon("\u{e4ba}")
+	ui.kiting = hnr_grp:Switch("bex_kiting", false, "\u{e551}")
 	ui.kiting:ToolTip("bex_tip_kiting")
 
 	ui.show_ability_ind = ind_grp:Switch("bex_show_ability_ind", true, "\u{f890}")
 	ui.show_ability_ind:ToolTip("bex_tip_ability_ind")
 	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
 	ui.show_item_ind:ToolTip("bex_tip_item_ind")
-	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c1}")
+	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c0}")
 	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys", "\u{f0c9}", false)
-	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f205}")
-	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
+	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f8cc}")
+	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f8cd}")
 
 	local update_tab = hero_tab:Create(L("bex_tab_update"))
 	update_tab:Icon("\u{f021}")
@@ -3895,7 +3895,7 @@ local function control_units(me, target, now)
 	local count = #blockers
 	if count == 0 then return end
 	local use_block = ui.bodyblock:Get()
-	local surround = ui.surround_enemy:Get()
+	local surround = ui.surround_enemy:Get() and count >= 4 and (is_hard_disabled(target) or is_immobilized(target))
 	local fwd = Entity.GetRotation(target):GetForward()
 	local pred_pos = predict_pos(target, 0.25 + latency()) or target_pos
 
