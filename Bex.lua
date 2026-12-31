@@ -535,7 +535,7 @@ local localization = qLocalization.new({
 		bex_tip_attack_invis = "While selected invisibility is active,\nopens with an attack before spells and items",
 		bex_tip_smart_nullifier = "Casts Nullifier only against dispellable saves,\nbarriers, and buffs (Glimmer, Ghost, Eul, Aeon, etc.)",
 		bex_tip_brick_mode = "Always: cast without checks\nWait: wait if target or allies have a ready barrier\nActive Only: cast only on an active barrier",
-		bex_tip_use_in_stun = "Allows casting Orchid or Bloodthorn\non targets that are stunned, hexed, or frozen",
+		bex_tip_use_in_stun = "Allows casting selected items (Orchid, Bloodthorn,\nHex, Abyssal, Halberd) into stun/hex/freeze.\nUnchecked items chain when <=0.3s remains",
 		bex_tip_satanic_hp = "Triggers Satanic below this HP only when\ntarget is in attack range and not ethereal/disarmed",
 		bex_tip_bloodstone_hp = "Triggers Bloodstone below this HP when\na non-immune target is within 600 range",
 		bex_tip_soul_ring_hp = "Triggers Soul Ring above this HP when\nmana is below 85% and a target is active",
@@ -734,7 +734,7 @@ local localization = qLocalization.new({
 		bex_tip_attack_invis = "Пока активна выбранная невидимость,\nсначала бьёт с руки и не сбивает её скиллами/предметами",
 		bex_tip_smart_nullifier = "Жмёт Nullifier только в снимаемые сейвы,\nбарьеры и баффы (Glimmer, Ghost, Eul, Aeon и др.)",
 		bex_tip_brick_mode = "Всегда: без проверок\nЖдать: ждёт готовый барьер у цели или союзников\nТолько активный: жмёт только по уже наложенному барьеру",
-		bex_tip_use_in_stun = "Разрешает жать Orchid и Bloodthorn\nпо цели в стане, хексе или заморозке",
+		bex_tip_use_in_stun = "Разрешает жать выбранные предметы (Orchid, Bloodthorn,\nHex, Abyssal, Halberd) в стан/хекс/заморозку.\nВыключенные ждут <=0.3с до конца контроля",
 		bex_tip_satanic_hp = "Жмёт Satanic ниже этого HP, только если\nцель в дальности атаки и нет дисарма/эфира",
 		bex_tip_bloodstone_hp = "Жмёт Bloodstone ниже этого HP, если рядом\n(до 600) есть цель без иммунитета",
 		bex_tip_soul_ring_hp = "Жмёт Soul Ring выше этого HP, если\nманы меньше 85% и есть активная цель",
@@ -1073,12 +1073,12 @@ ru: Модульная архитектура скрипта (Config, Core, Cast
 ru: Нативные Panorama-индикаторы ВКЛ/ВЫКЛ с автообновлением по событиям и Render-фоллбэком
 ru: Улучшенный Hit & Run с динамическим расчётом окна атаки и мгновенным сбросом по OnUnitAnimationEnd
 ru: Поддержка Tombstone бункера, яйца Phoenix, Planar Pocket, _custom модификаторов и кластерный AoE-солвер для Cosmic Horrors, Tendril, Meteor Hammer и Starforge
-ru: Обновлены Условия предметов: приоритет атаки из невидимости, реальная проверка готовых барьеров для Brick, расширенный Nullifier, учёт хекса/заморозки в Use in Stun и защиты Satanic/Bloodstone/Soul Ring
+ru: Обновлены Условия предметов: приоритет атаки из невидимости, реальная проверка готовых барьеров для Brick, расширенный Nullifier, список Use in Stun (Orchid, Bloodthorn, Hex, Abyssal, Halberd) с чейн-таймингом <=0.3с и защиты Satanic/Bloodstone/Soul Ring
 en: Modular script architecture (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 en: Native Panorama ON/OFF HUD badges with event-driven updates and Render fallback
 en: Upgraded Hit & Run with dynamic attack timing and instant reset on OnUnitAnimationEnd
 en: Added Tombstone bunker swap, Phoenix egg targeting, Planar Pocket handling, _custom modifier resolver, and shared cluster AoE solver for Cosmic Horrors, Tendril, Meteor Hammer, and Starforge
-en: Upgraded Items Conditions: attack-first invis handling, real ready-barrier check for Brick, expanded Nullifier dispels, hex/freeze check in Use in Stun, and safer Satanic/Bloodstone/Soul Ring triggers
+en: Upgraded Items Conditions: attack-first invis handling, real ready-barrier check for Brick, expanded Nullifier dispels, expanded Use in Stun (Orchid, Bloodthorn, Hex, Abyssal, Halberd) with <=0.3s chain timing, and safer Satanic/Bloodstone/Soul Ring triggers
 ]],
 }
 
@@ -1305,7 +1305,10 @@ local ui = {
 	ui.use_in_stun = g_cond:MultiSelect("bex_use_in_stun", {
 		{ "item_bloodthorn", Config.item_icon("item_bloodthorn"), true },
 		{ "item_orchid", Config.item_icon("item_orchid"), false },
-	}, false)
+		{ "item_sheepstick", Config.item_icon("item_sheepstick"), false },
+		{ "item_abyssal_blade", Config.item_icon("item_abyssal_blade"), false },
+		{ "item_heavens_halberd", Config.item_icon("item_heavens_halberd"), false },
+	}, true)
 	ui.use_in_stun:ToolTip("bex_tip_use_in_stun")
 	ui.use_in_stun:Icon("\u{e3a5}")
 	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 5, 100, 25, "%d%%")
@@ -2734,6 +2737,9 @@ function Items.try_offensive_items(me, target, now)
 	local disable_rem = Core.state_remaining(target, Config.HARD_DISABLE_STATES)
 	local immobile_rem = Core.state_remaining(target, Config.IMMOBILE_STATES)
 	local can_cc = disable_rem <= 0.3
+	local function allow_in_stun(name)
+		return can_cc or ui.use_in_stun:Get(name)
+	end
 
 	local function cast_nt_near(name, max_r)
 		if not Core.item_on(name) then return false end
@@ -2782,16 +2788,19 @@ function Items.try_offensive_items(me, target, now)
 
 	if not immune then
 		local can_target = not linken_up and not single_blocked
-		if can_target and can_cc and cast_tgt("item_sheepstick") then return true end
+		if can_target and allow_in_stun("item_sheepstick")
+			and not NPC.HasState(target, Config.S.MODIFIER_STATE_HEXED)
+			and cast_tgt("item_sheepstick") then
+			return true
+		end
 
-		local target_disabled = Core.is_hard_disabled(target)
 		local already_silenced_item = NPC.HasModifier(target, "modifier_item_orchid_malevolence_debuff")
 			or NPC.HasModifier(target, "modifier_bloodthorn_debuff")
 		if can_target and not already_silenced_item and not NPC.HasState(target, Config.S.MODIFIER_STATE_SILENCED) then
-			if (not target_disabled or ui.use_in_stun:Get("item_bloodthorn")) and cast_tgt("item_bloodthorn") then
+			if allow_in_stun("item_bloodthorn") and cast_tgt("item_bloodthorn") then
 				return true
 			end
-			if (not target_disabled or ui.use_in_stun:Get("item_orchid")) and cast_tgt("item_orchid") then
+			if allow_in_stun("item_orchid") and cast_tgt("item_orchid") then
 				return true
 			end
 		end
@@ -2830,7 +2839,7 @@ function Items.try_offensive_items(me, target, now)
 		if cast_pos("item_heavy_blade", 1400) then return true end
 		if cast_nt_near("item_riftshadow_prism", 600) then return true end
 		if can_target and dist >= 300 and cast_tgt("item_harpoon") then return true end
-		if can_target and can_cc and NPC.IsAttacking(target) and not NPC.HasState(target, Config.S.MODIFIER_STATE_DISARMED) then
+		if can_target and allow_in_stun("item_heavens_halberd") and NPC.IsAttacking(target) and not NPC.HasState(target, Config.S.MODIFIER_STATE_DISARMED) then
 			if cast_tgt("item_heavens_halberd") then return true end
 		end
 		if cast_pos("item_fallen_sky", 1400) then return true end
@@ -2886,7 +2895,7 @@ function Items.try_offensive_items(me, target, now)
 		end
 	end
 
-	if can_cc and not NPC.HasModifier(target, "modifier_spirit_breaker_planar_pocket") and cast_tgt("item_abyssal_blade", 80) then
+	if allow_in_stun("item_abyssal_blade") and not NPC.HasModifier(target, "modifier_spirit_breaker_planar_pocket") and cast_tgt("item_abyssal_blade", 80) then
 		return true
 	end
 
