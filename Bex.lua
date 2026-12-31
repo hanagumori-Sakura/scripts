@@ -397,20 +397,20 @@ local localization = qLocalization.new({
 		bex_items_important = "Important Items",
 		bex_items_semi = "Semi-Important Items",
 		bex_items_other = "Other Items",
-		bex_items_extra = "Additional Items",
+		bex_items_extra = "Utility Items",
 		bex_items_neutral = "Neutral Items",
 		bex_distance_from_target = "Distance from Target",
 		bex_hurricane_mode = "Hurricane Pike Mode",
-		bex_hurricane_push = "Push enemy",
-		bex_hurricane_chase = "Chase target",
+		bex_hurricane_push = "Push Enemy",
+		bex_hurricane_chase = "Catch Chase",
 
-		bex_lbl_team = "Team Items",
-		bex_gear_team = "Team Items",
-		bex_team_pipe = "Pipe of Insight (allies)",
-		bex_team_crimson = "Crimson Guard (allies)",
-		bex_team_greaves = "Mek / Greaves (allies)",
-		bex_team_bearing = "Boots of Bearing (allies)",
-		bex_team_shivas = "Shiva's Guard (enemies)",
+		bex_lbl_team = "Support Settings",
+		bex_gear_team = "Support Settings",
+		bex_team_pipe = "Pipe of Insight",
+		bex_team_crimson = "Crimson Guard",
+		bex_team_greaves = "Mek / Greaves",
+		bex_team_bearing = "Boots of Bearing",
+		bex_team_shivas = "Shiva's Guard",
 		bex_team_glimmer_hp = "Glimmer Cape (ally HP)",
 		bex_team_solar_hp = "Solar Crest / Pavise (ally HP)",
 		bex_team_lotus = "Lotus Orb (ally save)",
@@ -419,15 +419,15 @@ local localization = qLocalization.new({
 		bex_lbl_cond = "Items Conditions",
 		bex_gear_cond = "Items Conditions",
 		bex_attack_invis = "Only Attack when Active",
-		bex_smart_nullifier = "Smart use",
+		bex_smart_nullifier = "Smart Usage",
 		bex_brick_mode = "Brick Mode",
-		bex_brick_always = "Always use",
+		bex_brick_always = "Always",
 		bex_brick_wait = "Wait for Ready Barriers",
 		bex_brick_active = "Active Barrier Only",
 		bex_use_in_stun = "Use in Stun",
-		bex_satanic_hp = "If HP lower than",
-		bex_bloodstone_hp = "If HP lower than",
-		bex_soul_ring_hp = "If HP bigger than",
+		bex_satanic_hp = "Use if HP Lower than",
+		bex_bloodstone_hp = "Use if HP Lower than",
+		bex_soul_ring_hp = "Use if HP Bigger than",
 		bex_refresher_enable = "Use Refresher",
 		bex_gear_refresher = "Refresher Conditions",
 		bex_refresher_spells = "Spells on CD",
@@ -436,10 +436,8 @@ local localization = qLocalization.new({
 		bex_refresher_min_mana = "Min mana",
 		bex_tip_refresher = "Uses Refresher when all enabled learned spells are on cooldown",
 
-		bex_lbl_linken = "Linken Breaker",
-		bex_gear_linken = "Linken Breaker",
 		bex_break_lotus = "Include Mirror Shield",
-		bex_linken = "Breaker Priority",
+		bex_linken = "Linkbreaker Items",
 
 		bex_grp_target = "Target Selector",
 		bex_target_style = "Style",
@@ -541,7 +539,7 @@ local localization = qLocalization.new({
 		bex_tip_ult_enemies = "Minimum enemies nearby to cast Howling Mass\n(works with OR logic alongside HP threshold)",
 		bex_tip_ult_hp = "Casts Howling Mass when Bex HP is below this\n(works with OR logic alongside min enemies)",
 		bex_tip_engorge_enemies = "Minimum enemies in 350 radius\nto cast Engorge during ultimate",
-		bex_tip_distance = "Blink landing offset relative to attack range\n(negative is closer, positive is farther)",
+		bex_tip_distance = "Final distance between blink point and target\nATK - Attack Range",
 		bex_tip_hurricane = "Push enemy away or close the gap\nto finish the target",
 		bex_tip_attack_invis = "Avoids breaking the selected invisibility\nwith auto-attacks",
 		bex_tip_smart_nullifier = "Casts Nullifier only against save items\nand buffs (Glimmer, Ghost, Eul, Aeon)",
@@ -604,20 +602,20 @@ local localization = qLocalization.new({
 		bex_items_important = "Важные предметы",
 		bex_items_semi = "Полу-важные предметы",
 		bex_items_other = "Другие предметы",
-		bex_items_extra = "Дополнительные предметы",
+		bex_items_extra = "Утилити предметы",
 		bex_items_neutral = "Нейтральные предметы",
 		bex_distance_from_target = "Расстояние от цели",
 		bex_hurricane_mode = "Режим Hurricane Pike",
 		bex_hurricane_push = "Оттолкнуть врага",
 		bex_hurricane_chase = "Догнать цель",
 
-		bex_lbl_team = "Командные предметы",
-		bex_gear_team = "Командные предметы",
-		bex_team_pipe = "Pipe of Insight (союзники)",
-		bex_team_crimson = "Crimson Guard (союзники)",
-		bex_team_greaves = "Mek / Greaves (союзники)",
-		bex_team_bearing = "Boots of Bearing (союзники)",
-		bex_team_shivas = "Shiva's Guard (враги)",
+		bex_lbl_team = "Настройки поддержки",
+		bex_gear_team = "Настройки поддержки",
+		bex_team_pipe = "Pipe of Insight",
+		bex_team_crimson = "Crimson Guard",
+		bex_team_greaves = "Mek / Greaves",
+		bex_team_bearing = "Boots of Bearing",
+		bex_team_shivas = "Shiva's Guard",
 		bex_team_glimmer_hp = "Glimmer Cape (HP союзника)",
 		bex_team_solar_hp = "Solar Crest / Pavise (HP союзника)",
 		bex_team_lotus = "Lotus Orb (сейв союзника)",
@@ -628,7 +626,7 @@ local localization = qLocalization.new({
 		bex_attack_invis = "Атаковать только при включенном",
 		bex_smart_nullifier = "Умное использование",
 		bex_brick_mode = "Режим Brick",
-		bex_brick_always = "Использовать всегда",
+		bex_brick_always = "Всегда",
 		bex_brick_wait = "Ждать готовые барьеры",
 		bex_brick_active = "Только по активному барьеру",
 		bex_use_in_stun = "Использовать в станы",
@@ -643,10 +641,8 @@ local localization = qLocalization.new({
 		bex_refresher_min_mana = "Мин. мана",
 		bex_tip_refresher = "Жмёт Refresher, когда все отмеченные изученные скиллы находятся в КД",
 
-		bex_lbl_linken = "Сбитие Linken",
-		bex_gear_linken = "Сбитие Linken",
 		bex_break_lotus = "Учитывать Mirror Shield",
-		bex_linken = "Приоритет сбития",
+		bex_linken = "Сбитие Линки",
 
 		bex_grp_target = "Выбор цели",
 		bex_target_style = "Стиль",
@@ -748,7 +744,7 @@ local localization = qLocalization.new({
 		bex_tip_ult_enemies = "Минимум врагов рядом для Howling Mass\n(достаточно любого из условий: враги или HP)",
 		bex_tip_ult_hp = "Нажимает ульту если HP Bex ниже порога\n(достаточно любого из условий: враги или HP)",
 		bex_tip_engorge_enemies = "Минимум врагов в радиусе 350\nдля нажатия Engorge во время ульты",
-		bex_tip_distance = "Смещение точки прыжка относительно дальности атаки\n(минус ближе, плюс дальше)",
+		bex_tip_distance = "Итоговая дистанция от точки блинка до цели\nАТК - дальность атаки",
 		bex_tip_hurricane = "Оттолкнуть врага от себя\nили сократить дистанцию для добивания",
 		bex_tip_attack_invis = "Не сбивает выбранную невидимость\nавтоатакой",
 		bex_tip_smart_nullifier = "Жмёт Nullifier только в сейв-предметы\nи баффы (Glimmer, Ghost, Eul, Aeon)",
@@ -802,33 +798,31 @@ local DEFAULT_ITEMS = {
 		"item_cyclone", "item_wind_waker",
 	},
 	semi = {
-		"item_bloodstone", "item_heavens_halberd", "item_shivas_guard", "item_gungir",
-		"item_harpoon", "item_skypiercer", "item_veil_of_discord", "item_ethereal_blade",
-		"item_dagon", "item_rod_of_atos", "item_crellas_crozier",
+		"item_bloodstone", "item_rod_of_atos", "item_gungir", "item_heavens_halberd",
+		"item_skypiercer", "item_harpoon", "item_veil_of_discord", "item_ethereal_blade",
+		"item_dagon", "item_shivas_guard", "item_crellas_crozier",
 	},
 	other = {
-		"item_diffusal_blade", "item_disperser", "item_manta", "item_armlet",
-		"item_mask_of_madness", "item_phase_boots", "item_blade_mail", "item_starforge",
-		"item_invis_sword", "item_silver_edge", "item_berserkers_sabatons",
-		"item_meteor_hammer", "item_mjollnir", "item_blood_grenade", "item_bloodslinger",
-		"item_refresher", "item_ghost",
+		"item_diffusal_blade", "item_disperser", "item_mjollnir", "item_mask_of_madness",
+		"item_armlet", "item_berserkers_sabatons", "item_manta", "item_blade_mail",
+		"item_silver_edge", "item_invis_sword", "item_phase_boots", "item_meteor_hammer",
+		"item_starforge", "item_blood_grenade", "item_bloodslinger", "item_refresher",
+		"item_ghost",
 	},
 	extra = {
-		"item_soul_ring", "item_hurricane_pike", "item_force_staff", "item_caduceus",
-		"item_ancient_janggo", "item_boots_of_bearing", "item_solar_crest",
-		"item_glimmer_cape", "item_lotus_orb", "item_crimson_guard", "item_pipe",
-		"item_mekansm", "item_urn_of_shadows", "item_spirit_vessel",
-		"item_essence_distiller", "item_guardian_greaves",
+		"item_soul_ring", "item_hurricane_pike", "item_ancient_janggo", "item_boots_of_bearing",
+		"item_crimson_guard", "item_pipe", "item_urn_of_shadows", "item_essence_distiller",
+		"item_spirit_vessel", "item_solar_crest", "item_mekansm", "item_guardian_greaves",
+		"item_force_staff", "item_caduceus", "item_glimmer_cape", "item_lotus_orb",
 	},
 	neutral = {
-		"item_jidi_pollen_bag", "item_polliwog_charm", "item_riftshadow_prism",
-		"item_crippling_crossbow", "item_kobold_cup", "item_minotaur_horn",
-		"item_heavy_blade", "item_brick", "item_ash_legion_shield", "item_demonicon",
-		"item_idol_of_screeauk",
+		"item_demonicon", "item_minotaur_horn", "item_heavy_blade", "item_crippling_crossbow",
+		"item_polliwog_charm", "item_kobold_cup", "item_jidi_pollen_bag", "item_brick",
+		"item_ash_legion_shield", "item_idol_of_screeauk", "item_riftshadow_prism",
 	},
 	breakers = {
-		"item_diffusal_blade", "item_disperser", "item_hurricane_pike", "item_force_staff",
-		"item_caduceus", "item_rod_of_atos", "item_gungir", "item_dagon",
+		"item_force_staff", "item_caduceus", "item_hurricane_pike", "item_diffusal_blade",
+		"item_disperser", "item_rod_of_atos", "item_gungir", "item_dagon",
 		"item_ethereal_blade", "item_harpoon", "item_heavens_halberd", "item_cyclone",
 		"item_wind_waker", "item_orchid", "item_nullifier", "item_sheepstick",
 		"item_bloodthorn", "item_abyssal_blade",
@@ -1056,8 +1050,14 @@ do
 	ui.items_other = g_usage:MultiSelect("bex_items_other", item_rows(DEFAULT_ITEMS.other, DEFAULT_OFF), true)
 	ui.items_extra = g_usage:MultiSelect("bex_items_extra", item_rows(DEFAULT_ITEMS.extra, DEFAULT_OFF), true)
 	ui.items_neutral = g_usage:MultiSelect("bex_items_neutral", item_rows(DEFAULT_ITEMS.neutral, DEFAULT_OFF), true)
-	ui.distance_from_target = g_usage:Slider("bex_distance_from_target", -100, 100, 1, function()
-		return localization.GetLanguage() == "ru" and "АТК %d%%" or "ATK %d%%"
+	ui.distance_from_target = g_usage:Slider("bex_distance_from_target", -99, 1500, -50, function(value)
+		local ru = localization.GetLanguage() == "ru"
+		if value <= 0 then
+			return (ru and "АТК " or "ATK ") .. tostring(value + 100) .. "%%"
+		elseif value <= 300 then
+			return (ru and "АТК 100%% + " or "ATK 100%% + ") .. tostring(value)
+		end
+		return tostring(value - 300)
 	end)
 	ui.distance_from_target:ToolTip("bex_tip_distance")
 	ui.distance_from_target:Image(item_icon("item_blink"))
@@ -1079,21 +1079,24 @@ do
 	register_owner(ui.items_extra, DEFAULT_ITEMS.extra)
 	register_owner(ui.items_neutral, DEFAULT_ITEMS.neutral)
 
+	local function nearby_fmt()
+		return localization.GetLanguage() == "ru" and "%d рядом" or "%d nearby"
+	end
 	local lbl_team = right:Label("bex_lbl_team", "\u{e05c}")
 	local g_team = lbl_team:Gear("bex_gear_team", "\u{f0c9}", false)
-	ui.team_pipe = g_team:Slider("bex_team_pipe", 1, 5, 2, "%d")
-	ui.team_crimson = g_team:Slider("bex_team_crimson", 1, 5, 2, "%d")
-	ui.team_greaves = g_team:Slider("bex_team_greaves", 1, 5, 2, "%d")
-	ui.team_bearing = g_team:Slider("bex_team_bearing", 1, 5, 2, "%d")
-	ui.team_shivas = g_team:Slider("bex_team_shivas", 1, 5, 2, "%d")
+	ui.team_greaves = g_team:Slider("bex_team_greaves", 1, 5, 3, nearby_fmt)
+	ui.team_bearing = g_team:Slider("bex_team_bearing", 1, 5, 3, nearby_fmt)
+	ui.team_pipe = g_team:Slider("bex_team_pipe", 1, 5, 3, nearby_fmt)
+	ui.team_crimson = g_team:Slider("bex_team_crimson", 1, 5, 3, nearby_fmt)
+	ui.team_shivas = g_team:Slider("bex_team_shivas", 1, 5, 2, nearby_fmt)
 	ui.team_glimmer_hp = g_team:Slider("bex_team_glimmer_hp", 0, 100, 40, "%d%%")
 	ui.team_solar_hp = g_team:Slider("bex_team_solar_hp", 0, 100, 55, "%d%%")
 	ui.team_lotus = g_team:Switch("bex_team_lotus", true, "\u{f0e2}")
 	ui.team_locket_hp = g_team:Slider("bex_team_locket_hp", 0, 100, 45, "%d%%")
-	ui.team_pipe:Image(item_icon("item_pipe"))
-	ui.team_crimson:Image(item_icon("item_crimson_guard"))
 	ui.team_greaves:Image(item_icon("item_guardian_greaves"))
 	ui.team_bearing:Image(item_icon("item_boots_of_bearing"))
+	ui.team_pipe:Image(item_icon("item_pipe"))
+	ui.team_crimson:Image(item_icon("item_crimson_guard"))
 	ui.team_shivas:Image(item_icon("item_shivas_guard"))
 	ui.team_glimmer_hp:Image(item_icon("item_glimmer_cape"))
 	ui.team_glimmer_hp:ToolTip("bex_tip_team_glimmer")
@@ -1113,7 +1116,7 @@ do
 		{ "all_invis", item_icon("item_shadow_amulet"), false },
 	}, true)
 	ui.attack_invis:ToolTip("bex_tip_attack_invis")
-	ui.attack_invis:Icon("\u{f254}")
+	ui.attack_invis:Icon("\u{e41b}")
 	ui.smart_nullifier = g_cond:Switch("bex_smart_nullifier", true, "\u{f00c}")
 	ui.smart_nullifier:ToolTip("bex_tip_smart_nullifier")
 	ui.smart_nullifier:Image(item_icon("item_nullifier"))
@@ -1130,21 +1133,21 @@ do
 	}, false)
 	ui.use_in_stun:ToolTip("bex_tip_use_in_stun")
 	ui.use_in_stun:Icon("\u{e3a5}")
-	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 1, 100, 25, "%d%%")
+	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 5, 100, 25, "%d%%")
 	ui.satanic_hp:Image(item_icon("item_satanic"))
-	ui.bloodstone_hp = g_cond:Slider("bex_bloodstone_hp", 1, 100, 25, "%d%%")
+	ui.bloodstone_hp = g_cond:Slider("bex_bloodstone_hp", 5, 100, 25, "%d%%")
 	ui.bloodstone_hp:Image(item_icon("item_bloodstone"))
-	ui.soul_ring_hp = g_cond:Slider("bex_soul_ring_hp", 1, 100, 30, "%d%%")
+	ui.soul_ring_hp = g_cond:Slider("bex_soul_ring_hp", 5, 100, 30, "%d%%")
 	ui.soul_ring_hp:Image(item_icon("item_soul_ring"))
 
-	local lbl_linken = right:Label("bex_lbl_linken", "\u{f09c}")
-	lbl_linken:Image(item_icon("item_sphere"))
-	local g_linken = lbl_linken:Gear("bex_gear_linken", "\u{f0c9}", false)
-	ui.break_lotus = g_linken:Switch("bex_break_lotus", true, "\u{f0e2}")
-	ui.break_lotus:ToolTip("bex_tip_break_lotus")
-	ui.linken = g_linken:MultiSelect("bex_linken", item_rows(DEFAULT_ITEMS.breakers, DEFAULT_BREAKER_OFF), true)
+	ui.linken = right:MultiSelect("bex_linken", item_rows(DEFAULT_ITEMS.breakers, DEFAULT_BREAKER_OFF), false)
+	ui.linken:Image(item_icon("item_sphere"))
 	ui.linken:ToolTip("bex_tip_linken")
 	ui.linken:DragAllowed(true)
+
+	ui.break_lotus = right:Switch("bex_break_lotus", true, "\u{f0e2}")
+	ui.break_lotus:Image(item_icon("item_mirror_shield"))
+	ui.break_lotus:ToolTip("bex_tip_break_lotus")
 
 	ui.refresher_enable = right:Switch("bex_refresher_enable", false)
 	ui.refresher_enable:Image(item_icon("item_refresher"))
@@ -1318,7 +1321,7 @@ do
 		lbl_cond, ui.attack_invis, ui.smart_nullifier, ui.brick_mode, ui.use_in_stun,
 		ui.satanic_hp, ui.bloodstone_hp, ui.soul_ring_hp,
 		ui.refresher_enable, ui.refresher_spells, ui.refresher_enemies, ui.refresher_hp, ui.refresher_min_mana,
-		lbl_linken, ui.break_lotus, ui.linken,
+		ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
 		ui.draw_search_radius, ui.search_radius_style,
@@ -1355,6 +1358,11 @@ local function refresh_disabled()
 	end
 	if not on then return end
 
+	local push_on = ui.items_extra:Get("item_hurricane_pike")
+		or ui.items_extra:Get("item_force_staff")
+		or ui.items_extra:Get("item_caduceus")
+	ui.hurricane_mode:Disabled(not push_on)
+
 	local ref_on = ui.refresher_enable:Get()
 	ui.refresher_spells:Disabled(not ref_on)
 	ui.refresher_enemies:Disabled(not ref_on)
@@ -1388,6 +1396,7 @@ local function refresh_bind_name()
 end
 
 ui.enabled:SetCallback(refresh_disabled, true)
+ui.items_extra:SetCallback(refresh_disabled)
 ui.refresher_enable:SetCallback(refresh_disabled)
 ui.target_indicator:SetCallback(refresh_disabled)
 ui.draw_search_radius:SetCallback(refresh_disabled)
@@ -2709,8 +2718,16 @@ local function try_blink(me, target, now)
 	if not can_item(me, blink) then return false end
 	local dist = dist_entities(me, target)
 	local atk_range = NPC.GetAttackRange(me) + NPC.GetAttackRangeBonus(me)
-	local offset_pct = ui.distance_from_target:Get()
-	local desired_dist = clamp(atk_range * (1 + offset_pct / 100), 120, atk_range + 250)
+	local raw_dist = ui.distance_from_target:Get()
+	local desired_dist
+	if raw_dist <= 0 then
+		desired_dist = atk_range * ((raw_dist + 100) / 100)
+	elseif raw_dist <= 300 then
+		desired_dist = atk_range + raw_dist
+	else
+		desired_dist = raw_dist - 300
+	end
+	desired_dist = clamp(desired_dist, 120, 1200)
 	local blink_range = special(blink, "blink_range", 1200) - 20
 	if dist <= math.max(desired_dist + 180, 520) or dist > blink_range + desired_dist then
 		return false
