@@ -1,12 +1,12 @@
 ver: 1.6.0
 ru: Модульная архитектура скрипта (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 ru: Нативные Panorama-индикаторы ВКЛ/ВЫКЛ с обновлением по событиям и Render-фоллбэком
-ru: Улучшенный Hit & Run с динамическим расчётом окна атаки и мгновенным сбросом по OnUnitAnimationEnd
+ru: Улучшенный Hit & Run с динамическим расчётом окна атаки, сбросом таймеров после каста/отмены, NPC.GetAttackAnimPoint и мгновенным сбросом по OnUnitAnimationEnd
 ru: Поддержка Tombstone бункера, яйца Phoenix, Planar Pocket, _custom модификаторов и кластерный AoE-солвер для Cosmic Horrors, Tendril, Meteor Hammer и Starforge
 ru: Обновлены Условия предметов: приоритет атаки из невидимости, реальная проверка готовых барьеров для Brick, расширенный Nullifier, список Use in Stun (Orchid, Bloodthorn, Hex, Abyssal, Halberd) с чейн-таймингом <=0.3с и защиты Satanic/Bloodstone/Soul Ring
 en: Modular script architecture (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 en: Native Panorama ON/OFF HUD badges with event-driven updates and Render fallback
-en: Upgraded Hit & Run with dynamic attack timing and instant reset on OnUnitAnimationEnd
+en: Upgraded Hit & Run with dynamic attack timing, timer reset after cast/cancel, NPC.GetAttackAnimPoint, and instant reset on OnUnitAnimationEnd
 en: Added Tombstone bunker swap, Phoenix egg targeting, Planar Pocket handling, _custom modifier resolver, and shared cluster AoE solver for Cosmic Horrors, Tendril, Meteor Hammer, and Starforge
 en: Upgraded Items Conditions: attack-first invis handling, real ready-barrier check for Brick, expanded Nullifier dispels, expanded Use in Stun (Orchid, Bloodthorn, Hex, Abyssal, Halberd) with <=0.3s chain timing, and safer Satanic/Bloodstone/Soul Ring triggers
 

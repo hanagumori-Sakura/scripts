@@ -1071,12 +1071,12 @@ local Config = {
 ver: 1.6.0
 ru: Модульная архитектура скрипта (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 ru: Нативные Panorama-индикаторы ВКЛ/ВЫКЛ с автообновлением по событиям и Render-фоллбэком
-ru: Улучшенный Hit & Run с динамическим расчётом окна атаки и мгновенным сбросом по OnUnitAnimationEnd
+ru: Улучшенный Hit & Run с динамическим расчётом окна атаки, сбросом таймеров после каста/отмены, NPC.GetAttackAnimPoint и мгновенным сбросом по OnUnitAnimationEnd
 ru: Поддержка Tombstone бункера, яйца Phoenix, Planar Pocket, _custom модификаторов и кластерный AoE-солвер для Cosmic Horrors, Tendril, Meteor Hammer и Starforge
 ru: Обновлены Условия предметов: приоритет атаки из невидимости, реальная проверка готовых барьеров для Brick, расширенный Nullifier, список Use in Stun (Orchid, Bloodthorn, Hex, Abyssal, Halberd) с чейн-таймингом <=0.3с и защиты Satanic/Bloodstone/Soul Ring
 en: Modular script architecture (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 en: Native Panorama ON/OFF HUD badges with event-driven updates and Render fallback
-en: Upgraded Hit & Run with dynamic attack timing and instant reset on OnUnitAnimationEnd
+en: Upgraded Hit & Run with dynamic attack timing, timer reset after cast/cancel, NPC.GetAttackAnimPoint, and instant reset on OnUnitAnimationEnd
 en: Added Tombstone bunker swap, Phoenix egg targeting, Planar Pocket handling, _custom modifier resolver, and shared cluster AoE solver for Cosmic Horrors, Tendril, Meteor Hammer, and Starforge
 en: Upgraded Items Conditions: attack-first invis handling, real ready-barrier check for Brick, expanded Nullifier dispels, expanded Use in Stun (Orchid, Bloodthorn, Hex, Abyssal, Halberd) with <=0.3s chain timing, and safer Satanic/Bloodstone/Soul Ring triggers
 ]],
@@ -2116,7 +2116,11 @@ function Core.can_item(me, item)
 end
 
 function Core.delay_order(now, ab, min_delay)
-	combat.await_attack_until = 0
+	if combat.await_attack_until > 0 then
+		combat.await_attack_until = 0
+		combat.next_attack = 0
+		combat.next_move = 0
+	end
 	local cp = ab and (Ability.GetCastPoint(ab, true) or 0) or 0
 	local lat = Core.latency()
 	if ab then
@@ -3233,6 +3237,7 @@ function Orbwalker.step(me, target, now)
 
 	if not target then
 		combat.await_attack_until = 0
+		combat.next_attack = 0
 		if ui.no_target_move:Get() == 1 and ui.move_to_cursor:Get() and now >= combat.next_move then
 			local cursor = Input.GetWorldCursorPos()
 			if cursor then
@@ -3252,10 +3257,12 @@ function Orbwalker.step(me, target, now)
 	local target_pos = Entity.GetAbsOrigin(target)
 	if not target_pos or not Entity.IsAlive(target) or dist > atk_range + 80 then
 		combat.await_attack_until = 0
+		combat.next_attack = 0
 	end
 
 	if Core.is_ethereal(me) or Core.is_ethereal(target) then
 		combat.await_attack_until = 0
+		combat.next_attack = 0
 		if ui.hit_and_run:Get() and ui.move_style:Get() ~= 0 and now >= combat.next_move and now >= combat.next_order then
 			local cursor = Input.GetWorldCursorPos()
 			local my_pos = Entity.GetAbsOrigin(me)
@@ -3276,8 +3283,8 @@ function Orbwalker.step(me, target, now)
 	local spa = math.max(0.25, NPC.GetSecondsPerAttack(me, false) or 1.2)
 	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
 
-	if pike_buff and ui.hurricane_mode:Get() == 0 then
-		if can_atk and now >= combat.next_attack and now >= combat.next_order then
+	if pike_buff and ui.hurricane_mode:Get() == 0 and can_atk then
+		if now >= combat.next_attack and now >= combat.next_order then
 			Player.PrepareUnitOrders(
 				player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
 				nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
@@ -3292,6 +3299,8 @@ function Orbwalker.step(me, target, now)
 	if phase_left > 0 then
 		if not safe_reflect then
 			Player.HoldPosition(player, me)
+			combat.await_attack_until = 0
+			combat.next_move = 0
 		end
 		return
 	end
@@ -3306,8 +3315,9 @@ function Orbwalker.step(me, target, now)
 			nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
 			false, false, false, false, "bex_attack", false
 		)
-		local atk_point = spa * (0.45 / 1.7)
-		local release_time = atk_point + ttf + 0.06
+		local raw_ap = NPC.GetAttackAnimPoint(me)
+		local atk_point = Core.clamp(((raw_ap and raw_ap > 0) and raw_ap or 0.45) * (spa / 1.7), 0.06, spa * 0.7)
+		local release_time = atk_point + ttf + 0.05
 		combat.next_attack = now + spa
 		combat.await_attack_until = now + release_time
 		combat.next_move = combat.await_attack_until
@@ -3332,10 +3342,12 @@ function Orbwalker.step(me, target, now)
 		local dx, dy = my_pos.x - target_pos.x, my_pos.y - target_pos.y
 		local len = math.max(1, math.sqrt(dx * dx + dy * dy))
 		local nx, ny = dx / len, dy / len
-		if ui.kiting:Get() and dist < keep_dist - 35 then
+		if ui.kiting:Get() and dist < keep_dist - 20 then
 			dest = Vector(target_pos.x + nx * keep_dist, target_pos.y + ny * keep_dist, target_pos.z)
-		elseif dist > keep_dist + 35 then
-			dest = Vector(target_pos.x + nx * math.max(120, keep_dist - 40), target_pos.y + ny * math.max(120, keep_dist - 40), target_pos.z)
+		elseif dist > keep_dist + 20 then
+			dest = Vector(target_pos.x + nx * math.max(120, keep_dist - 30), target_pos.y + ny * math.max(120, keep_dist - 30), target_pos.z)
+		elseif ui.kiting:Get() and dist < keep_dist then
+			dest = Vector(target_pos.x + nx * keep_dist, target_pos.y + ny * keep_dist, target_pos.z)
 		end
 	end
 
@@ -4490,6 +4502,10 @@ function Hero.handle_shriek_channel(me, target, now)
 					Ability.CastNoTarget(stop_ab)
 					combat.shriek_lost_at = nil
 					combat.shriek_auto = false
+					combat.next_order = 0
+					combat.next_move = 0
+					combat.await_attack_until = 0
+					combat.next_attack = 0
 					Core.log("cast: bex_shriek_stop")
 				end
 			end
@@ -5118,6 +5134,9 @@ function script.OnUpdate()
 		state.target = nil
 		combat.shriek_auto = false
 		combat.shriek_lost_at = nil
+		combat.await_attack_until = 0
+		combat.next_attack = 0
+		combat.next_move = 0
 		return
 	end
 
