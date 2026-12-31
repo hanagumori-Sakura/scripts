@@ -3262,6 +3262,10 @@ function Orbwalker.step(me, target, now)
 	end
 
 	if Core.is_ethereal(me) or Core.is_ethereal(target) then
+		if ui.debug:Get() and now >= combat.next_hnr_log then
+			combat.next_hnr_log = now + 0.35
+			Core.log("hnr: ETH me=" .. tostring(Core.is_ethereal(me)) .. " t=" .. tostring(Core.is_ethereal(target)))
+		end
 		combat.await_attack_until = 0
 		combat.next_attack = 0
 		if ui.hit_and_run:Get() and ui.move_style:Get() ~= 0 and now >= combat.next_move and now >= combat.next_order then
@@ -3285,6 +3289,10 @@ function Orbwalker.step(me, target, now)
 	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
 
 	if pike_buff and ui.hurricane_mode:Get() == 0 and can_atk then
+		if ui.debug:Get() and now >= combat.next_hnr_log then
+			combat.next_hnr_log = now + 0.35
+			Core.log("hnr: PIKE")
+		end
 		if now >= combat.next_attack and now >= combat.next_order then
 			Player.PrepareUnitOrders(
 				player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
@@ -4667,20 +4675,25 @@ end
 function Hero.run_combo(me, target, now)
 	if not me or not Entity.IsAlive(me) then return end
 	Core.update_motion(me, now)
+	local log_block = ui.debug:Get() and now >= combat.next_hnr_log
 
 	if Hero.check_cosmic_phase(me, target, now) then
+		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: cosmic") end
 		Units.control(me, target, now)
 		return
 	end
 	if Hero.handle_shriek_channel(me, target, now) then
+		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: shriek") end
 		Units.control(me, target, now)
 		return
 	end
 	if Items.is_meteor_active(me, now) then
+		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: meteor") end
 		Units.control(me, target, now)
 		return
 	end
 	if Hero.handle_howling_mass(me, target, now) then
+		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: ult") end
 		Units.control(me, target, now)
 		return
 	end
@@ -4704,7 +4717,10 @@ function Hero.run_combo(me, target, now)
 			end
 		end
 	end
-	if not Core.is_casting_phase(me) then
+	if Core.is_casting_phase(me) then
+		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: cast_phase") end
+	else
+		if log_block then Core.log("blk: ->orb") end
 		Orbwalker.step(me, target, now)
 	end
 end
