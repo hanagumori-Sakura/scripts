@@ -1529,7 +1529,6 @@ local combat = {
 	eblade_fly_until = 0,
 	eblade_fly_target = nil,
 	next_target_log = 0,
-	next_hnr_log = 0,
 	shriek_lost_at = nil,
 	engorge_cast_until = 0,
 	engorge_check_at = 0,
@@ -1660,42 +1659,10 @@ end
 
 function Core.time_to_face(me, target_or_pos)
 	if not target_or_pos then return 0 end
-	local tt = type(Enum) == "table" and rawget(Enum, "TurnType") or nil
-	local turn_type = tt and tt.ATTACK or 0
 	if Entity.IsEntity(target_or_pos) then
-		if type(NPC.TimeToFace) == "function" then
-			local pos = Entity.GetAbsOrigin(target_or_pos)
-			if pos then
-				return NPC.TimeToFace(me, pos, turn_type) or 0
-			end
-		end
 		return NPC.GetTimeToFace(me, target_or_pos) or 0
 	end
-	if type(NPC.TimeToFace) == "function" then
-		return NPC.TimeToFace(me, target_or_pos, turn_type) or 0
-	end
 	return NPC.GetTimeToFacePosition(me, target_or_pos) or 0
-end
-
-function Core.attack_phase_left(me)
-	if type(NPC.GetAttackPhaseLeftTime) == "function" then
-		return NPC.GetAttackPhaseLeftTime(me) or 0
-	end
-	return 0
-end
-
-function Core.attack_cd_left(me)
-	if type(NPC.GetAttackCooldownLeftTime) == "function" then
-		return NPC.GetAttackCooldownLeftTime(me) or 0
-	end
-	return 0
-end
-
-function Core.io_delay(order_type)
-	if type(NetChannel.GetIODelay) == "function" then
-		return NetChannel.GetIODelay(order_type) or Core.latency()
-	end
-	return Core.latency()
 end
 
 function Core.move_to_dir(me, pos)
@@ -3188,11 +3155,11 @@ end
 local Orbwalker = {}
 
 function Orbwalker.real_time_to_face(me, target_pos)
-	local face = Core.time_to_face(me, target_pos)
+	local face = math.max(0.02, Core.time_to_face(me, target_pos))
 	if NPC.IsTurning(me) then
 		face = face + Core.tick_interval()
 	end
-	return math.max(face, 0) + Core.io_delay(Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET)
+	return face + Core.latency()
 end
 
 function Orbwalker.damage_return_safe(me, target, now)
@@ -3217,7 +3184,6 @@ function Orbwalker.on_animation_end(data)
 	if state.hero and data and data.unit == state.hero then
 		combat.await_attack_until = 0
 		combat.next_move = 0
-		combat.next_attack = 0
 	end
 end
 
@@ -3262,10 +3228,6 @@ function Orbwalker.step(me, target, now)
 	end
 
 	if Core.is_ethereal(me) or Core.is_ethereal(target) then
-		if ui.debug:Get() and now >= combat.next_hnr_log then
-			combat.next_hnr_log = now + 0.35
-			Core.log("hnr: ETH me=" .. tostring(Core.is_ethereal(me)) .. " t=" .. tostring(Core.is_ethereal(target)))
-		end
 		combat.await_attack_until = 0
 		combat.next_attack = 0
 		if ui.hit_and_run:Get() and ui.move_style:Get() ~= 0 and now >= combat.next_move and now >= combat.next_order then
@@ -3289,10 +3251,6 @@ function Orbwalker.step(me, target, now)
 	local pike_buff = NPC.GetModifier(me, "modifier_item_hurricane_pike_range") ~= nil
 
 	if pike_buff and ui.hurricane_mode:Get() == 0 and can_atk then
-		if ui.debug:Get() and now >= combat.next_hnr_log then
-			combat.next_hnr_log = now + 0.35
-			Core.log("hnr: PIKE")
-		end
 		if now >= combat.next_attack and now >= combat.next_order then
 			Player.PrepareUnitOrders(
 				player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
@@ -3304,75 +3262,24 @@ function Orbwalker.step(me, target, now)
 		return
 	end
 
-	local phase_left = Core.attack_phase_left(me)
-	if phase_left > 0 then
-		if ui.debug:Get() and now >= combat.next_hnr_log then
-			combat.next_hnr_log = now + 0.35
-			Core.log(string.format("hnr: PHASE ph=%.2f ref=%s", phase_left, tostring(safe_reflect)))
-		end
-		if not safe_reflect then
-			Player.HoldPosition(player, me)
-			combat.await_attack_until = 0
-			combat.next_attack = 0
-			combat.next_move = 0
-		end
+	local true_atk_range = atk_range + (NPC.GetHullRadius(me) or 24) + (NPC.GetHullRadius(target) or 24)
+	if can_atk and now >= combat.next_attack and now >= combat.await_attack_until and now >= combat.next_order and dist <= true_atk_range then
+		Player.PrepareUnitOrders(
+			player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+			nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+			false, false, false, false, "bex_attack", false
+		)
+		local raw_ap = NPC.GetAttackAnimPoint(me)
+		local atk_point = Core.clamp(((raw_ap and raw_ap > 0) and raw_ap or 0.45) * (spa / 1.7), 0.06, spa * 0.7)
+		local ttf = Orbwalker.real_time_to_face(me, target_pos)
+		local release_time = atk_point + ttf + 0.12
+		combat.next_attack = now + spa
+		combat.await_attack_until = now + release_time
+		combat.next_move = combat.await_attack_until
 		return
 	end
 
-	local has_ext_orb = type(NPC.GetAttackPhaseLeftTime) == "function" and type(NPC.GetAttackCooldownLeftTime) == "function"
-	local true_atk_range = atk_range + (NPC.GetHullRadius(me) or 24) + (NPC.GetHullRadius(target) or 24)
-	local cd_left = Core.attack_cd_left(me)
-	local ttf = Orbwalker.real_time_to_face(me, target_pos)
-	local tick = Core.tick_interval()
-
-	if ui.debug:Get() and now >= combat.next_hnr_log then
-		combat.next_hnr_log = now + 0.35
-		Core.log(string.format(
-			"hnr: d=%.0f r=%.0f ext=%s atk=%s ref=%s dis=%s eth=%s ph=%.2f cd=%.2f ttf=%.2f na=%.2f nm=%.2f no=%.2f ms=%d",
-			dist, true_atk_range, tostring(has_ext_orb), tostring(can_atk), tostring(safe_reflect),
-			tostring(NPC.HasState(me, Config.S.MODIFIER_STATE_DISARMED)),
-			tostring(Core.is_ethereal(me) or Core.is_ethereal(target)),
-			phase_left, cd_left, ttf, combat.next_attack - now, combat.next_move - now,
-			combat.next_order - now, ui.move_style:Get()
-		))
-	end
-
-	if has_ext_orb then
-		local need_attack = (cd_left <= 0 or cd_left <= ttf)
-		if can_atk and need_attack and dist <= true_atk_range then
-			if now >= combat.next_attack and now >= combat.next_order then
-				Player.PrepareUnitOrders(
-					player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
-					nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
-					false, false, false, false, "bex_attack", false
-				)
-				combat.next_attack = now + math.min(0.6, ttf + tick)
-				combat.next_move = now + math.min(0.6, ttf)
-				Core.log("hnr: ATK")
-			end
-			return
-		end
-	else
-		local ready_to_atk = cd_left <= 0 and now >= combat.next_attack and now >= combat.await_attack_until
-		if can_atk and ready_to_atk and now >= combat.next_order and dist <= true_atk_range then
-			Player.PrepareUnitOrders(
-				player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
-				nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
-				false, false, false, false, "bex_attack", false
-			)
-			local raw_ap = NPC.GetAttackAnimPoint(me)
-			local atk_point = Core.clamp(((raw_ap and raw_ap > 0) and raw_ap or 0.45) * (spa / 1.7), 0.06, spa * 0.7)
-			local release_time = atk_point + ttf + 0.05
-			combat.next_attack = now + spa
-			combat.await_attack_until = now + release_time
-			combat.next_move = combat.await_attack_until
-			Core.log("hnr: ATK (fb)")
-			return
-		end
-		if now < combat.await_attack_until then return end
-	end
-
-	if not ui.hit_and_run:Get() or now < combat.next_move or now < combat.next_order then
+	if not ui.hit_and_run:Get() or now < combat.await_attack_until or now < combat.next_move or now < combat.next_order then
 		return
 	end
 	if NPC.IsChannellingAbility(me) or NPC.HasState(me, Config.S.MODIFIER_STATE_ROOTED) then return end
@@ -3404,7 +3311,6 @@ function Orbwalker.step(me, target, now)
 			false, false, false, false, "bex_hnr_move", false
 		)
 		combat.next_move = now + 0.08
-		Core.log("hnr: MOVE")
 	end
 end
 
@@ -4134,7 +4040,6 @@ function Hero.clear_match()
 	combat.eblade_fly_until = 0
 	combat.eblade_fly_target = nil
 	combat.next_target_log = 0
-	combat.next_hnr_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_cast_until = 0
 	combat.engorge_check_at = 0
@@ -4675,25 +4580,20 @@ end
 function Hero.run_combo(me, target, now)
 	if not me or not Entity.IsAlive(me) then return end
 	Core.update_motion(me, now)
-	local log_block = ui.debug:Get() and now >= combat.next_hnr_log
 
 	if Hero.check_cosmic_phase(me, target, now) then
-		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: cosmic") end
 		Units.control(me, target, now)
 		return
 	end
 	if Hero.handle_shriek_channel(me, target, now) then
-		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: shriek") end
 		Units.control(me, target, now)
 		return
 	end
 	if Items.is_meteor_active(me, now) then
-		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: meteor") end
 		Units.control(me, target, now)
 		return
 	end
 	if Hero.handle_howling_mass(me, target, now) then
-		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: ult") end
 		Units.control(me, target, now)
 		return
 	end
@@ -4717,10 +4617,7 @@ function Hero.run_combo(me, target, now)
 			end
 		end
 	end
-	if Core.is_casting_phase(me) then
-		if log_block then combat.next_hnr_log = now + 0.35; Core.log("blk: cast_phase") end
-	else
-		if log_block then Core.log("blk: ->orb") end
+	if not Core.is_casting_phase(me) then
 		Orbwalker.step(me, target, now)
 	end
 end
