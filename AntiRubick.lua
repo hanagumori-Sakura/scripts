@@ -543,7 +543,7 @@ local state = {
 }
 
 do
-	local tab = UI.Create("Scripts", "Scripts", "AntiRubick")
+	local tab = UI.Create("General", "Main", "AntiRubick")
 	tab:Icon("\u{f3ed}")
 
 	local page = tab:Create("Settings")
