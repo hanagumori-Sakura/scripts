@@ -1529,6 +1529,7 @@ local combat = {
 	eblade_fly_until = 0,
 	eblade_fly_target = nil,
 	next_target_log = 0,
+	next_hnr_log = 0,
 	shriek_lost_at = nil,
 	engorge_cast_until = 0,
 	engorge_check_at = 0,
@@ -3297,6 +3298,10 @@ function Orbwalker.step(me, target, now)
 
 	local phase_left = Core.attack_phase_left(me)
 	if phase_left > 0 then
+		if ui.debug:Get() and now >= combat.next_hnr_log then
+			combat.next_hnr_log = now + 0.35
+			Core.log(string.format("hnr: PHASE ph=%.2f ref=%s", phase_left, tostring(safe_reflect)))
+		end
 		if not safe_reflect then
 			Player.HoldPosition(player, me)
 			combat.await_attack_until = 0
@@ -3312,6 +3317,18 @@ function Orbwalker.step(me, target, now)
 	local ttf = Orbwalker.real_time_to_face(me, target_pos)
 	local tick = Core.tick_interval()
 
+	if ui.debug:Get() and now >= combat.next_hnr_log then
+		combat.next_hnr_log = now + 0.35
+		Core.log(string.format(
+			"hnr: d=%.0f r=%.0f ext=%s atk=%s ref=%s dis=%s eth=%s ph=%.2f cd=%.2f ttf=%.2f na=%.2f nm=%.2f no=%.2f ms=%d",
+			dist, true_atk_range, tostring(has_ext_orb), tostring(can_atk), tostring(safe_reflect),
+			tostring(NPC.HasState(me, Config.S.MODIFIER_STATE_DISARMED)),
+			tostring(Core.is_ethereal(me) or Core.is_ethereal(target)),
+			phase_left, cd_left, ttf, combat.next_attack - now, combat.next_move - now,
+			combat.next_order - now, ui.move_style:Get()
+		))
+	end
+
 	if has_ext_orb then
 		local need_attack = (cd_left <= 0 or cd_left <= ttf)
 		if can_atk and need_attack and dist <= true_atk_range then
@@ -3323,6 +3340,7 @@ function Orbwalker.step(me, target, now)
 				)
 				combat.next_attack = now + math.min(0.6, ttf + tick)
 				combat.next_move = now + math.min(0.6, ttf)
+				Core.log("hnr: ATK")
 			end
 			return
 		end
@@ -3340,6 +3358,7 @@ function Orbwalker.step(me, target, now)
 			combat.next_attack = now + spa
 			combat.await_attack_until = now + release_time
 			combat.next_move = combat.await_attack_until
+			Core.log("hnr: ATK (fb)")
 			return
 		end
 		if now < combat.await_attack_until then return end
@@ -3377,6 +3396,7 @@ function Orbwalker.step(me, target, now)
 			false, false, false, false, "bex_hnr_move", false
 		)
 		combat.next_move = now + 0.08
+		Core.log("hnr: MOVE")
 	end
 end
 
@@ -4106,6 +4126,7 @@ function Hero.clear_match()
 	combat.eblade_fly_until = 0
 	combat.eblade_fly_target = nil
 	combat.next_target_log = 0
+	combat.next_hnr_log = 0
 	combat.shriek_lost_at = nil
 	combat.engorge_cast_until = 0
 	combat.engorge_check_at = 0
