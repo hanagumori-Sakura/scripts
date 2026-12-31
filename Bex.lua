@@ -462,10 +462,6 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Dartboard",
 		bex_target_eff_ninja = "Ninja",
 		bex_target_ind_color = "Particle color",
-		bex_range_displays = "Range circles",
-		bex_tip_range_displays = "Draws selected ability and Blink\nrange circles around Bex",
-		bex_range_style = "Range style",
-		bex_range_color = "Range color",
 		bex_move_to_cursor = "Move to cursor",
 		bex_include_units = "Include units",
 		bex_unsafe_target = "Unsafe target selection",
@@ -662,10 +658,6 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Мишень",
 		bex_target_eff_ninja = "Ниндзя",
 		bex_target_ind_color = "Цвет партикла",
-		bex_range_displays = "Радиусы способностей",
-		bex_tip_range_displays = "Отображает выбранные радиусы\nспособностей и Blink вокруг Bex",
-		bex_range_style = "Стиль радиуса",
-		bex_range_color = "Цвет радиуса",
 		bex_move_to_cursor = "Перемещение к курсору",
 		bex_include_units = "Работает на",
 		bex_unsafe_target = "Небезопасный выбор",
@@ -1026,39 +1018,16 @@ local Config = {
 		[4] = "particles/particle_get_target/particle_get_target_5.vpcf",
 		[5] = "particles/particle_get_target/particle_get_target_6.vpcf",
 	},
-	RADIUS_STYLES = {
-		{ name = "Dota", path = "materials/ui_mouseactions/range_display.vpcf", add = 0 },
-		{ name = "Solid Glow", path = "materials/radius_particle/glow_solid.vpcf", add = 0 },
-		{ name = "Solid", path = "materials/radius_particle/solid.vpcf", add = 0 },
-		{ name = "Dotted", path = "materials/radius_particle/dotted_finish.vpcf", add = 0 },
-		{ name = "Fade", path = "materials/radius_particle/fade_finish.vpcf", add = -12 },
-		{ name = "Fade Dynamic", path = "materials/radius_particle/fade_dynamic.vpcf", add = 0 },
-		{ name = "Dust", path = "materials/radius_particle/dust.vpcf", add = 0 },
-		{ name = "Fog", path = "materials/radius_particle/fog.vpcf", add = 0 },
-		{ name = "Pulse", path = "particles/new_particle_radius/new_particle_radius_1.vpcf", add = 0 },
-		{ name = "Waves", path = "particles/new_particle_radius/new_particle_radius_2.vpcf", add = 0 },
-		{ name = "Link", path = "particles/new_particle_radius/new_particle_radius_3.vpcf", add = 0 },
-		{ name = "Infinity", path = "particles/new_particle_radius/new_particle_radius_4.vpcf", add = 0 },
-		{ name = "Rounded", path = "particles/new_particle_radius/new_particle_radius_5.vpcf", add = 0 },
-		{ name = "Slide", path = "particles/new_particle_radius/new_particle_radius_6.vpcf", add = 0 },
-		{ name = "Flashlight", path = "particles/new_particle_radius/28.vpcf", add = 0 },
-		{ name = "Searching", path = "particles/new_particle_radius/29.vpcf", add = 0 },
-		{ name = "Illuminate", path = "particles/new_particle_radius/31.vpcf", add = 0 },
-		{ name = "Scene", path = "particles/new_particle_radius/32.vpcf", add = 0 },
-		{ name = "Portal", path = "particles/new_particle_radius/33.vpcf", add = 0 },
-	},
 	FALLBACK_CHANGELOG = [[
 ver: 1.6.0
 ru: Модульная архитектура скрипта (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 ru: Нативные Panorama-индикаторы ВКЛ/ВЫКЛ с автообновлением по событиям и Render-фоллбэком
 ru: Улучшенный Hit & Run с динамическим расчётом окна атаки и мгновенным сбросом по OnUnitAnimationEnd
 ru: Поддержка Tombstone бункера, яйца Phoenix, Planar Pocket, _custom модификаторов и кластерный AoE-солвер для Cosmic Horrors, Tendril, Meteor Hammer и Starforge
-ru: Добавлено отображение радиусов (Blink, Shriek, Cosmic Horrors, Howling Mass) с выбором стиля
 en: Modular script architecture (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 en: Native Panorama ON/OFF HUD badges with event-driven updates and Render fallback
 en: Upgraded Hit & Run with dynamic attack timing and instant reset on OnUnitAnimationEnd
 en: Added Tombstone bunker swap, Phoenix egg targeting, Planar Pocket handling, _custom modifier resolver, and shared cluster AoE solver for Cosmic Horrors, Tendril, Meteor Hammer, and Starforge
-en: Added range circles (Blink, Shriek, Cosmic Horrors, Howling Mass) with style picker
 ]],
 }
 
@@ -1356,19 +1325,6 @@ local ui = {
 	ui.target_ind_effect:Icon("\u{f05b}")
 	ui.target_ind_color = g_target_ind:ColorPicker("bex_target_ind_color", Color(200, 108, 72, 255), "\u{f53f}")
 
-	local style_names = {}
-	for i = 1, #Config.RADIUS_STYLES do
-		style_names[i] = Config.RADIUS_STYLES[i].name
-	end
-	ui.range_displays = g_target_ind:MultiCombo("bex_range_displays", {
-		"Blink", "Shriek", "Cosmic Horrors", "Howling Mass",
-	}, {})
-	ui.range_displays:ToolTip("bex_tip_range_displays")
-	ui.range_displays:Icon("\u{e105}")
-	ui.range_style = g_target_ind:Combo("bex_range_style", style_names, 0)
-	ui.range_style:Icon("\u{e105}")
-	ui.range_color = g_target_ind:ColorPicker("bex_range_color", Color(216, 152, 152, 200), "\u{f53f}")
-
 	ui.move_to_cursor = target_grp:Switch("bex_move_to_cursor", true, "\u{f245}")
 	ui.move_to_cursor:ToolTip("bex_tip_move_to_cursor")
 	ui.include_units = target_grp:MultiSelect("bex_include_units", {
@@ -1480,7 +1436,6 @@ local ui = {
 		ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
-		ui.range_displays, ui.range_style, ui.range_color,
 		ui.move_to_cursor, ui.include_units, ui.unsafe_target,
 		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.surround_enemy,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
@@ -1567,10 +1522,6 @@ function Core.refresh_disabled()
 	ui.target_ind_style:Disabled(not tind_on)
 	ui.target_ind_effect:Disabled(not tind_on)
 	ui.target_ind_color:Disabled(not tind_on)
-
-	local has_range = #ui.range_displays:ListEnabled() > 0
-	ui.range_style:Disabled(not has_range)
-	ui.range_color:Disabled(not has_range)
 
 	local bb_on = ui.bodyblock:Get()
 	ui.surround_enemy:Disabled(not bb_on)
@@ -2140,7 +2091,6 @@ ui.enabled:SetCallback(Core.refresh_disabled, true)
 ui.items_extra:SetCallback(Core.refresh_disabled)
 ui.refresher_enable:SetCallback(Core.refresh_disabled)
 ui.target_indicator:SetCallback(Core.refresh_disabled)
-ui.range_displays:SetCallback(Core.refresh_disabled)
 ui.bodyblock:SetCallback(Core.refresh_disabled)
 ui.hit_and_run:SetCallback(Core.refresh_disabled)
 ui.show_ability_ind:SetCallback(Core.refresh_disabled)
@@ -3367,81 +3317,6 @@ function Visuals.update_mark_particle(target, color)
 	end
 	Particle.SetControlPoint(entry.index, 2, Vector(color.r, color.g, color.b))
 	Particle.SetControlPoint(entry.index, 3, Vector(0, color.a, 0))
-end
-
-function Visuals.update_radius_circle(slot, entity, style_idx, radius, color)
-	local spec = Config.RADIUS_STYLES[style_idx]
-	local entry = Visuals.particles[slot]
-	if not spec or not entity or not Entity.IsAlive(entity) or not radius or radius <= 0 then
-		Visuals.destroy_particle(slot)
-		return
-	end
-	if entry and (entry.path ~= spec.path or entry.entity ~= entity) then
-		Visuals.destroy_particle(slot)
-		entry = nil
-	end
-	if not entry then
-		local idx = Particle.Create(spec.path, Enum.ParticleAttachment.PATTACH_ABSORIGIN_FOLLOW, entity)
-		if not idx or idx == 0 then return end
-		entry = { index = idx, path = spec.path, entity = entity }
-		Visuals.particles[slot] = entry
-	end
-	local final_r = math.max(10, radius + spec.add)
-	Particle.SetControlPoint(entry.index, 0, Entity.GetAbsOrigin(entity))
-	Particle.SetControlPoint(entry.index, 1, Vector(final_r, 1, 1))
-	Particle.SetControlPoint(entry.index, 2, Vector(color.r, color.g, color.b))
-	Particle.SetControlPoint(entry.index, 3, Vector(color.a, 0, 0))
-end
-
-function Visuals.update_range_displays(me)
-	if not ui.enabled:Get() or not me or not Entity.IsAlive(me) then
-		Visuals.destroy_particle("range_blink")
-		Visuals.destroy_particle("range_shriek")
-		Visuals.destroy_particle("range_cosmic")
-		Visuals.destroy_particle("range_ult")
-		return
-	end
-	local style_idx = ui.range_style:Get() + 1
-	local color = ui.range_color:Get()
-
-	local blink_r = 0
-	if ui.range_displays:Get("Blink") then
-		local blink = Core.get_item(me, "item_blink")
-		if blink then blink_r = Core.special(blink, "blink_range", 1200) end
-	end
-	Visuals.update_radius_circle("range_blink", me, style_idx, blink_r, color)
-
-	local shriek_r = 0
-	if ui.range_displays:Get("Shriek") then
-		local ab = NPC.GetAbility(me, "bex_shriek")
-		if ab and Ability.GetLevel(ab) > 0 then
-			local beh = Ability.GetBehavior(ab, false) or 0
-			if (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0 then
-				shriek_r = Core.special(ab, "radial_blast_radius", 550)
-			else
-				shriek_r = Core.true_cast_range(me, ab, 1100)
-			end
-		end
-	end
-	Visuals.update_radius_circle("range_shriek", me, style_idx, shriek_r, color)
-
-	local cosmic_r = 0
-	if ui.range_displays:Get("Cosmic Horrors") then
-		local ab = NPC.GetAbility(me, "bex_cosmic_horrors")
-		if ab and Ability.GetLevel(ab) > 0 then
-			cosmic_r = Core.true_cast_range(me, ab, 900)
-		end
-	end
-	Visuals.update_radius_circle("range_cosmic", me, style_idx, cosmic_r, color)
-
-	local ult_r = 0
-	if ui.range_displays:Get("Howling Mass") then
-		local ab = NPC.GetAbility(me, "bex_engorge")
-		if ab and not Ability.IsHidden(ab) and Ability.GetLevel(ab) > 0 then
-			ult_r = Core.special(ab, "radius", 350)
-		end
-	end
-	Visuals.update_radius_circle("range_ult", me, style_idx, ult_r, color)
 end
 
 function Visuals.update_target_particle(me, active_target)
@@ -5159,7 +5034,6 @@ end
 function script.OnDraw()
 	if not Core.is_bex_hero(state.hero) then return end
 	Visuals.update_target_particle(state.hero, state.target)
-	Visuals.update_range_displays(state.hero)
 	if not PanoramaInd.ready then
 		Visuals.draw_fallback_indicators(state.hero)
 	end
