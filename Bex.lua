@@ -3300,31 +3300,52 @@ function Orbwalker.step(me, target, now)
 		if not safe_reflect then
 			Player.HoldPosition(player, me)
 			combat.await_attack_until = 0
+			combat.next_attack = 0
 			combat.next_move = 0
 		end
 		return
 	end
 
+	local has_ext_orb = type(NPC.GetAttackPhaseLeftTime) == "function" and type(NPC.GetAttackCooldownLeftTime) == "function"
+	local true_atk_range = atk_range + (NPC.GetHullRadius(me) or 24) + (NPC.GetHullRadius(target) or 24)
 	local cd_left = Core.attack_cd_left(me)
 	local ttf = Orbwalker.real_time_to_face(me, target_pos)
-	local ready_to_atk = (cd_left <= 0 or cd_left <= ttf) and now >= combat.next_attack and now >= combat.await_attack_until
+	local tick = Core.tick_interval()
 
-	if can_atk and ready_to_atk and now >= combat.next_order and dist <= atk_range + 20 then
-		Player.PrepareUnitOrders(
-			player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
-			nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
-			false, false, false, false, "bex_attack", false
-		)
-		local raw_ap = NPC.GetAttackAnimPoint(me)
-		local atk_point = Core.clamp(((raw_ap and raw_ap > 0) and raw_ap or 0.45) * (spa / 1.7), 0.06, spa * 0.7)
-		local release_time = atk_point + ttf + 0.05
-		combat.next_attack = now + spa
-		combat.await_attack_until = now + release_time
-		combat.next_move = combat.await_attack_until
-		return
+	if has_ext_orb then
+		local need_attack = (cd_left <= 0 or cd_left <= ttf)
+		if can_atk and need_attack and dist <= true_atk_range then
+			if now >= combat.next_attack and now >= combat.next_order then
+				Player.PrepareUnitOrders(
+					player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+					nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+					false, false, false, false, "bex_attack", false
+				)
+				combat.next_attack = now + math.min(0.6, ttf + tick)
+				combat.next_move = now + math.min(0.6, ttf)
+			end
+			return
+		end
+	else
+		local ready_to_atk = cd_left <= 0 and now >= combat.next_attack and now >= combat.await_attack_until
+		if can_atk and ready_to_atk and now >= combat.next_order and dist <= true_atk_range then
+			Player.PrepareUnitOrders(
+				player, Config.U.DOTA_UNIT_ORDER_ATTACK_TARGET, target, Vector(0, 0, 0),
+				nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
+				false, false, false, false, "bex_attack", false
+			)
+			local raw_ap = NPC.GetAttackAnimPoint(me)
+			local atk_point = Core.clamp(((raw_ap and raw_ap > 0) and raw_ap or 0.45) * (spa / 1.7), 0.06, spa * 0.7)
+			local release_time = atk_point + ttf + 0.05
+			combat.next_attack = now + spa
+			combat.await_attack_until = now + release_time
+			combat.next_move = combat.await_attack_until
+			return
+		end
+		if now < combat.await_attack_until then return end
 	end
 
-	if not ui.hit_and_run:Get() or now < combat.await_attack_until or now < combat.next_move or now < combat.next_order then
+	if not ui.hit_and_run:Get() or now < combat.next_move or now < combat.next_order then
 		return
 	end
 	if NPC.IsChannellingAbility(me) or NPC.HasState(me, Config.S.MODIFIER_STATE_ROOTED) then return end
@@ -3342,12 +3363,10 @@ function Orbwalker.step(me, target, now)
 		local dx, dy = my_pos.x - target_pos.x, my_pos.y - target_pos.y
 		local len = math.max(1, math.sqrt(dx * dx + dy * dy))
 		local nx, ny = dx / len, dy / len
-		if ui.kiting:Get() and dist < keep_dist - 20 then
+		if ui.kiting:Get() and dist < keep_dist then
 			dest = Vector(target_pos.x + nx * keep_dist, target_pos.y + ny * keep_dist, target_pos.z)
 		elseif dist > keep_dist + 20 then
 			dest = Vector(target_pos.x + nx * math.max(120, keep_dist - 30), target_pos.y + ny * math.max(120, keep_dist - 30), target_pos.z)
-		elseif ui.kiting:Get() and dist < keep_dist then
-			dest = Vector(target_pos.x + nx * keep_dist, target_pos.y + ny * keep_dist, target_pos.z)
 		end
 	end
 
@@ -3357,7 +3376,7 @@ function Orbwalker.step(me, target, now)
 			nil, Config.I.DOTA_ORDER_ISSUER_PASSED_UNIT_ONLY, me,
 			false, false, false, false, "bex_hnr_move", false
 		)
-		combat.next_move = now + 0.1
+		combat.next_move = now + 0.08
 	end
 end
 
@@ -3793,7 +3812,24 @@ function PanoramaInd.create_label(hotkey_container, is_item)
 	return label
 end
 
-function PanoramaInd.resolve_name(me, slot_idx, is_item)
+function PanoramaInd.resolve_name(me, slot_idx, slot_panel, is_item)
+	if slot_panel and slot_panel:IsValid() then
+		local ab_btn = PanoramaInd.find_child_chain(slot_panel, { "ButtonAndLevel", "ButtonWithLevelUpTab", "ButtonWell", "ButtonSize", "AbilityButton" })
+		if ab_btn and ab_btn:IsValid() then
+			local img = ab_btn:FindChild(is_item and "ItemImage" or "AbilityImage")
+			local src = (img and img:IsValid() and img:GetImageSrc()) or nil
+			if src and src ~= "" and src ~= "none" and not src:find("/empty.png", 1, true) then
+				local fname = src:match("([^/]+)$")
+				if fname and fname ~= "" then
+					fname = fname:gsub("%?.*$", ""):gsub("%.vtex_c$", ""):gsub("%.png$", ""):gsub("_png$", "")
+					if is_item and not fname:find("^item_", 1, true) then
+						fname = "item_" .. fname
+					end
+					return is_item and Core.normalize_item_key(fname) or fname
+				end
+			end
+		end
+	end
 	if not me then return nil end
 	if is_item then
 		local item = NPC.GetItemByIndex(me, slot_idx)
@@ -3918,7 +3954,8 @@ function PanoramaInd.rebuild(me)
 	PanoramaInd.need_refresh = true
 end
 
-function PanoramaInd.apply_label(lbl, visible, enabled)
+function PanoramaInd.apply_label(entry, visible, enabled)
+	local lbl = entry.label
 	if not lbl or not lbl:IsValid() then
 		PanoramaInd.need_rebuild = true
 		return
@@ -3928,8 +3965,11 @@ function PanoramaInd.apply_label(lbl, visible, enabled)
 		PanoramaInd.need_rebuild = true
 		return
 	end
-	lbl:SetVisible(visible)
-	parent:SetVisible(visible)
+	if entry.last_vis ~= visible then
+		lbl:SetVisible(visible)
+		parent:SetVisible(visible)
+		entry.last_vis = visible
+	end
 	if not visible then return end
 	local th = Visuals.theme()
 	local c = enabled and th.active or th.inactive
@@ -3937,31 +3977,40 @@ function PanoramaInd.apply_label(lbl, visible, enabled)
 	local g = math.floor(Core.clamp(tonumber(c and c.g) or 0, 0, 255))
 	local b = math.floor(Core.clamp(tonumber(c and c.b) or 0, 0, 255))
 	local hex = string.format("#%02X%02X%02X", r, g, b)
-	lbl:SetText(enabled and L("bex_ind_on") or L("bex_ind_off"))
-	lbl:SetStyle("color: " .. hex .. ";")
+	local txt = enabled and L("bex_ind_on") or L("bex_ind_off")
+	if entry.last_txt ~= txt then
+		lbl:SetText(txt)
+		entry.last_txt = txt
+	end
+	if entry.last_hex ~= hex then
+		lbl:SetStyle("color: " .. hex .. ";")
+		entry.last_hex = hex
+	end
 end
 
 function PanoramaInd.refresh(me)
 	if not ui.enabled:Get() or not Entity.IsAlive(me) or not PanoramaInd.is_local_hero_hud(me) then
 		PanoramaInd.hide_all()
+		for _, entry in pairs(PanoramaInd.abilities) do entry.last_vis = false end
+		for _, entry in pairs(PanoramaInd.items) do entry.last_vis = false end
 		return
 	end
 	local show_ab = ui.show_ability_ind:Get()
 	for slot, entry in pairs(PanoramaInd.abilities) do
-		local name = show_ab and PanoramaInd.resolve_name(me, slot, false) or nil
+		local name = show_ab and PanoramaInd.resolve_name(me, slot, entry.panel, false) or nil
 		if name and ui._spell_ids[name] then
-			PanoramaInd.apply_label(entry.label, true, Core.spell_on(name))
+			PanoramaInd.apply_label(entry, true, Core.spell_on(name))
 		else
-			PanoramaInd.apply_label(entry.label, false, false)
+			PanoramaInd.apply_label(entry, false, false)
 		end
 	end
 	local show_it = ui.show_item_ind:Get()
 	for slot, entry in pairs(PanoramaInd.items) do
-		local name = show_it and PanoramaInd.resolve_name(me, slot, true) or nil
+		local name = show_it and PanoramaInd.resolve_name(me, slot, entry.panel, true) or nil
 		if name and ui._item_owner[name] then
-			PanoramaInd.apply_label(entry.label, true, Core.item_on(name))
+			PanoramaInd.apply_label(entry, true, Core.item_on(name))
 		else
-			PanoramaInd.apply_label(entry.label, false, false)
+			PanoramaInd.apply_label(entry, false, false)
 		end
 	end
 	PanoramaInd.need_refresh = false
@@ -3977,8 +4026,12 @@ function PanoramaInd.on_update(me, now)
 		PanoramaInd.prev_local_hud = local_hud
 		PanoramaInd.need_refresh = true
 	end
-	if PanoramaInd.need_refresh and now >= PanoramaInd.next_refresh then
+	if now >= PanoramaInd.next_refresh then
 		PanoramaInd.refresh(me)
+		PanoramaInd.next_refresh = now + 0.35
+	elseif PanoramaInd.need_refresh then
+		PanoramaInd.refresh(me)
+		PanoramaInd.next_refresh = now + 0.1
 	end
 end
 
@@ -4001,7 +4054,7 @@ function PanoramaInd.on_key_event(me, data)
 		local hit = (lmb and PanoramaInd.cursor_in_panel(cx, cy, entry.label))
 			or (mmb and PanoramaInd.cursor_in_panel(cx, cy, PanoramaInd.box_panels[entry.label]))
 		if hit then
-			local name = PanoramaInd.resolve_name(me, slot, false)
+			local name = PanoramaInd.resolve_name(me, slot, entry.panel, false)
 			if name and ui._spell_ids[name] then
 				ui.abilities:Set(name, not ui.abilities:Get(name))
 				PanoramaInd.refresh(me)
@@ -4014,7 +4067,7 @@ function PanoramaInd.on_key_event(me, data)
 		local hit = (lmb and PanoramaInd.cursor_in_panel(cx, cy, entry.label))
 			or (mmb and PanoramaInd.cursor_in_panel(cx, cy, PanoramaInd.box_panels[entry.label]))
 		if hit then
-			local name = PanoramaInd.resolve_name(me, slot, true)
+			local name = PanoramaInd.resolve_name(me, slot, entry.panel, true)
 			local widget = name and ui._item_owner[name] or nil
 			if widget then
 				widget:Set(name, not widget:Get(name))
