@@ -4,7 +4,7 @@
      ~ author: Hanagumori
 ]]
 
-local SCRIPT_VERSION = "1.5.1"
+local SCRIPT_VERSION = "1.5.0"
 local UPDATE_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/Bex.lua"
 local CHANGELOG_URL = "https://raw.githubusercontent.com/hanagumori-Sakura/scripts/main/changelogs/Bex.txt"
 
@@ -464,6 +464,15 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Dartboard",
 		bex_target_eff_ninja = "Ninja",
 		bex_target_ind_color = "Particle color",
+		bex_draw_search_radius = "Show search radius",
+		bex_search_radius_style = "Radius style",
+		bex_rad_style_dota = "Dota",
+		bex_rad_style_glow = "Solid Glow",
+		bex_rad_style_solid = "Solid",
+		bex_rad_style_dotted = "Dotted",
+		bex_rad_style_fade = "Fade",
+		bex_rad_style_pulse = "Pulse",
+		bex_tip_draw_search_radius = "Draws the target search radius circle\naround the cursor while holding combo",
 		bex_move_to_cursor = "Move to cursor",
 		bex_include_units = "Include units",
 		bex_unsafe_target = "Unsafe target selection",
@@ -662,6 +671,15 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Мишень",
 		bex_target_eff_ninja = "Ниндзя",
 		bex_target_ind_color = "Цвет партикла",
+		bex_draw_search_radius = "Показывать радиус поиска",
+		bex_search_radius_style = "Стиль радиуса",
+		bex_rad_style_dota = "Dota",
+		bex_rad_style_glow = "Свечение",
+		bex_rad_style_solid = "Сплошной",
+		bex_rad_style_dotted = "Пунктир",
+		bex_rad_style_fade = "Затухание",
+		bex_rad_style_pulse = "Пульс",
+		bex_tip_draw_search_radius = "Рисует круг радиуса поиска цели\nвокруг курсора при удержании комбо",
 		bex_move_to_cursor = "Перемещение к курсору",
 		bex_include_units = "Работает на",
 		bex_unsafe_target = "Небезопасный выбор",
@@ -1179,6 +1197,17 @@ do
 	}, 3)
 	ui.target_ind_effect:Icon("\u{f05b}")
 	ui.target_ind_color = g_target_ind:ColorPicker("bex_target_ind_color", Color(200, 108, 72, 255), "\u{f53f}")
+	ui.draw_search_radius = g_target_ind:Switch("bex_draw_search_radius", false, "\u{e105}")
+	ui.draw_search_radius:ToolTip("bex_tip_draw_search_radius")
+	ui.search_radius_style = g_target_ind:Combo("bex_search_radius_style", {
+		"bex_rad_style_dota",
+		"bex_rad_style_glow",
+		"bex_rad_style_solid",
+		"bex_rad_style_dotted",
+		"bex_rad_style_fade",
+		"bex_rad_style_pulse",
+	}, 0)
+	ui.search_radius_style:Icon("\u{e105}")
 	ui.move_to_cursor = target_grp:Switch("bex_move_to_cursor", true, "\u{f245}")
 	ui.move_to_cursor:ToolTip("bex_tip_move_to_cursor")
 	ui.include_units = target_grp:MultiSelect("bex_include_units", {
@@ -1292,6 +1321,7 @@ do
 		lbl_linken, ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
+		ui.draw_search_radius, ui.search_radius_style,
 		ui.move_to_cursor, ui.include_units, ui.unsafe_target,
 		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.surround_enemy,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
@@ -1335,6 +1365,8 @@ local function refresh_disabled()
 	ui.target_ind_style:Disabled(not tind_on)
 	ui.target_ind_effect:Disabled(not tind_on)
 	ui.target_ind_color:Disabled(not tind_on)
+	ui.draw_search_radius:Disabled(not tind_on)
+	ui.search_radius_style:Disabled(not (tind_on and ui.draw_search_radius:Get()))
 
 	local bb_on = ui.bodyblock:Get()
 	ui.surround_enemy:Disabled(not bb_on)
@@ -1358,6 +1390,7 @@ end
 ui.enabled:SetCallback(refresh_disabled, true)
 ui.refresher_enable:SetCallback(refresh_disabled)
 ui.target_indicator:SetCallback(refresh_disabled)
+ui.draw_search_radius:SetCallback(refresh_disabled)
 ui.bodyblock:SetCallback(refresh_disabled)
 ui.hit_and_run:SetCallback(refresh_disabled)
 ui.show_ability_ind:SetCallback(refresh_disabled)
@@ -1380,12 +1413,21 @@ local TARGET_MARK_PATHS = {
 	[4] = "particles/particle_get_target/particle_get_target_5.vpcf",
 	[5] = "particles/particle_get_target/particle_get_target_6.vpcf",
 }
+local RADIUS_PARTICLE_PATHS = {
+	[0] = "materials/ui_mouseactions/range_display.vpcf",
+	[1] = "materials/radius_particle/glow_solid.vpcf",
+	[2] = "materials/radius_particle/solid.vpcf",
+	[3] = "materials/radius_particle/dotted_finish.vpcf",
+	[4] = "materials/radius_particle/fade_finish.vpcf",
+	[5] = "particles/new_particle_radius/new_particle_radius_1.vpcf",
+}
 
 local state = {
 	hero = nil,
 	target = nil,
 	line_particle = nil,
 	mark_particle = nil,
+	radius_particle = nil,
 	pending_key = nil,
 }
 
@@ -1403,9 +1445,17 @@ local function destroy_mark_particle()
 	end
 end
 
+local function destroy_radius_particle()
+	if state.radius_particle then
+		Particle.Destroy(state.radius_particle.index)
+		state.radius_particle = nil
+	end
+end
+
 local function destroy_target_particle()
 	destroy_line_particle()
 	destroy_mark_particle()
+	destroy_radius_particle()
 end
 
 local function update_bind_island(visible)
@@ -1576,7 +1626,10 @@ local function select_target(me)
 		local tx, ty = Entity.GetAbsOriginXYZ(state.target)
 		local dist_center = tx and dist_xy(center.x, center.y, tx, ty) or math.huge
 		local dist_me = dist_entities(me, state.target)
-		if dist_center <= radius + 250 or dist_me <= 1600 then
+		local eng = NPC.GetAbility(me, "bex_engorge")
+		local in_ult_now = eng ~= nil and not Ability.IsHidden(eng)
+		local lock_dist = in_ult_now and 1600 or math.max(radius + 250, 1150)
+		if dist_center <= radius + 250 or dist_me <= lock_dist then
 			return state.target
 		end
 	end
@@ -1602,6 +1655,9 @@ local function select_target(me)
 				local ex, ey = Entity.GetAbsOriginXYZ(enemy)
 				if ex then
 					score = dist_xy(cursor.x, cursor.y, ex, ey)
+					if not locked_style and enemy == state.target then
+						score = score - 25
+					end
 				end
 			elseif mode == 2 then
 				score = hp_percent(enemy) * 10000 + d_me
@@ -1688,16 +1744,58 @@ local function update_mark_particle(target, color)
 	Particle.SetControlPoint(entry.index, 3, Vector(0, color.a, 0))
 end
 
+local function update_radius_particle(me, color)
+	if not ui.draw_search_radius:Get() then
+		destroy_radius_particle()
+		return
+	end
+	local style_idx = ui.search_radius_style:Get()
+	local path = RADIUS_PARTICLE_PATHS[style_idx]
+	if not path then
+		destroy_radius_particle()
+		return
+	end
+	local entry = state.radius_particle
+	if entry and entry.path ~= path then
+		destroy_radius_particle()
+		entry = nil
+	end
+	if not entry then
+		local index = Particle.Create(path, Enum.ParticleAttachment.PATTACH_WORLDORIGIN, me)
+		if not index or index == 0 then return end
+		entry = { index = index, path = path }
+		state.radius_particle = entry
+	end
+	local center = Input.GetWorldCursorPos() or Entity.GetAbsOrigin(me)
+	local radius = ui.search_radius:Get()
+	if style_idx == 4 then
+		radius = math.max(50, radius - 12)
+	end
+	Particle.SetControlPoint(entry.index, 0, center)
+	Particle.SetControlPoint(entry.index, 1, Vector(radius, 0, 0))
+	Particle.SetControlPoint(entry.index, 2, Vector(color.r, color.g, color.b))
+	if style_idx == 0 then
+		Particle.SetControlPoint(entry.index, 1, Vector(radius, 255, 0))
+		Particle.SetControlPoint(entry.index, 3, Vector(color.r, color.g, color.b))
+	else
+		Particle.SetControlPoint(entry.index, 3, Vector(0, color.a, 0))
+	end
+end
+
 local function update_target_particle(me, active_target)
 	if not ui.enabled:Get() or not ui.target_indicator:Get()
 		or not ui.combo_key:IsDown()
-		or not me or not Entity.IsAlive(me)
-		or not active_target or not Entity.IsAlive(active_target)
-		or Entity.IsDormant(active_target) then
+		or not me or not Entity.IsAlive(me) then
 		destroy_target_particle()
 		return
 	end
 	local color = ui.target_ind_color:Get()
+	update_radius_particle(me, color)
+	if not active_target or not Entity.IsAlive(active_target) or Entity.IsDormant(active_target) then
+		destroy_line_particle()
+		destroy_mark_particle()
+		return
+	end
 	local target_pos = Entity.GetAbsOrigin(active_target)
 	update_line_particle(me, target_pos, color)
 	update_mark_particle(active_target, color)
@@ -2604,7 +2702,9 @@ local function try_team_and_hp_items(me, target, now)
 end
 
 local function try_blink(me, target, now)
-	if NPC.HasState(me, S.MODIFIER_STATE_MUTED) or not item_on("item_blink") then return false end
+	if NPC.HasState(me, S.MODIFIER_STATE_MUTED) or NPC.HasState(me, S.MODIFIER_STATE_ROOTED) or not item_on("item_blink") then return false end
+	if is_in_forced_motion(me, now) or NPC.HasModifier(me, "modifier_item_hurricane_pike_range") then return false end
+	if now < combat.engorge_cast_until or combat.engorge_cached or has_modifier_fragment(me, "engorge") then return false end
 	local blink = get_item(me, "item_blink")
 	if not can_item(me, blink) then return false end
 	local dist = dist_entities(me, target)
@@ -2886,7 +2986,7 @@ local function pick_grasp_unit(me, target, grasp, mode_override)
 		return valid_anchor(me) and me or nil
 	end
 
-	local units = NPCs.InRadius(Entity.GetAbsOrigin(me), my_range, Entity.GetTeamNum(me), Enum.TeamType.TEAM_FRIEND, false, true)
+	local units = NPCs.InRadius(Entity.GetAbsOrigin(me), my_range + 64, Entity.GetTeamNum(me), Enum.TeamType.TEAM_FRIEND, false, true)
 	local best, best_score
 	for i = 1, #units do
 		local u = units[i]
@@ -2994,24 +3094,38 @@ local function check_cosmic_phase(me, target, now)
 		return false
 	end
 	local aim = combat.cosmic_aim_pos
-	if not aim or not target or Entity.GetIndex(target) ~= combat.cosmic_aim_target then
-		return false
-	end
+	if not aim then return false end
 	local radius = math.max(100, special(cosmic, "impact_radius", 275) - 25)
 	local rem = math.max(0.05, combat.cosmic_phase_end - now)
-	local pred = predict_pos(target, rem) or Entity.GetAbsOrigin(target)
-	if not pred or dist_xy(pred.x, pred.y, aim.x, aim.y) > radius + 15 then
-		local player = Players.GetLocal()
-		if player then
-			Player.HoldPosition(player, me, false, false, false, "bex_cosmic_cancel")
+	local primary_ok = false
+	if target and Entity.IsAlive(target) and not Entity.IsDormant(target) and Entity.GetIndex(target) == combat.cosmic_aim_target then
+		local pred = predict_pos(target, rem) or Entity.GetAbsOrigin(target)
+		if pred and dist_xy(pred.x, pred.y, aim.x, aim.y) <= radius + 15 then
+			primary_ok = true
 		end
-		combat.cosmic_aim_pos = nil
-		combat.cosmic_aim_target = nil
-		combat.next_order = now + 0.06
-		log("cancel: bex_cosmic_horrors (escaped)")
-		return true
 	end
-	return false
+	if primary_ok then return false end
+
+	local others = enemies_in_radius(me, aim, radius + 180, true)
+	for i = 1, #others do
+		local e = others[i]
+		if Entity.IsAlive(e) and not Entity.IsDormant(e) and NPC.IsVisible(e) and not is_immune(e) then
+			local pe = predict_pos(e, rem) or Entity.GetAbsOrigin(e)
+			if pe and dist_xy(pe.x, pe.y, aim.x, aim.y) <= radius + 15 then
+				return false
+			end
+		end
+	end
+
+	local player = Players.GetLocal()
+	if player then
+		Player.HoldPosition(player, me, false, false, false, "bex_cosmic_cancel")
+	end
+	combat.cosmic_aim_pos = nil
+	combat.cosmic_aim_target = nil
+	combat.next_order = now + 0.06
+	log("cancel: bex_cosmic_horrors (escaped)")
+	return true
 end
 
 local function is_engorging(me, now)
@@ -3072,7 +3186,7 @@ local function find_pull_destination(me)
 	local best_ally, best_score
 	for i = 1, #allies do
 		local ally = allies[i]
-		if ally ~= me and Entity.IsAlive(ally) then
+		if ally ~= me and Entity.IsAlive(ally) and hp_percent(ally) >= 25 then
 			local d_self = dist_entities(me, ally)
 			local ally_pos = Entity.GetAbsOrigin(ally)
 			local d_base = dist_xy(ally_pos.x, ally_pos.y, fountain.x, fountain.y)
@@ -3241,14 +3355,24 @@ local function cast_spell_by_id(me, target, now, id, in_ult, engorging, pull_des
 
 	if id == "bex_shriek" then
 		local shriek = NPC.GetAbility(me, "bex_shriek")
-		if now >= combat.next_shriek_cast and can_ability(me, shriek) and not immune
+		if now >= combat.next_shriek_cast and can_ability(me, shriek)
 			and not Ability.IsChannelling(shriek) and not NPC.HasModifier(me, "modifier_bex_shriek") then
 			local beh = Ability.GetBehavior(shriek, false) or 0
 			local is_no_target = (beh & Enum.AbilityBehavior.DOTA_ABILITY_BEHAVIOR_NO_TARGET) ~= 0
 			if is_no_target or in_ult then
 				local rad = special(shriek, "radial_blast_radius", 550)
 				local reach = rad + (NPC.GetHullRadius(target) or 24)
-				if dist <= reach or #enemies_in_radius(me, my_pos, rad + 24, true) > 0 then
+				local hit_ok = not immune and dist <= reach
+				if not hit_ok then
+					local near_en = enemies_in_radius(me, my_pos, rad + 24, true)
+					for i = 1, #near_en do
+						if Entity.IsAlive(near_en[i]) and not is_immune(near_en[i]) then
+							hit_ok = true
+							break
+						end
+					end
+				end
+				if hit_ok then
 					if is_no_target then
 						Ability.CastNoTarget(shriek)
 					else
@@ -3565,9 +3689,8 @@ local function do_hit_and_run(me, target, now)
 	local nightmare_mod = NPC.GetModifier(target, "modifier_bane_nightmare")
 	if nightmare_mod and not Entity.IsSameTeam(me, Modifier.GetCaster(nightmare_mod) or me) then
 		local nm_rem = (Modifier.GetDieTime(nightmare_mod) or 0) - now
-		local bkb_mod = NPC.GetModifier(me, "modifier_black_king_bar_immune")
-		local bkb_rem = bkb_mod and ((Modifier.GetDieTime(bkb_mod) or 0) - now) or 0
-		if bkb_rem < nm_rem then
+		local imm_rem = state_remaining(me, { S.MODIFIER_STATE_DEBUFF_IMMUNE })
+		if imm_rem < nm_rem then
 			nightmare_block = true
 		end
 	end
@@ -3692,7 +3815,7 @@ local function control_units(me, target, now)
 			if uname == "npc_dota_bex_tendril" then
 				local uid = Entity.GetIndex(u)
 				local strike = NPC.GetAbility(u, "bex_tendril_strike")
-				if strike and now >= (combat.unit_cd[uid] or 0) and Ability.IsCastable(strike, 0) and dist_entities(u, target) <= 800 then
+				if strike and not is_immune(target) and now >= (combat.unit_cd[uid] or 0) and Ability.IsCastable(strike, 0) and dist_entities(u, target) <= 800 + (NPC.GetHullRadius(target) or 24) then
 					local aim = predict_pos(target, 0.36 + latency()) or target_pos
 					Ability.CastPosition(strike, aim)
 					combat.unit_cd[uid] = now + 0.5
