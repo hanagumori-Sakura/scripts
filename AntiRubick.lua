@@ -489,6 +489,8 @@ local localization = qLocalization.new({
 		ar_cover_none = "None",
 		ar_reset_hero = "Reset hero defaults",
 		ar_notify_fmt = "AntiRubick: %s -> %s",
+		ar_notify_on = "AntiRubick: ON",
+		ar_notify_off = "AntiRubick: OFF",
 	},
 	ru = {
 		ar_group_main = "Основное",
@@ -522,6 +524,8 @@ local localization = qLocalization.new({
 		ar_cover_none = "Нет",
 		ar_reset_hero = "Сбросить настройки героя",
 		ar_notify_fmt = "AntiRubick: %s -> %s",
+		ar_notify_on = "AntiRubick: ВКЛ",
+		ar_notify_off = "AntiRubick: ВЫКЛ",
 	},
 })
 
@@ -544,6 +548,7 @@ local state = {
 	pending = nil,
 	toggle_restore = nil,
 	notify_text = nil,
+	notify_color = nil,
 	notify_until = 0,
 	font = nil,
 	ui_updating = false,
@@ -957,6 +962,7 @@ local function clear_match()
 	state.pending = nil
 	state.toggle_restore = nil
 	state.notify_text = nil
+	state.notify_color = nil
 	state.notify_until = 0
 	state.ui_updating = true
 	ui.hero_label:Name(L("ar_hero_none"))
@@ -993,11 +999,19 @@ local function should_counter_rubick(hero, now)
 	return NPC.IsEntityInRange(hero, rubick, ui.rubick_range:Get())
 end
 
+local function show_status_notify(enabled, now)
+	if not ui.notify:Get() then return end
+	state.notify_text = enabled and L("ar_notify_on") or L("ar_notify_off")
+	state.notify_color = enabled and Color(110, 235, 145, 255) or Color(245, 110, 110, 255)
+	state.notify_until = now + K.NOTIFY_DURATION
+end
+
 local function show_notify(trigger_name, cover_name, now)
 	if not ui.notify:Get() then return end
 	local t_label = format_name(trigger_name, state.hero_name)
 	local c_label = format_name(cover_name, state.hero_name)
 	state.notify_text = string.format(L("ar_notify_fmt"), t_label, c_label)
+	state.notify_color = Color(235, 240, 255, 255)
 	state.notify_until = now + K.NOTIFY_DURATION
 end
 
@@ -1183,9 +1197,11 @@ local script = {}
 
 function script.OnUpdate()
 	if ui.key:IsPressed() and not Input.IsInputCaptured() then
-		ui.enable:Set(not ui.enable:Get())
+		local next_state = not ui.enable:Get()
+		ui.enable:Set(next_state)
 		refresh_disabled()
-		log("toggled via hotkey: " .. tostring(ui.enable:Get()))
+		show_status_notify(next_state, GameRules.GetGameTime())
+		log("toggled via hotkey: " .. tostring(next_state))
 	end
 
 	if not ui.enable:Get() then return end
@@ -1247,24 +1263,32 @@ function script.OnDraw()
 	end
 
 	local alpha = math.floor(math.min(1, remaining / 0.4) * 235)
+	local c = state.notify_color or Color(235, 240, 255, 255)
 	local screen = Render.ScreenSize()
 	local size = Render.TextSize(state.font, K.FONT_SIZE, state.notify_text)
-	local pad_x, pad_y = 12, 7
+	local pad_x, pad_y = 14, 7
+	local bar_w = 3
 	local x = (screen.x - size.x) * 0.5
 	local y = screen.y * 0.22
 
 	Render.FilledRect(
 		Vec2(x - pad_x, y - pad_y),
 		Vec2(x + size.x + pad_x, y + size.y + pad_y),
-		Color(18, 18, 24, math.floor(alpha * 0.85)),
+		Color(18, 18, 24, math.floor(alpha * 0.88)),
 		8
+	)
+	Render.FilledRect(
+		Vec2(x - pad_x, y - pad_y + 4),
+		Vec2(x - pad_x + bar_w, y + size.y + pad_y - 4),
+		Color(c.r, c.g, c.b, alpha),
+		2
 	)
 	Render.Text(
 		state.font,
 		K.FONT_SIZE,
 		state.notify_text,
-		Vec2(x, y),
-		Color(235, 240, 255, alpha)
+		Vec2(x + 2, y),
+		Color(c.r, c.g, c.b, alpha)
 	)
 end
 
