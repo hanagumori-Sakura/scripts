@@ -1,7 +1,14 @@
 --[[
-	 ~ AntiRubick
-	 ~ Automatically casts a configured cover ability after a trigger spell to counter Rubick's Spell Steal
-	 ~ author: Hanagumori
+     ~ AntiRubick
+     ~ automatically casts a configured cover ability after a trigger spell to counter Rubick's Spell Steal
+     ~ author: Hanagumori
+]]
+
+--[[
+     ~ qLocalization
+     ~ automatic localization wrapper for Lua menu interfaces
+
+     ~ author: qfun (qfun_g9s)
 ]]
 
 local qLocalization = (function()
