@@ -462,15 +462,6 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Dartboard",
 		bex_target_eff_ninja = "Ninja",
 		bex_target_ind_color = "Particle color",
-		bex_draw_search_radius = "Show search radius",
-		bex_search_radius_style = "Radius style",
-		bex_rad_style_dota = "Dota",
-		bex_rad_style_glow = "Solid Glow",
-		bex_rad_style_solid = "Solid",
-		bex_rad_style_dotted = "Dotted",
-		bex_rad_style_fade = "Fade",
-		bex_rad_style_pulse = "Pulse",
-		bex_tip_draw_search_radius = "Draws the target search radius circle\naround the cursor while holding combo",
 		bex_move_to_cursor = "Move to cursor",
 		bex_include_units = "Include units",
 		bex_unsafe_target = "Unsafe target selection",
@@ -508,8 +499,8 @@ local localization = qLocalization.new({
 		bex_ind_lmb_toggle = 'LMB on "ON/OFF"',
 		bex_ind_mmb_toggle = "MMB on Icon",
 
-		bex_ind_on = "On",
-		bex_ind_off = "Off",
+		bex_ind_on = "ON",
+		bex_ind_off = "OFF",
 
 		bex_grp_update = "Update",
 		bex_upd_version = "Current version: v%s",
@@ -667,15 +658,6 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Мишень",
 		bex_target_eff_ninja = "Ниндзя",
 		bex_target_ind_color = "Цвет партикла",
-		bex_draw_search_radius = "Показывать радиус поиска",
-		bex_search_radius_style = "Стиль радиуса",
-		bex_rad_style_dota = "Dota",
-		bex_rad_style_glow = "Свечение",
-		bex_rad_style_solid = "Сплошной",
-		bex_rad_style_dotted = "Пунктир",
-		bex_rad_style_fade = "Затухание",
-		bex_rad_style_pulse = "Пульс",
-		bex_tip_draw_search_radius = "Рисует круг радиуса поиска цели\nвокруг курсора при удержании комбо",
 		bex_move_to_cursor = "Перемещение к курсору",
 		bex_include_units = "Работает на",
 		bex_unsafe_target = "Небезопасный выбор",
@@ -713,8 +695,8 @@ local localization = qLocalization.new({
 		bex_ind_lmb_toggle = 'ЛКМ по "ВКЛ/ВЫКЛ"',
 		bex_ind_mmb_toggle = "СКМ по иконке",
 
-		bex_ind_on = "Вкл",
-		bex_ind_off = "Выкл",
+		bex_ind_on = "ВКЛ",
+		bex_ind_off = "ВЫКЛ",
 
 		bex_grp_update = "Обновление",
 		bex_upd_version = "Текущая версия: v%s",
@@ -1200,17 +1182,6 @@ do
 	}, 3)
 	ui.target_ind_effect:Icon("\u{f05b}")
 	ui.target_ind_color = g_target_ind:ColorPicker("bex_target_ind_color", Color(200, 108, 72, 255), "\u{f53f}")
-	ui.draw_search_radius = g_target_ind:Switch("bex_draw_search_radius", false, "\u{e105}")
-	ui.draw_search_radius:ToolTip("bex_tip_draw_search_radius")
-	ui.search_radius_style = g_target_ind:Combo("bex_search_radius_style", {
-		"bex_rad_style_dota",
-		"bex_rad_style_glow",
-		"bex_rad_style_solid",
-		"bex_rad_style_dotted",
-		"bex_rad_style_fade",
-		"bex_rad_style_pulse",
-	}, 0)
-	ui.search_radius_style:Icon("\u{e105}")
 	ui.move_to_cursor = target_grp:Switch("bex_move_to_cursor", true, "\u{f245}")
 	ui.move_to_cursor:ToolTip("bex_tip_move_to_cursor")
 	ui.include_units = target_grp:MultiSelect("bex_include_units", {
@@ -1324,7 +1295,6 @@ do
 		ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
-		ui.draw_search_radius, ui.search_radius_style,
 		ui.move_to_cursor, ui.include_units, ui.unsafe_target,
 		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.surround_enemy,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
@@ -1373,8 +1343,6 @@ local function refresh_disabled()
 	ui.target_ind_style:Disabled(not tind_on)
 	ui.target_ind_effect:Disabled(not tind_on)
 	ui.target_ind_color:Disabled(not tind_on)
-	ui.draw_search_radius:Disabled(not tind_on)
-	ui.search_radius_style:Disabled(not (tind_on and ui.draw_search_radius:Get()))
 
 	local bb_on = ui.bodyblock:Get()
 	ui.surround_enemy:Disabled(not bb_on)
@@ -1399,14 +1367,13 @@ ui.enabled:SetCallback(refresh_disabled, true)
 ui.items_extra:SetCallback(refresh_disabled)
 ui.refresher_enable:SetCallback(refresh_disabled)
 ui.target_indicator:SetCallback(refresh_disabled)
-ui.draw_search_radius:SetCallback(refresh_disabled)
 ui.bodyblock:SetCallback(refresh_disabled)
 ui.hit_and_run:SetCallback(refresh_disabled)
 ui.show_ability_ind:SetCallback(refresh_disabled)
 ui.show_item_ind:SetCallback(refresh_disabled)
 refresh_bind_name()
 
-local indicator_font = Render.LoadFont("Arial", Enum.FontCreate.FONTFLAG_ANTIALIAS, 700)
+local indicator_font = Render.LoadFont("MuseoSansEx", Enum.FontCreate.FONTFLAG_ANTIALIAS, 700)
 local text_size_cache = {}
 local hud_cache = { at = 0, w = 0, h = 0, abilities = {}, items = {}, neutral = nil }
 
@@ -1422,21 +1389,12 @@ local TARGET_MARK_PATHS = {
 	[4] = "particles/particle_get_target/particle_get_target_5.vpcf",
 	[5] = "particles/particle_get_target/particle_get_target_6.vpcf",
 }
-local RADIUS_PARTICLE_PATHS = {
-	[0] = "materials/ui_mouseactions/range_display.vpcf",
-	[1] = "materials/radius_particle/glow_solid.vpcf",
-	[2] = "materials/radius_particle/solid.vpcf",
-	[3] = "materials/radius_particle/dotted_finish.vpcf",
-	[4] = "materials/radius_particle/fade_finish.vpcf",
-	[5] = "particles/new_particle_radius/new_particle_radius_1.vpcf",
-}
 
 local state = {
 	hero = nil,
 	target = nil,
 	line_particle = nil,
 	mark_particle = nil,
-	radius_particle = nil,
 	pending_key = nil,
 }
 
@@ -1454,17 +1412,9 @@ local function destroy_mark_particle()
 	end
 end
 
-local function destroy_radius_particle()
-	if state.radius_particle then
-		Particle.Destroy(state.radius_particle.index)
-		state.radius_particle = nil
-	end
-end
-
 local function destroy_target_particle()
 	destroy_line_particle()
 	destroy_mark_particle()
-	destroy_radius_particle()
 end
 
 local function update_bind_island(visible)
@@ -1753,58 +1703,16 @@ local function update_mark_particle(target, color)
 	Particle.SetControlPoint(entry.index, 3, Vector(0, color.a, 0))
 end
 
-local function update_radius_particle(me, color)
-	if not ui.draw_search_radius:Get() then
-		destroy_radius_particle()
-		return
-	end
-	local style_idx = ui.search_radius_style:Get()
-	local path = RADIUS_PARTICLE_PATHS[style_idx]
-	if not path then
-		destroy_radius_particle()
-		return
-	end
-	local entry = state.radius_particle
-	if entry and entry.path ~= path then
-		destroy_radius_particle()
-		entry = nil
-	end
-	if not entry then
-		local index = Particle.Create(path, Enum.ParticleAttachment.PATTACH_WORLDORIGIN, me)
-		if not index or index == 0 then return end
-		entry = { index = index, path = path }
-		state.radius_particle = entry
-	end
-	local center = Input.GetWorldCursorPos() or Entity.GetAbsOrigin(me)
-	local radius = ui.search_radius:Get()
-	if style_idx == 4 then
-		radius = math.max(50, radius - 12)
-	end
-	Particle.SetControlPoint(entry.index, 0, center)
-	Particle.SetControlPoint(entry.index, 1, Vector(radius, 0, 0))
-	Particle.SetControlPoint(entry.index, 2, Vector(color.r, color.g, color.b))
-	if style_idx == 0 then
-		Particle.SetControlPoint(entry.index, 1, Vector(radius, 255, 0))
-		Particle.SetControlPoint(entry.index, 3, Vector(color.r, color.g, color.b))
-	else
-		Particle.SetControlPoint(entry.index, 3, Vector(0, color.a, 0))
-	end
-end
-
 local function update_target_particle(me, active_target)
 	if not ui.enabled:Get() or not ui.target_indicator:Get()
 		or not ui.combo_key:IsDown()
-		or not me or not Entity.IsAlive(me) then
+		or not me or not Entity.IsAlive(me)
+		or not active_target or not Entity.IsAlive(active_target)
+		or Entity.IsDormant(active_target) then
 		destroy_target_particle()
 		return
 	end
 	local color = ui.target_ind_color:Get()
-	update_radius_particle(me, color)
-	if not active_target or not Entity.IsAlive(active_target) or Entity.IsDormant(active_target) then
-		destroy_line_particle()
-		destroy_mark_particle()
-		return
-	end
 	local target_pos = Entity.GetAbsOrigin(active_target)
 	update_line_particle(me, target_pos, color)
 	update_mark_particle(active_target, color)
@@ -1907,42 +1815,23 @@ end
 local function draw_pill(right_x, top_y, enabled, on_txt, off_txt, font_sz, scale, theme)
 	local txt = enabled and on_txt or off_txt
 	local ts = cached_text_size(font_sz, txt)
-	local pad_x = math.max(4, math.floor(4.5 * scale + 0.5))
-	local pad_y = math.max(1, math.floor(1.5 * scale + 0.5))
+	local pad_x = math.max(3, math.floor(3.5 * scale + 0.5))
+	local pad_y = math.max(1, math.floor(1 * scale + 0.5))
 	local w = math.floor(ts.x + pad_x * 2 + 0.5)
 	local h = math.floor(ts.y + pad_y * 2 + 0.5)
 	local x = math.floor(right_x - w + 0.5)
 	local y = math.floor(top_y + 0.5)
-	local r = math.max(3, math.floor(3.5 * scale + 0.5))
+	local r = math.max(2, math.floor(2.5 * scale + 0.5))
 
-	local bg
-	local border
-	local tc
-	if enabled then
-		local p = theme.primary
-		local b = theme.bg
-		bg = Color(
-			math.floor(b.r * 0.84 + p.r * 0.16 + 0.5),
-			math.floor(b.g * 0.84 + p.g * 0.16 + 0.5),
-			math.floor(b.b * 0.84 + p.b * 0.16 + 0.5),
-			230
-		)
-		border = Color(p.r, p.g, p.b, 165)
-		tc = Color(p.r, p.g, p.b, 255)
-	else
-		local b = theme.bg
-		bg = Color(b.r, b.g, b.b, 215)
-		border = Color(210, 76, 76, 125)
-		tc = Color(224, 88, 88, 240)
-	end
+	local bg = Color(14, 16, 20, 225)
+	local tc = enabled and theme.active or theme.inactive
 
-	Render.FilledRect(Vec2(x, y + 1), Vec2(x + w, y + h + 1), Color(0, 0, 0, 95), r)
 	Render.FilledRect(Vec2(x, y), Vec2(x + w, y + h), bg, r)
-	Render.Rect(Vec2(x, y), Vec2(x + w, y + h), border, r, Enum.DrawFlags.None, 1)
+	Render.Rect(Vec2(x, y), Vec2(x + w, y + h), Color(0, 0, 0, 175), r, Enum.DrawFlags.None, 1)
 
 	local tx = x + (w - ts.x) * 0.5
 	local ty = y + (h - ts.y) * 0.5
-	Render.Text(indicator_font, font_sz, txt, Vec2(tx, ty + 1), Color(0, 0, 0, 140))
+	Render.Text(indicator_font, font_sz, txt, Vec2(tx, ty + 1), Color(0, 0, 0, 190))
 	Render.Text(indicator_font, font_sz, txt, Vec2(tx, ty), tc)
 
 	return { x = x, y = y, w = w, h = h }
@@ -2026,10 +1915,10 @@ local function draw_indicators(me)
 	local cx = screen.x * 0.5
 	local on_txt = L("bex_ind_on")
 	local off_txt = L("bex_ind_off")
-	local font_sz = math.max(9, math.floor(10 * s + 0.5))
+	local font_sz = math.max(9, math.floor(11 * s + 0.5))
 	local theme = {
-		primary = Menu.Style("primary") or Color(216, 152, 152, 255),
-		bg = Menu.Style("popup_background") or Menu.Style("main_background") or Color(16, 16, 20, 235),
+		active = Menu.Style("indication_active") or Menu.Style("primary") or Color(111, 214, 111, 255),
+		inactive = Menu.Style("indication_inactive") or Color(232, 98, 90, 255),
 	}
 
 	if show_ab then
