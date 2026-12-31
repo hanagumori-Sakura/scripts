@@ -374,13 +374,11 @@ local localization = qLocalization.new({
 		bex_combo_key = "Combo Key",
 		bex_bind_name = "Bex",
 		bex_abilities = "Abilities",
-		bex_grp_spells = "Abilities (Normal)",
-		bex_grp_ult = "Ultimate (Howling Mass)",
+		bex_order_normal = "Outside ultimate",
+		bex_order_ult = "During ultimate",
 		bex_ult_spell_order = "Spell order",
 		bex_cosmic_predict = "Predict Cosmic Horrors",
-		bex_ult_cosmic_predict = "Predict Cosmic Horrors",
 		bex_grasp_target = "Eldritch Grasp target",
-		bex_ult_grasp_target = "Eldritch Grasp target",
 		bex_grasp_nearest_unit = "Nearest unit",
 		bex_grasp_self = "Self",
 		bex_grasp_nearest_ally = "Nearest ally",
@@ -389,12 +387,13 @@ local localization = qLocalization.new({
 		bex_shriek_stop = "Auto stop Shriek",
 		bex_shriek_stop_tip = "Stops Shriek when the target is lost or dead",
 		bex_tendril_enemies = "Tendril min enemies",
-		bex_ult_tendril_enemies = "Tendril min enemies",
 		bex_ult_enemies = "Howling Mass min enemies",
 		bex_ult_hp = "Howling Mass below HP",
 		bex_engorge_enemies = "Engorge min enemies",
 
-		bex_grp_items = "Items Usage",
+		bex_grp_items = "Items Settings",
+		bex_lbl_usage = "Items Usage",
+		bex_gear_usage = "Items Usage",
 		bex_items_important = "Important Items",
 		bex_items_semi = "Semi-Important Items",
 		bex_items_other = "Other Items",
@@ -405,9 +404,8 @@ local localization = qLocalization.new({
 		bex_hurricane_push = "Push enemy",
 		bex_hurricane_chase = "Chase target",
 
-		bex_grp_team = "Team Items",
-		bex_lbl_team_auras = "Aura & AoE Items",
-		bex_gear_team_auras = "Aura & AoE Items",
+		bex_lbl_team = "Team Items",
+		bex_gear_team = "Team Items",
 		bex_team_pipe = "Pipe of Insight (allies)",
 		bex_team_crimson = "Crimson Guard (allies)",
 		bex_team_greaves = "Mek / Greaves (allies)",
@@ -418,9 +416,8 @@ local localization = qLocalization.new({
 		bex_team_lotus = "Lotus Orb (ally save)",
 		bex_team_locket_hp = "Holy Locket / Wand (HP)",
 
-		bex_grp_item_cond = "Items Conditions",
-		bex_lbl_hp_items = "HP / Mana Thresholds",
-		bex_gear_hp_items = "HP / Mana Thresholds",
+		bex_lbl_cond = "Items Conditions",
+		bex_gear_cond = "Items Conditions",
 		bex_attack_invis = "Only Attack when Active",
 		bex_smart_nullifier = "Smart use",
 		bex_brick_mode = "Brick Mode",
@@ -431,8 +428,6 @@ local localization = qLocalization.new({
 		bex_satanic_hp = "If HP lower than",
 		bex_bloodstone_hp = "If HP lower than",
 		bex_soul_ring_hp = "If HP bigger than",
-
-		bex_grp_special_items = "Linken & Refresher",
 		bex_refresher_enable = "Use Refresher",
 		bex_gear_refresher = "Refresher Conditions",
 		bex_refresher_spells = "Spells on CD",
@@ -441,6 +436,8 @@ local localization = qLocalization.new({
 		bex_refresher_min_mana = "Min mana",
 		bex_tip_refresher = "Uses Refresher when all enabled learned spells are on cooldown",
 
+		bex_lbl_linken = "Linken Breaker",
+		bex_gear_linken = "Linken Breaker",
 		bex_break_lotus = "Include Mirror Shield",
 		bex_linken = "Breaker Priority",
 
@@ -499,6 +496,8 @@ local localization = qLocalization.new({
 		bex_grp_ind = "Abilities & Items Indicator",
 		bex_show_ability_ind = "Abilities indicator",
 		bex_show_item_ind = "Items indicator",
+		bex_lbl_hotkeys = "Toggle hotkeys",
+		bex_gear_hotkeys = "Toggle hotkeys",
 		bex_ind_lmb_toggle = "LMB for ON/OFF",
 		bex_ind_mmb_toggle = "Mouse wheel on icon",
 
@@ -506,7 +505,6 @@ local localization = qLocalization.new({
 		bex_ind_off = "Off",
 
 		bex_grp_update = "Update",
-		bex_grp_update_actions = "Actions",
 		bex_upd_version = "Current version: v%s",
 		bex_upd_auto_check = "Auto-check on load",
 		bex_upd_check = "Check for updates",
@@ -521,6 +519,10 @@ local localization = qLocalization.new({
 		bex_upd_write_err = "Status: failed to write Bex.lua",
 		bex_upd_panel_close = "Close",
 		bex_upd_panel_sub = "Changelog",
+		bex_grp_info = "Script Info",
+		bex_info_hero = "Hero: Bex (ID 150)",
+		bex_info_author = "Author: Hanagumori",
+		bex_info_source = "Source: GitHub",
 
 		bex_tip_reflect = "Keeps running combo against Blade Mail\nand other damage return effects",
 		bex_tip_cosmic_predict = "Leads Cosmic Horrors using projectile\ntravel time (0.75s) and target velocity",
@@ -570,13 +572,11 @@ local localization = qLocalization.new({
 		bex_combo_key = "Клавиша комбо",
 		bex_bind_name = "Bex",
 		bex_abilities = "Способности",
-		bex_grp_spells = "Способности (вне ульты)",
-		bex_grp_ult = "Ульта (Howling Mass)",
+		bex_order_normal = "Вне ульты",
+		bex_order_ult = "Во время ульты",
 		bex_ult_spell_order = "Порядок способностей",
 		bex_cosmic_predict = "Предикт Cosmic Horrors",
-		bex_ult_cosmic_predict = "Предикт Cosmic Horrors",
 		bex_grasp_target = "Цель Eldritch Grasp",
-		bex_ult_grasp_target = "Цель Eldritch Grasp",
 		bex_grasp_nearest_unit = "Ближайший юнит",
 		bex_grasp_self = "На себя",
 		bex_grasp_nearest_ally = "Ближайший союзник",
@@ -585,12 +585,13 @@ local localization = qLocalization.new({
 		bex_shriek_stop = "Автостоп Shriek",
 		bex_shriek_stop_tip = "Останавливает Shriek при потере или смерти цели",
 		bex_tendril_enemies = "Tendril мин. врагов",
-		bex_ult_tendril_enemies = "Tendril мин. врагов",
 		bex_ult_enemies = "Howling Mass мин. врагов",
 		bex_ult_hp = "Howling Mass ниже HP",
 		bex_engorge_enemies = "Engorge мин. врагов",
 
-		bex_grp_items = "Использование предметов",
+		bex_grp_items = "Настройки предметов",
+		bex_lbl_usage = "Использование предметов",
+		bex_gear_usage = "Использование предметов",
 		bex_items_important = "Важные предметы",
 		bex_items_semi = "Полу-важные предметы",
 		bex_items_other = "Другие предметы",
@@ -601,9 +602,8 @@ local localization = qLocalization.new({
 		bex_hurricane_push = "Оттолкнуть врага",
 		bex_hurricane_chase = "Догнать цель",
 
-		bex_grp_team = "Командные предметы",
-		bex_lbl_team_auras = "Ауры и AoE-предметы",
-		bex_gear_team_auras = "Ауры и AoE-предметы",
+		bex_lbl_team = "Командные предметы",
+		bex_gear_team = "Командные предметы",
 		bex_team_pipe = "Pipe of Insight (союзники)",
 		bex_team_crimson = "Crimson Guard (союзники)",
 		bex_team_greaves = "Mek / Greaves (союзники)",
@@ -614,9 +614,8 @@ local localization = qLocalization.new({
 		bex_team_lotus = "Lotus Orb (сейв союзника)",
 		bex_team_locket_hp = "Holy Locket / Wand (HP)",
 
-		bex_grp_item_cond = "Условия предметов",
-		bex_lbl_hp_items = "Пороги HP и маны",
-		bex_gear_hp_items = "Пороги HP и маны",
+		bex_lbl_cond = "Условия предметов",
+		bex_gear_cond = "Условия предметов",
 		bex_attack_invis = "Атаковать только при включенном",
 		bex_smart_nullifier = "Умное использование",
 		bex_brick_mode = "Режим Brick",
@@ -627,8 +626,6 @@ local localization = qLocalization.new({
 		bex_satanic_hp = "Если HP меньше чем",
 		bex_bloodstone_hp = "Если HP меньше чем",
 		bex_soul_ring_hp = "Если HP больше чем",
-
-		bex_grp_special_items = "Linken и Refresher",
 		bex_refresher_enable = "Использовать Refresher",
 		bex_gear_refresher = "Условия Refresher",
 		bex_refresher_spells = "Скиллы в КД",
@@ -637,6 +634,8 @@ local localization = qLocalization.new({
 		bex_refresher_min_mana = "Мин. мана",
 		bex_tip_refresher = "Жмёт Refresher, когда все отмеченные изученные скиллы находятся в КД",
 
+		bex_lbl_linken = "Сбитие Linken",
+		bex_gear_linken = "Сбитие Linken",
 		bex_break_lotus = "Учитывать Mirror Shield",
 		bex_linken = "Приоритет сбития",
 
@@ -670,7 +669,7 @@ local localization = qLocalization.new({
 
 		bex_grp_units = "Контроллер юнитов",
 		bex_units_in_combo = "Юниты в комбо",
-		bex_gear_units_range = "Юниты в комбо",
+		bex_gear_units_range = "Радиус поиска юнитов",
 		bex_units_search_range = "Радиус поиска",
 		bex_unit_abilities = "Способности",
 		bex_bodyblock = "Блок врагов в комбо",
@@ -695,6 +694,8 @@ local localization = qLocalization.new({
 		bex_grp_ind = "Индикаторы способностей и предметов",
 		bex_show_ability_ind = "Индикатор способностей",
 		bex_show_item_ind = "Индикатор предметов",
+		bex_lbl_hotkeys = "Горячие клавиши",
+		bex_gear_hotkeys = "Горячие клавиши",
 		bex_ind_lmb_toggle = 'ЛКМ для "ВКЛ/ВЫКЛ"',
 		bex_ind_mmb_toggle = "Колесом мыши по иконке",
 
@@ -702,7 +703,6 @@ local localization = qLocalization.new({
 		bex_ind_off = "Выкл",
 
 		bex_grp_update = "Обновление",
-		bex_grp_update_actions = "Действия",
 		bex_upd_version = "Текущая версия: v%s",
 		bex_upd_auto_check = "Автопроверка при загрузке",
 		bex_upd_check = "Проверить обновления",
@@ -717,6 +717,10 @@ local localization = qLocalization.new({
 		bex_upd_write_err = "Статус: не удалось перезаписать Bex.lua",
 		bex_upd_panel_close = "Закрыть",
 		bex_upd_panel_sub = "Что нового",
+		bex_grp_info = "О скрипте",
+		bex_info_hero = "Герой: Bex (ID 150)",
+		bex_info_author = "Автор: Hanagumori",
+		bex_info_source = "Источник: GitHub",
 
 		bex_tip_reflect = "Не останавливает комбо против Blade Mail\nи других эффектов возврата урона",
 		bex_tip_cosmic_predict = "Бросает Cosmic Horrors на упреждение\nс учётом полёта (0.75 с) и скорости цели",
@@ -934,15 +938,12 @@ do
 	hero_tab:LinkHero(Engine.GetHeroIDByName(HERO_NAME) or HERO_ID, Enum.Attributes.DOTA_ATTRIBUTE_INTELLECT)
 
 	local main_tab = hero_tab:Create(L("bex_tab_main"))
+	main_tab:Icon("\u{f013}")
 	local left = main_tab:Create("bex_grp_hero", Enum.GroupSide.Left)
-	local spells_grp = main_tab:Create("bex_grp_spells", Enum.GroupSide.Left)
-	local ult_grp = main_tab:Create("bex_grp_ult", Enum.GroupSide.Left)
-	local items_grp = main_tab:Create("bex_grp_items", Enum.GroupSide.Right)
-	local team_grp = main_tab:Create("bex_grp_team", Enum.GroupSide.Right)
-	local cond_grp = main_tab:Create("bex_grp_item_cond", Enum.GroupSide.Right)
-	local special_grp = main_tab:Create("bex_grp_special_items", Enum.GroupSide.Right)
+	local right = main_tab:Create("bex_grp_items", Enum.GroupSide.Right)
 
 	local extra_tab = hero_tab:Create(L("bex_tab_extra"))
+	extra_tab:Icon("\u{f1de}")
 	local target_grp = extra_tab:Create("bex_grp_target", Enum.GroupSide.Left)
 	local units_grp = extra_tab:Create("bex_grp_units", Enum.GroupSide.Left)
 	local hnr_grp = extra_tab:Create("bex_grp_hnr", Enum.GroupSide.Right)
@@ -968,10 +969,13 @@ do
 	ui.abilities:DragAllowed(true)
 	ui.abilities:ToolTip("bex_tip_order_normal")
 
-	ui.cosmic_predict = spells_grp:Switch("bex_cosmic_predict", true, "\u{f05b}")
+	local lbl_normal = left:Label("bex_order_normal", "\u{f890}")
+	local g_normal = lbl_normal:Gear("bex_order_normal", "\u{f0c9}", false)
+
+	ui.cosmic_predict = g_normal:Switch("bex_cosmic_predict", true, "\u{f05b}")
 	ui.cosmic_predict:ToolTip("bex_tip_cosmic_predict")
 	ui.cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
-	ui.grasp_target = spells_grp:Combo("bex_grasp_target", {
+	ui.grasp_target = g_normal:Combo("bex_grasp_target", {
 		"bex_grasp_nearest_unit",
 		"bex_grasp_self",
 		"bex_grasp_nearest_ally",
@@ -979,23 +983,26 @@ do
 	}, 0)
 	ui.grasp_target:ToolTip("bex_tip_grasp_target")
 	ui.grasp_target:Image(ability_icon("bex_eldritch_grasp"))
-	ui.shriek_turn = spells_grp:Switch("bex_shriek_turn", true, "\u{f01e}")
+	ui.shriek_turn = g_normal:Switch("bex_shriek_turn", true, "\u{f01e}")
 	ui.shriek_turn:ToolTip("bex_tip_shriek_turn")
 	ui.shriek_turn:Image(ability_icon("bex_shriek"))
-	ui.shriek_stop = spells_grp:Switch("bex_shriek_stop", false, "\u{f28d}")
+	ui.shriek_stop = g_normal:Switch("bex_shriek_stop", false, "\u{f28d}")
 	ui.shriek_stop:ToolTip("bex_shriek_stop_tip")
 	ui.shriek_stop:Image(ability_icon("bex_shriek"))
-	ui.tendril_enemies = spells_grp:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
+	ui.tendril_enemies = g_normal:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
 	ui.tendril_enemies:ToolTip("bex_tip_tendril_enemies")
 	ui.tendril_enemies:Image(ability_icon("bex_tendril"))
-	ui.ult_enemies = spells_grp:Slider("bex_ult_enemies", 1, 5, 2, "%d")
+	ui.ult_enemies = g_normal:Slider("bex_ult_enemies", 1, 5, 2, "%d")
 	ui.ult_enemies:ToolTip("bex_tip_ult_enemies")
 	ui.ult_enemies:Image(ability_icon("bex_howling_mass"))
-	ui.ult_hp = spells_grp:Slider("bex_ult_hp", 10, 100, 85, "%d%%")
+	ui.ult_hp = g_normal:Slider("bex_ult_hp", 10, 100, 85, "%d%%")
 	ui.ult_hp:ToolTip("bex_tip_ult_hp")
 	ui.ult_hp:Image(ability_icon("bex_howling_mass"))
 
-	ui.order_ult = ult_grp:MultiSelect("bex_ult_spell_order", {
+	local lbl_ult = left:Label("bex_order_ult", "\u{f890}")
+	lbl_ult:Image(ability_icon("bex_howling_mass"))
+	local g_ult = lbl_ult:Gear("bex_order_ult", "\u{f0c9}", false)
+	ui.order_ult = g_ult:MultiSelect("bex_ult_spell_order", {
 		{ "bex_engorge", ability_icon("bex_engorge"), true },
 		{ "bex_tendril", ability_icon("bex_tendril"), true },
 		{ "bex_eldritch_grasp", ability_icon("bex_eldritch_grasp"), true },
@@ -1006,13 +1013,13 @@ do
 	ui.order_ult:Icon("\u{f890}")
 	ui.order_ult:DragAllowed(true)
 
-	ui.engorge_enemies = ult_grp:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
+	ui.engorge_enemies = g_ult:Slider("bex_engorge_enemies", 1, 5, 1, "%d")
 	ui.engorge_enemies:ToolTip("bex_tip_engorge_enemies")
 	ui.engorge_enemies:Image(ability_icon("bex_engorge"))
-	ui.ult_cosmic_predict = ult_grp:Switch("bex_ult_cosmic_predict", true, "\u{f05b}")
+	ui.ult_cosmic_predict = g_ult:Switch("bex_cosmic_predict", true, "\u{f05b}")
 	ui.ult_cosmic_predict:ToolTip("bex_tip_cosmic_predict")
 	ui.ult_cosmic_predict:Image(ability_icon("bex_cosmic_horrors"))
-	ui.ult_grasp_target = ult_grp:Combo("bex_ult_grasp_target", {
+	ui.ult_grasp_target = g_ult:Combo("bex_grasp_target", {
 		"bex_grasp_nearest_unit",
 		"bex_grasp_self",
 		"bex_grasp_nearest_ally",
@@ -1020,21 +1027,23 @@ do
 	}, 0)
 	ui.ult_grasp_target:ToolTip("bex_tip_grasp_target")
 	ui.ult_grasp_target:Image(ability_icon("bex_eldritch_grasp"))
-	ui.ult_tendril_enemies = ult_grp:Slider("bex_ult_tendril_enemies", 1, 5, 1, "%d")
+	ui.ult_tendril_enemies = g_ult:Slider("bex_tendril_enemies", 1, 5, 1, "%d")
 	ui.ult_tendril_enemies:ToolTip("bex_tip_tendril_enemies")
 	ui.ult_tendril_enemies:Image(ability_icon("bex_tendril"))
 
-	ui.items_important = items_grp:MultiSelect("bex_items_important", item_rows(DEFAULT_ITEMS.important, DEFAULT_OFF), true)
-	ui.items_semi = items_grp:MultiSelect("bex_items_semi", item_rows(DEFAULT_ITEMS.semi, DEFAULT_OFF), true)
-	ui.items_other = items_grp:MultiSelect("bex_items_other", item_rows(DEFAULT_ITEMS.other, DEFAULT_OFF), true)
-	ui.items_extra = items_grp:MultiSelect("bex_items_extra", item_rows(DEFAULT_ITEMS.extra, DEFAULT_OFF), true)
-	ui.items_neutral = items_grp:MultiSelect("bex_items_neutral", item_rows(DEFAULT_ITEMS.neutral, DEFAULT_OFF), true)
-	ui.distance_from_target = items_grp:Slider("bex_distance_from_target", -100, 100, 1, function()
+	local lbl_usage = right:Label("bex_lbl_usage", "\u{e196}")
+	local g_usage = lbl_usage:Gear("bex_gear_usage", "\u{f0c9}", false)
+	ui.items_important = g_usage:MultiSelect("bex_items_important", item_rows(DEFAULT_ITEMS.important, DEFAULT_OFF), true)
+	ui.items_semi = g_usage:MultiSelect("bex_items_semi", item_rows(DEFAULT_ITEMS.semi, DEFAULT_OFF), true)
+	ui.items_other = g_usage:MultiSelect("bex_items_other", item_rows(DEFAULT_ITEMS.other, DEFAULT_OFF), true)
+	ui.items_extra = g_usage:MultiSelect("bex_items_extra", item_rows(DEFAULT_ITEMS.extra, DEFAULT_OFF), true)
+	ui.items_neutral = g_usage:MultiSelect("bex_items_neutral", item_rows(DEFAULT_ITEMS.neutral, DEFAULT_OFF), true)
+	ui.distance_from_target = g_usage:Slider("bex_distance_from_target", -100, 100, 1, function()
 		return localization.GetLanguage() == "ru" and "АТК %d%%" or "ATK %d%%"
 	end)
 	ui.distance_from_target:ToolTip("bex_tip_distance")
 	ui.distance_from_target:Image(item_icon("item_blink"))
-	ui.hurricane_mode = items_grp:Combo("bex_hurricane_mode", {
+	ui.hurricane_mode = g_usage:Combo("bex_hurricane_mode", {
 		"bex_hurricane_push",
 		"bex_hurricane_chase",
 	}, 0)
@@ -1052,10 +1061,22 @@ do
 	register_owner(ui.items_extra, DEFAULT_ITEMS.extra)
 	register_owner(ui.items_neutral, DEFAULT_ITEMS.neutral)
 
-	ui.team_glimmer_hp = team_grp:Slider("bex_team_glimmer_hp", 0, 100, 40, "%d%%")
-	ui.team_solar_hp = team_grp:Slider("bex_team_solar_hp", 0, 100, 55, "%d%%")
-	ui.team_lotus = team_grp:Switch("bex_team_lotus", true, "\u{f0e2}")
-	ui.team_locket_hp = team_grp:Slider("bex_team_locket_hp", 0, 100, 45, "%d%%")
+	local lbl_team = right:Label("bex_lbl_team", "\u{e05c}")
+	local g_team = lbl_team:Gear("bex_gear_team", "\u{f0c9}", false)
+	ui.team_pipe = g_team:Slider("bex_team_pipe", 1, 5, 2, "%d")
+	ui.team_crimson = g_team:Slider("bex_team_crimson", 1, 5, 2, "%d")
+	ui.team_greaves = g_team:Slider("bex_team_greaves", 1, 5, 2, "%d")
+	ui.team_bearing = g_team:Slider("bex_team_bearing", 1, 5, 2, "%d")
+	ui.team_shivas = g_team:Slider("bex_team_shivas", 1, 5, 2, "%d")
+	ui.team_glimmer_hp = g_team:Slider("bex_team_glimmer_hp", 0, 100, 40, "%d%%")
+	ui.team_solar_hp = g_team:Slider("bex_team_solar_hp", 0, 100, 55, "%d%%")
+	ui.team_lotus = g_team:Switch("bex_team_lotus", true, "\u{f0e2}")
+	ui.team_locket_hp = g_team:Slider("bex_team_locket_hp", 0, 100, 45, "%d%%")
+	ui.team_pipe:Image(item_icon("item_pipe"))
+	ui.team_crimson:Image(item_icon("item_crimson_guard"))
+	ui.team_greaves:Image(item_icon("item_guardian_greaves"))
+	ui.team_bearing:Image(item_icon("item_boots_of_bearing"))
+	ui.team_shivas:Image(item_icon("item_shivas_guard"))
 	ui.team_glimmer_hp:Image(item_icon("item_glimmer_cape"))
 	ui.team_glimmer_hp:ToolTip("bex_tip_team_glimmer")
 	ui.team_solar_hp:Image(item_icon("item_solar_crest"))
@@ -1065,30 +1086,9 @@ do
 	ui.team_locket_hp:Image(item_icon("item_holy_locket"))
 	ui.team_locket_hp:ToolTip("bex_tip_team_locket")
 
-	local lbl_team_auras = team_grp:Label("bex_lbl_team_auras", "\u{e05c}")
-	local g_team_auras = lbl_team_auras:Gear("bex_gear_team_auras")
-	ui.team_pipe = g_team_auras:Slider("bex_team_pipe", 1, 5, 2, "%d")
-	ui.team_crimson = g_team_auras:Slider("bex_team_crimson", 1, 5, 2, "%d")
-	ui.team_greaves = g_team_auras:Slider("bex_team_greaves", 1, 5, 2, "%d")
-	ui.team_bearing = g_team_auras:Slider("bex_team_bearing", 1, 5, 2, "%d")
-	ui.team_shivas = g_team_auras:Slider("bex_team_shivas", 1, 5, 2, "%d")
-	ui.team_pipe:Image(item_icon("item_pipe"))
-	ui.team_crimson:Image(item_icon("item_crimson_guard"))
-	ui.team_greaves:Image(item_icon("item_guardian_greaves"))
-	ui.team_bearing:Image(item_icon("item_boots_of_bearing"))
-	ui.team_shivas:Image(item_icon("item_shivas_guard"))
-
-	ui.smart_nullifier = cond_grp:Switch("bex_smart_nullifier", true, "\u{f00c}")
-	ui.smart_nullifier:ToolTip("bex_tip_smart_nullifier")
-	ui.smart_nullifier:Image(item_icon("item_nullifier"))
-	ui.brick_mode = cond_grp:Combo("bex_brick_mode", {
-		"bex_brick_always",
-		"bex_brick_wait",
-		"bex_brick_active",
-	}, 1)
-	ui.brick_mode:ToolTip("bex_tip_brick_mode")
-	ui.brick_mode:Image(item_icon("item_brick"))
-	ui.attack_invis = cond_grp:MultiSelect("bex_attack_invis", {
+	local lbl_cond = right:Label("bex_lbl_cond", "\u{f1de}")
+	local g_cond = lbl_cond:Gear("bex_gear_cond", "\u{f0c9}", false)
+	ui.attack_invis = g_cond:MultiSelect("bex_attack_invis", {
 		{ "modifier_item_silver_edge_windwalk", item_icon("item_silver_edge"), true },
 		{ "modifier_item_invisibility_edge_windwalk", item_icon("item_invis_sword"), false },
 		{ "modifier_bounty_hunter_wind_walk", ability_icon("bounty_hunter_wind_walk"), true },
@@ -1096,31 +1096,39 @@ do
 	}, true)
 	ui.attack_invis:ToolTip("bex_tip_attack_invis")
 	ui.attack_invis:Icon("\u{f254}")
-	ui.use_in_stun = cond_grp:MultiSelect("bex_use_in_stun", {
+	ui.smart_nullifier = g_cond:Switch("bex_smart_nullifier", true, "\u{f00c}")
+	ui.smart_nullifier:ToolTip("bex_tip_smart_nullifier")
+	ui.smart_nullifier:Image(item_icon("item_nullifier"))
+	ui.brick_mode = g_cond:Combo("bex_brick_mode", {
+		"bex_brick_always",
+		"bex_brick_wait",
+		"bex_brick_active",
+	}, 1)
+	ui.brick_mode:ToolTip("bex_tip_brick_mode")
+	ui.brick_mode:Image(item_icon("item_brick"))
+	ui.use_in_stun = g_cond:MultiSelect("bex_use_in_stun", {
 		{ "item_bloodthorn", item_icon("item_bloodthorn"), true },
 		{ "item_orchid", item_icon("item_orchid"), false },
 	}, false)
 	ui.use_in_stun:ToolTip("bex_tip_use_in_stun")
 	ui.use_in_stun:Icon("\u{e3a5}")
-
-	local lbl_hp_items = cond_grp:Label("bex_lbl_hp_items", "\u{f21e}")
-	local g_hp_items = lbl_hp_items:Gear("bex_gear_hp_items")
-	ui.satanic_hp = g_hp_items:Slider("bex_satanic_hp", 1, 100, 25, "%d%%")
+	ui.satanic_hp = g_cond:Slider("bex_satanic_hp", 1, 100, 25, "%d%%")
 	ui.satanic_hp:Image(item_icon("item_satanic"))
-	ui.bloodstone_hp = g_hp_items:Slider("bex_bloodstone_hp", 1, 100, 25, "%d%%")
+	ui.bloodstone_hp = g_cond:Slider("bex_bloodstone_hp", 1, 100, 25, "%d%%")
 	ui.bloodstone_hp:Image(item_icon("item_bloodstone"))
-	ui.soul_ring_hp = g_hp_items:Slider("bex_soul_ring_hp", 1, 100, 30, "%d%%")
+	ui.soul_ring_hp = g_cond:Slider("bex_soul_ring_hp", 1, 100, 30, "%d%%")
 	ui.soul_ring_hp:Image(item_icon("item_soul_ring"))
 
-	ui.break_lotus = special_grp:Switch("bex_break_lotus", true, "\u{f0e2}")
-	ui.break_lotus:Image(item_icon("item_sphere"))
+	local lbl_linken = right:Label("bex_lbl_linken", "\u{f09c}")
+	lbl_linken:Image(item_icon("item_sphere"))
+	local g_linken = lbl_linken:Gear("bex_gear_linken", "\u{f0c9}", false)
+	ui.break_lotus = g_linken:Switch("bex_break_lotus", true, "\u{f0e2}")
 	ui.break_lotus:ToolTip("bex_tip_break_lotus")
-	ui.linken = special_grp:MultiSelect("bex_linken", item_rows(DEFAULT_ITEMS.breakers, DEFAULT_BREAKER_OFF), true)
-	ui.linken:Image(item_icon("item_sphere"))
+	ui.linken = g_linken:MultiSelect("bex_linken", item_rows(DEFAULT_ITEMS.breakers, DEFAULT_BREAKER_OFF), true)
 	ui.linken:ToolTip("bex_tip_linken")
 	ui.linken:DragAllowed(true)
 
-	ui.refresher_enable = special_grp:Switch("bex_refresher_enable", false)
+	ui.refresher_enable = right:Switch("bex_refresher_enable", false)
 	ui.refresher_enable:Image(item_icon("item_refresher"))
 	ui.refresher_enable:ToolTip("bex_tip_refresher")
 	local g_refresher = ui.refresher_enable:Gear("bex_gear_refresher")
@@ -1237,49 +1245,58 @@ do
 	ui.show_ability_ind:ToolTip("bex_tip_ability_ind")
 	ui.show_item_ind = ind_grp:Switch("bex_show_item_ind", true, "\u{f71c}")
 	ui.show_item_ind:ToolTip("bex_tip_item_ind")
-	ui.ind_lmb_toggle = ind_grp:Switch("bex_ind_lmb_toggle", true, "\u{f205}")
-	ui.ind_mmb_toggle = ind_grp:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
+	local lbl_hotkeys = ind_grp:Label("bex_lbl_hotkeys", "\u{e1c1}")
+	local g_hotkeys = lbl_hotkeys:Gear("bex_gear_hotkeys", "\u{f0c9}", false)
+	ui.ind_lmb_toggle = g_hotkeys:Switch("bex_ind_lmb_toggle", true, "\u{f205}")
+	ui.ind_mmb_toggle = g_hotkeys:Switch("bex_ind_mmb_toggle", true, "\u{f245}")
 
 	local update_tab = hero_tab:Create(L("bex_tab_update"))
+	update_tab:Icon("\u{f021}")
 	local upd_grp = update_tab:Create("bex_grp_update", Enum.GroupSide.Left)
-	local upd_actions_grp = update_tab:Create("bex_grp_update_actions", Enum.GroupSide.Right)
+	local info_grp = update_tab:Create("bex_grp_info", Enum.GroupSide.Right)
 	ui.update_tab = update_tab
 	ui.upd_version_lbl = upd_grp:Label("bex_upd_version", "\u{f05a}")
 	ui.upd_version_lbl:ForceLocalization(string.format(L("bex_upd_version"), SCRIPT_VERSION))
 	ui.upd_status_lbl = upd_grp:Label("bex_upd_idle", "\u{f021}")
 	ui.upd_auto_check = upd_grp:Switch("bex_upd_auto_check", true, "\u{f021}")
-	ui.upd_check_btn = upd_actions_grp:Button("bex_upd_check", function()
+	ui.upd_check_btn = upd_grp:Button("bex_upd_check", function()
 		if ui._on_check_update then ui._on_check_update() end
 	end)
-	ui.upd_apply_btn = upd_actions_grp:Button("bex_upd_apply", function()
+	ui.upd_apply_btn = upd_grp:Button("bex_upd_apply", function()
 		if ui._on_apply_update then ui._on_apply_update() end
 	end)
 	ui.upd_apply_btn:Disabled(true)
-	ui.upd_whats_new_btn = upd_actions_grp:Button("bex_upd_whats_new", function()
+	ui.upd_whats_new_btn = upd_grp:Button("bex_upd_whats_new", function()
 		if ui._on_toggle_panel then ui._on_toggle_panel() end
-	end)
+	end, true)
 
+	local info_hero = info_grp:Label("bex_info_hero", "\u{f007}")
+	info_hero:Image(HERO_ICON)
+	info_grp:Label("bex_info_author", "\u{f508}")
+	info_grp:Label("bex_info_source", "\u{f0c1}")
+
+	ui._lbl_hotkeys = lbl_hotkeys
 	ui._lockable = {
 		ui.combo_in_reflect, ui.debug,
 		ui.combo_key, ui.abilities,
-		ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
-		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp,
-		ui.order_ult, ui.engorge_enemies, ui.ult_cosmic_predict, ui.ult_grasp_target, ui.ult_tendril_enemies,
-		ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
+		lbl_normal, lbl_ult, ui.order_ult, ui.cosmic_predict, ui.grasp_target, ui.shriek_turn, ui.shriek_stop,
+		ui.tendril_enemies, ui.ult_enemies, ui.ult_hp, ui.engorge_enemies,
+		ui.ult_cosmic_predict, ui.ult_grasp_target, ui.ult_tendril_enemies,
+		lbl_usage, ui.items_important, ui.items_semi, ui.items_other, ui.items_extra, ui.items_neutral,
 		ui.distance_from_target, ui.hurricane_mode,
+		lbl_team, ui.team_pipe, ui.team_crimson, ui.team_greaves, ui.team_bearing, ui.team_shivas,
 		ui.team_glimmer_hp, ui.team_solar_hp, ui.team_lotus, ui.team_locket_hp,
-		lbl_team_auras, ui.team_pipe, ui.team_crimson, ui.team_greaves, ui.team_bearing, ui.team_shivas,
-		ui.smart_nullifier, ui.brick_mode, ui.attack_invis, ui.use_in_stun,
-		lbl_hp_items, ui.satanic_hp, ui.bloodstone_hp, ui.soul_ring_hp,
-		ui.break_lotus, ui.linken,
+		lbl_cond, ui.attack_invis, ui.smart_nullifier, ui.brick_mode, ui.use_in_stun,
+		ui.satanic_hp, ui.bloodstone_hp, ui.soul_ring_hp,
 		ui.refresher_enable, ui.refresher_spells, ui.refresher_enemies, ui.refresher_hp, ui.refresher_min_mana,
+		lbl_linken, ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
 		ui.move_to_cursor, ui.include_units, ui.unsafe_target,
 		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.surround_enemy,
 		ui.hit_and_run, ui.auto_attack, ui.move_style, ui.no_target_move,
 		ui.keep_distance, ui.min_move_distance, ui.kiting,
-		ui.show_ability_ind, ui.show_item_ind, ui.ind_lmb_toggle, ui.ind_mmb_toggle,
+		ui.show_ability_ind, ui.show_item_ind, lbl_hotkeys, ui.ind_lmb_toggle, ui.ind_mmb_toggle,
 	}
 end
 
@@ -1306,6 +1323,32 @@ local function refresh_disabled()
 	for i = 1, #ui._lockable do
 		ui._lockable[i]:Disabled(not on)
 	end
+	if not on then return end
+
+	local ref_on = ui.refresher_enable:Get()
+	ui.refresher_spells:Disabled(not ref_on)
+	ui.refresher_enemies:Disabled(not ref_on)
+	ui.refresher_hp:Disabled(not ref_on)
+	ui.refresher_min_mana:Disabled(not ref_on)
+
+	local tind_on = ui.target_indicator:Get()
+	ui.target_ind_style:Disabled(not tind_on)
+	ui.target_ind_effect:Disabled(not tind_on)
+	ui.target_ind_color:Disabled(not tind_on)
+
+	local bb_on = ui.bodyblock:Get()
+	ui.surround_enemy:Disabled(not bb_on)
+
+	local hnr_on = ui.hit_and_run:Get()
+	ui.move_style:Disabled(not hnr_on)
+	ui.keep_distance:Disabled(not hnr_on)
+	ui.min_move_distance:Disabled(not hnr_on)
+	ui.kiting:Disabled(not hnr_on)
+
+	local ind_on = ui.show_ability_ind:Get() or ui.show_item_ind:Get()
+	ui._lbl_hotkeys:Disabled(not ind_on)
+	ui.ind_lmb_toggle:Disabled(not ind_on)
+	ui.ind_mmb_toggle:Disabled(not ind_on)
 end
 
 local function refresh_bind_name()
@@ -1313,6 +1356,12 @@ local function refresh_bind_name()
 end
 
 ui.enabled:SetCallback(refresh_disabled, true)
+ui.refresher_enable:SetCallback(refresh_disabled)
+ui.target_indicator:SetCallback(refresh_disabled)
+ui.bodyblock:SetCallback(refresh_disabled)
+ui.hit_and_run:SetCallback(refresh_disabled)
+ui.show_ability_ind:SetCallback(refresh_disabled)
+ui.show_item_ind:SetCallback(refresh_disabled)
 refresh_bind_name()
 
 local indicator_font = Render.LoadFont("Arial", Enum.FontCreate.FONTFLAG_ANTIALIAS, 700)

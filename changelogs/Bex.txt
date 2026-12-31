@@ -1,10 +1,12 @@
 ver: 1.5.1
-ru: Полностью обновлена структура меню без глубокой вложенности: отдельные группы Способности (вне ульты), Ульта (Howling Mass), Использование предметов, Командные предметы, Условия предметов, Linken и Refresher
-ru: Все три вкладки переведены на qLocalization (en/ru) через bex_tab_main, bex_tab_extra и bex_tab_update
-ru: Убраны дубли ключей виджетов в ульте, горячие клавиши индикаторов вынесены наружу, а вкладка Обновление разбита на две колонки (Информация и Действия)
-en: Rebuilt menu structure without deep gear nesting: dedicated groups for Abilities (Normal), Ultimate (Howling Mass), Items Usage, Team Items, Items Conditions, and Linken & Refresher
-en: Localized all three tabs via qLocalization (en/ru) using bex_tab_main, bex_tab_extra, and bex_tab_update
-en: Removed duplicate ult widget keys, flattened indicator hotkeys, and balanced the Update tab into Info and Actions columns
+ru: Обновлена структура меню под эталон Umbrella: вкладки с иконками и локализацией (Основные настройки / Индивидуальные настройки / Обновление)
+ru: Настройки способностей Вне ульты и Во время ульты вынесены прямо в Настройки героя (без двойной вложенности) с иконками меню-бара
+ru: Добавлены зависимые блокировки дочерних опций (Refresher, индикатор цели, бодиблок, Hit & Run, горячие клавиши HUD)
+ru: Во вкладке Обновление добавлена карточка О скрипте с иконкой Bex, автором и источником
+en: Updated menu structure to match Umbrella hero standards: localized tabs with icons (Main Settings / Custom Settings / Update)
+en: Moved Outside ultimate and During ultimate settings directly into Hero Settings (removed double-nested gear) with menu-bar icons
+en: Added parent-child disable states for Refresher, target indicator, bodyblock, Hit & Run, and HUD hotkeys
+en: Added Script Info card on the Update tab with Bex icon, author, and source
 
 ver: 1.5.0
 ru: Исправлены режимы каста 7 предметов (Veil of Discord, Bloodslinger, Solar Crest, Jidi Pollen Bag, Heavy Blade, Riftshadow Prism, Polliwog Charm) и работа Pavise / Holy Locket по слайдерам HP
