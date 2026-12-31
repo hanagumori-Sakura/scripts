@@ -3283,6 +3283,7 @@ end
 local Visuals = {
 	fonts = {},
 	anim = {},
+	lethal_state = {},
 	particles = {},
 	text_size_cache = {},
 	hud_cache = { ready = false, at = 0, w = 0, h = 0, ab_count = 0, abilities = {}, items = {}, neutral = nil },
@@ -3505,11 +3506,13 @@ function Visuals.update_target_particle(me, active_target)
 end
 
 function Visuals.calc_combo_damage(me, enemy)
-	local dp_fn = Core.hook_method(LIB_DAMAGE_PREDICTION, "calculate_damage")
-	if dp_fn then
-		local val = dp_fn(LIB_DAMAGE_PREDICTION, me, enemy, 0, 1, 1, false, false)
-		if type(val) == "number" and val > 0 then return val end
+	if not me or not enemy or not Entity.IsAlive(enemy) then return 0 end
+	if NPC.HasState(enemy, Config.S.MODIFIER_STATE_INVULNERABLE)
+		or NPC.HasState(enemy, Config.S.MODIFIER_STATE_OUT_OF_GAME)
+		or Core.is_immune(enemy) then
+		return 0
 	end
+
 	local total_magic = 0
 	local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
 	if Core.spell_on("bex_cosmic_horrors") and Core.can_exec(cosmic) then
@@ -3517,26 +3520,108 @@ function Visuals.calc_combo_damage(me, enemy)
 	end
 	local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
 	if Core.spell_on("bex_eldritch_grasp") and Core.can_exec(grasp) then
-		total_magic = total_magic + Core.special(grasp, "damage", 0)
+		local gd = Core.special(grasp, "damage", 0)
+		if gd <= 0 then
+			gd = Core.special(grasp, "damage_per_second", 0) * Core.special(grasp, "duration", 1)
+		end
+		total_magic = total_magic + gd
 	end
 	local shriek = NPC.GetAbility(me, "bex_shriek")
 	if Core.spell_on("bex_shriek") and Core.can_exec(shriek) then
-		total_magic = total_magic + Core.special(shriek, "damage", 0)
+		local sd = Core.special(shriek, "damage", 0)
+		if sd <= 0 then
+			sd = Core.special(shriek, "damage_per_second", 0) * Core.special(shriek, "channel_duration", 1.5)
+		end
+		total_magic = total_magic + sd
 	end
+	local tendril = NPC.GetAbility(me, "bex_tendril")
+	if Core.spell_on("bex_tendril") and Core.can_exec(tendril) then
+		total_magic = total_magic + Core.special(tendril, "damage", 0)
+	end
+	local engorge = NPC.GetAbility(me, "bex_engorge")
+	if Core.spell_on("bex_engorge") and Core.can_exec(engorge) then
+		total_magic = total_magic + Core.special(engorge, "damage", 0)
+	end
+
 	local dagon = Core.get_item(me, "item_dagon")
 	if Core.item_on("item_dagon") and dagon and Core.can_exec(dagon) then
 		total_magic = total_magic + Core.special(dagon, "damage", 400)
 	end
 	local eb = Core.get_item(me, "item_ethereal_blade")
-	if Core.item_on("item_ethereal_blade") and eb and Core.can_exec(eb) then
-		total_magic = total_magic + Core.special(eb, "blast_damage_base", 50)
+	local eb_ready = Core.item_on("item_ethereal_blade") and eb and Core.can_exec(eb)
+	if eb_ready then
+		local base = Core.special(eb, "blast_damage_base", 50)
+		local stat_mult = Core.special(eb, "blast_stat_multiplier", 1)
+		local stats = (Hero.GetStrengthTotal(me) or 0) + (Hero.GetAgilityTotal(me) or 0) + (Hero.GetIntellectTotal(me) or 0)
+		total_magic = total_magic + base + stat_mult * stats
 	end
+	local shiva = Core.get_item(me, "item_shivas_guard")
+	if Core.item_on("item_shivas_guard") and shiva and Core.can_exec(shiva) then
+		total_magic = total_magic + Core.special(shiva, "blast_damage", 0)
+	end
+	local bg = Core.get_item(me, "item_blood_grenade")
+	if Core.item_on("item_blood_grenade") and bg and Core.can_exec(bg) then
+		total_magic = total_magic + Core.special(bg, "impact_damage", 50)
+	end
+	local bs = Core.get_item(me, "item_bloodslinger")
+	if Core.item_on("item_bloodslinger") and bs and Core.can_exec(bs) then
+		total_magic = total_magic + Core.special(bs, "impact_damage", 50)
+	end
+	local meteor = Core.get_item(me, "item_meteor_hammer")
+	if Core.item_on("item_meteor_hammer") and meteor and Core.can_exec(meteor) then
+		total_magic = total_magic + Core.special(meteor, "impact_damage_units", 150)
+	end
+	local starforge = Core.get_item(me, "item_starforge")
+	if Core.item_on("item_starforge") and starforge and Core.can_exec(starforge) then
+		local sf = Core.special(starforge, "impact_damage_units", 150)
+		sf = sf + (Entity.GetMaxHealth(enemy) or 0) * Core.special(starforge, "impact_damage_units_pct_health", 15) / 100
+		total_magic = total_magic + sf
+	end
+	local fsky = Core.get_item(me, "item_fallen_sky")
+	if Core.item_on("item_fallen_sky") and fsky and Core.can_exec(fsky) then
+		total_magic = total_magic + Core.special(fsky, "impact_damage_units", 150)
+	end
+
+	if total_magic <= 0 then return 0 end
+
+	local amp_mul = 1
+	if type(NPC.GetSpellAmplification) == "function" then
+		local raw_amp = NPC.GetSpellAmplification(me)
+		if type(raw_amp) == "number" and raw_amp > 0 then
+			amp_mul = raw_amp
+		end
+	elseif type(NPC.GetBaseSpellAmp) == "function" then
+		amp_mul = 1 + (NPC.GetBaseSpellAmp(me) or 0) / 100
+	end
+
+	local veil_mul = 1
+	local veil = Core.get_item(me, "item_veil_of_discord")
+	if not NPC.HasModifier(enemy, "modifier_item_veil_of_discord_debuff")
+		and Core.item_on("item_veil_of_discord") and veil and Core.can_exec(veil) then
+		veil_mul = 1 + Core.special(veil, "spell_amp", 16) / 100
+	end
+
+	local eb_mul = 1
+	if eb_ready and not Core.is_ethereal(enemy) then
+		eb_mul = 1 + Core.special(eb, "ethereal_damage_bonus", 40) / 100
+	end
+
 	local mres = 0.25
 	if type(NPC.GetMagicalArmorValue) == "function" then
-		mres = Core.clamp(NPC.GetMagicalArmorValue(enemy) or 0.25, 0, 0.95)
+		mres = Core.clamp(NPC.GetMagicalArmorValue(enemy) or 0.25, -1, 0.99)
 	end
-	local amp = (type(NPC.GetSpellAmplification) == "function" and (NPC.GetSpellAmplification(me) or 0)) or 0
-	return total_magic * (1 + amp) * (1 - mres)
+	if mres >= 0.99 then return 0 end
+
+	local dmg = total_magic * amp_mul * veil_mul * eb_mul * (1 - mres)
+	if type(NPC.GetBarriers) == "function" then
+		local barriers = NPC.GetBarriers(enemy)
+		if barriers then
+			local m_bar = barriers.magic and barriers.magic.current or 0
+			local a_bar = barriers.all and barriers.all.current or 0
+			dmg = dmg - m_bar - a_bar
+		end
+	end
+	return math.max(0, dmg)
 end
 
 function Visuals.draw_lethal_indicator(me)
@@ -3554,41 +3639,50 @@ function Visuals.draw_lethal_indicator(me)
 	local warn_col = ui.warn_color:Get()
 	local font_sz = math.max(10, math.floor(11 * s + 0.5))
 
-	Core.push_under_ui()
 	for i = 1, #enemies do
 		local enemy = enemies[i]
 		if enemy and Entity.IsAlive(enemy) and not Entity.IsDormant(enemy) then
+			local e_idx = Entity.GetIndex(enemy)
 			local dmg = Visuals.calc_combo_damage(me, enemy) or 0
-			if dmg > 0 then
-				local hp = Entity.GetHealth(enemy)
-				local max_hp = math.max(1, Entity.GetMaxHealth(enemy))
-				local final_hp = hp - dmg
-				local is_lethal = final_hp <= 0
-				local is_warn = (not is_lethal) and (final_hp / max_hp) < 0.1
-				local alpha = Visuals.ease_out_quart(Visuals.animate("lethal_" .. Entity.GetIndex(enemy), is_lethal or is_warn, 7.0, 0, 1))
-				if alpha > 0.02 then
-					local origin = (type(NPC.GetHBOOrigin) == "function" and NPC.GetHBOOrigin(enemy)) or (Entity.GetAbsOrigin(enemy) + Vector(0, 0, 160))
-					local sp, vis = Render.WorldToScreen(origin)
+			local hp = Entity.GetHealth(enemy)
+			local max_hp = math.max(1, Entity.GetMaxHealth(enemy))
+			local final_hp = hp - dmg
+			local is_lethal = dmg > 0 and final_hp <= 0
+			local is_warn = (not is_lethal) and dmg > 0 and (final_hp / max_hp) <= 0.25
+			local active = is_lethal or is_warn
+			local st = Visuals.lethal_state[e_idx]
+			if not st then
+				st = { txt = "", lethal = false }
+				Visuals.lethal_state[e_idx] = st
+			end
+			if active then
+				st.lethal = is_lethal
+				st.txt = is_lethal and L("bex_lethal_label") or string.format("-%d", math.floor(dmg + 0.5))
+			end
+			local alpha = Visuals.ease_out_quart(Visuals.animate("lethal_" .. e_idx, active, 7.0, 0, 1))
+			if alpha > 0.02 and st.txt ~= "" then
+				local base_pos = Entity.GetAbsOrigin(enemy)
+				if base_pos then
+					local hbo = NPC.GetHealthBarOffset(enemy, true) or 160
+					local sp, vis = Render.WorldToScreen(base_pos + Vector(0, 0, hbo))
 					if vis then
-						local col = is_lethal and lethal_col or warn_col
+						local col = st.lethal and lethal_col or warn_col
 						local draw_col = Color(col.r, col.g, col.b, math.floor(col.a * alpha + 0.5))
-						local bg_col = Color(th.bg.r, th.bg.g, th.bg.b, math.floor(210 * alpha + 0.5))
-						local txt = is_lethal and L("bex_lethal_label") or string.format("-%d", math.floor(dmg + 0.5))
-						local ts = Render.TextSize(f_main, font_sz, txt)
+						local bg_col = Color(th.bg.r, th.bg.g, th.bg.b, math.floor(215 * alpha + 0.5))
+						local ts = Render.TextSize(f_main, font_sz, st.txt)
 						local pw = ts.x + 24 * s
 						local ph = ts.y + 6 * s
-						local px = sp.x - pw * 0.5
-						local py = sp.y - 58 * s
+						local px = math.floor(sp.x - pw * 0.5 + 0.5)
+						local py = math.floor(sp.y - 54 * s + 0.5)
 						Render.FilledRect(Vec2(px, py), Vec2(px + pw, py + ph), bg_col, 4)
 						Render.Rect(Vec2(px, py), Vec2(px + pw, py + ph), draw_col, 4, Enum.DrawFlags.None, 1)
 						Render.Text(f_icon, font_sz, "\u{f714}", Vec2(px + 5 * s, py + 3 * s), draw_col)
-						Render.Text(f_main, font_sz, txt, Vec2(px + 19 * s, py + 3 * s), draw_col)
+						Render.Text(f_main, font_sz, st.txt, Vec2(px + 19 * s, py + 3 * s), draw_col)
 					end
 				end
 			end
 		end
 	end
-	Core.pop_under_ui()
 end
 
 function Visuals.read_panel_bounds(panel)
@@ -3807,6 +3901,7 @@ end
 function Visuals.clear()
 	Visuals.destroy_all_particles()
 	Visuals.anim = {}
+	Visuals.lethal_state = {}
 	ui._indicator_hits = {}
 	local hc = Visuals.hud_cache
 	hc.ready = false
