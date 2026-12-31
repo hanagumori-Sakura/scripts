@@ -462,11 +462,6 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Dartboard",
 		bex_target_eff_ninja = "Ninja",
 		bex_target_ind_color = "Particle color",
-		bex_lethal_ind = "Lethal indicator",
-		bex_tip_lethal_ind = "Draws combo damage and lethal badge\nabove enemy heroes",
-		bex_lethal_color = "Lethal color",
-		bex_warn_color = "Near-lethal color",
-		bex_lethal_label = "LETHAL",
 		bex_range_displays = "Range circles",
 		bex_tip_range_displays = "Draws selected ability and Blink\nrange circles around Bex",
 		bex_range_style = "Range style",
@@ -667,11 +662,6 @@ local localization = qLocalization.new({
 		bex_target_eff_dartboard = "Мишень",
 		bex_target_eff_ninja = "Ниндзя",
 		bex_target_ind_color = "Цвет партикла",
-		bex_lethal_ind = "Индикатор летала",
-		bex_tip_lethal_ind = "Показывает урон прокаста и метку летала\nнад вражескими героями",
-		bex_lethal_color = "Цвет летала",
-		bex_warn_color = "Цвет почти-летала",
-		bex_lethal_label = "ЛЕТАЛ",
 		bex_range_displays = "Радиусы способностей",
 		bex_tip_range_displays = "Отображает выбранные радиусы\nспособностей и Blink вокруг Bex",
 		bex_range_style = "Стиль радиуса",
@@ -1063,12 +1053,12 @@ ru: Модульная архитектура скрипта (Config, Core, Cast
 ru: Нативные Panorama-индикаторы ВКЛ/ВЫКЛ с автообновлением по событиям и Render-фоллбэком
 ru: Улучшенный Hit & Run с динамическим расчётом окна атаки и мгновенным сбросом по OnUnitAnimationEnd
 ru: Поддержка Tombstone бункера, яйца Phoenix, Planar Pocket, _custom модификаторов и кластерный AoE-солвер для Cosmic Horrors, Tendril, Meteor Hammer и Starforge
-ru: Добавлены индикатор летального урона и отображение радиусов (Blink, Shriek, Cosmic Horrors, Howling Mass) с выбором стиля
+ru: Добавлено отображение радиусов (Blink, Shriek, Cosmic Horrors, Howling Mass) с выбором стиля
 en: Modular script architecture (Config, Core, CastGuard, Target, Items, Units, Orbwalker, Visuals, PanoramaInd, Hero, Updater)
 en: Native Panorama ON/OFF HUD badges with event-driven updates and Render fallback
 en: Upgraded Hit & Run with dynamic attack timing and instant reset on OnUnitAnimationEnd
 en: Added Tombstone bunker swap, Phoenix egg targeting, Planar Pocket handling, _custom modifier resolver, and shared cluster AoE solver for Cosmic Horrors, Tendril, Meteor Hammer, and Starforge
-en: Added lethal combo damage indicator and range circles (Blink, Shriek, Cosmic Horrors, Howling Mass) with style picker
+en: Added range circles (Blink, Shriek, Cosmic Horrors, Howling Mass) with style picker
 ]],
 }
 
@@ -1365,10 +1355,6 @@ local ui = {
 	}, 3)
 	ui.target_ind_effect:Icon("\u{f05b}")
 	ui.target_ind_color = g_target_ind:ColorPicker("bex_target_ind_color", Color(200, 108, 72, 255), "\u{f53f}")
-	ui.lethal_ind = g_target_ind:Switch("bex_lethal_ind", false, "\u{f714}")
-	ui.lethal_ind:ToolTip("bex_tip_lethal_ind")
-	ui.lethal_color = g_target_ind:ColorPicker("bex_lethal_color", Color(235, 76, 76, 255), "\u{f53f}")
-	ui.warn_color = g_target_ind:ColorPicker("bex_warn_color", Color(255, 195, 70, 255), "\u{f53f}")
 
 	local style_names = {}
 	for i = 1, #Config.RADIUS_STYLES do
@@ -1494,7 +1480,6 @@ local ui = {
 		ui.break_lotus, ui.linken,
 		ui.target_style, ui.target_mode, ui.search_radius, ui.target_indicator,
 		ui.target_ind_style, ui.target_ind_effect, ui.target_ind_color,
-		ui.lethal_ind, ui.lethal_color, ui.warn_color,
 		ui.range_displays, ui.range_style, ui.range_color,
 		ui.move_to_cursor, ui.include_units, ui.unsafe_target,
 		ui.units_in_combo, ui.units_search_range, ui.unit_abilities, ui.bodyblock, ui.surround_enemy,
@@ -1582,10 +1567,6 @@ function Core.refresh_disabled()
 	ui.target_ind_style:Disabled(not tind_on)
 	ui.target_ind_effect:Disabled(not tind_on)
 	ui.target_ind_color:Disabled(not tind_on)
-
-	local lethal_on = ui.lethal_ind:Get()
-	ui.lethal_color:Disabled(not lethal_on)
-	ui.warn_color:Disabled(not lethal_on)
 
 	local has_range = #ui.range_displays:ListEnabled() > 0
 	ui.range_style:Disabled(not has_range)
@@ -2159,7 +2140,6 @@ ui.enabled:SetCallback(Core.refresh_disabled, true)
 ui.items_extra:SetCallback(Core.refresh_disabled)
 ui.refresher_enable:SetCallback(Core.refresh_disabled)
 ui.target_indicator:SetCallback(Core.refresh_disabled)
-ui.lethal_ind:SetCallback(Core.refresh_disabled)
 ui.range_displays:SetCallback(Core.refresh_disabled)
 ui.bodyblock:SetCallback(Core.refresh_disabled)
 ui.hit_and_run:SetCallback(Core.refresh_disabled)
@@ -3282,35 +3262,10 @@ end
 
 local Visuals = {
 	fonts = {},
-	anim = {},
-	lethal_state = {},
 	particles = {},
 	text_size_cache = {},
 	hud_cache = { ready = false, at = 0, w = 0, h = 0, ab_count = 0, abilities = {}, items = {}, neutral = nil },
 }
-
-function Visuals.ease_out_quart(t)
-	return 1 - (1 - t) ^ 4
-end
-
-function Visuals.animate(key, active, speed, min_v, max_v)
-	min_v = min_v or 0
-	max_v = max_v or 1
-	speed = speed or 6
-	local dt = math.min(0.1, GlobalVars.GetAbsFrameTime and GlobalVars.GetAbsFrameTime() or 0.016)
-	local cur = Visuals.anim[key]
-	if cur == nil then
-		cur = active and max_v or min_v
-	end
-	local step = (max_v - min_v) * speed * dt
-	if active then
-		cur = math.min(max_v, cur + step)
-	else
-		cur = math.max(min_v, cur - step)
-	end
-	Visuals.anim[key] = cur
-	return cur
-end
 
 function Visuals.theme()
 	return {
@@ -3503,186 +3458,6 @@ function Visuals.update_target_particle(me, active_target)
 	local target_pos = Entity.GetAbsOrigin(active_target)
 	Visuals.update_line_particle(me, target_pos, color)
 	Visuals.update_mark_particle(active_target, color)
-end
-
-function Visuals.calc_combo_damage(me, enemy)
-	if not me or not enemy or not Entity.IsAlive(enemy) then return 0 end
-	if NPC.HasState(enemy, Config.S.MODIFIER_STATE_INVULNERABLE)
-		or NPC.HasState(enemy, Config.S.MODIFIER_STATE_OUT_OF_GAME)
-		or Core.is_immune(enemy) then
-		return 0
-	end
-
-	local total_magic = 0
-	local cosmic = NPC.GetAbility(me, "bex_cosmic_horrors")
-	if Core.spell_on("bex_cosmic_horrors") and Core.can_exec(cosmic) then
-		total_magic = total_magic + Core.special(cosmic, "damage", 0)
-	end
-	local grasp = NPC.GetAbility(me, "bex_eldritch_grasp")
-	if Core.spell_on("bex_eldritch_grasp") and Core.can_exec(grasp) then
-		local gd = Core.special(grasp, "damage", 0)
-		if gd <= 0 then
-			gd = Core.special(grasp, "damage_per_second", 0) * Core.special(grasp, "duration", 1)
-		end
-		total_magic = total_magic + gd
-	end
-	local shriek = NPC.GetAbility(me, "bex_shriek")
-	if Core.spell_on("bex_shriek") and Core.can_exec(shriek) then
-		local sd = Core.special(shriek, "damage", 0)
-		if sd <= 0 then
-			sd = Core.special(shriek, "damage_per_second", 0) * Core.special(shriek, "channel_duration", 1.5)
-		end
-		total_magic = total_magic + sd
-	end
-	local tendril = NPC.GetAbility(me, "bex_tendril")
-	if Core.spell_on("bex_tendril") and Core.can_exec(tendril) then
-		total_magic = total_magic + Core.special(tendril, "damage", 0)
-	end
-	local engorge = NPC.GetAbility(me, "bex_engorge")
-	if Core.spell_on("bex_engorge") and Core.can_exec(engorge) then
-		total_magic = total_magic + Core.special(engorge, "damage", 0)
-	end
-
-	local dagon = Core.get_item(me, "item_dagon")
-	if Core.item_on("item_dagon") and dagon and Core.can_exec(dagon) then
-		total_magic = total_magic + Core.special(dagon, "damage", 400)
-	end
-	local eb = Core.get_item(me, "item_ethereal_blade")
-	local eb_ready = Core.item_on("item_ethereal_blade") and eb and Core.can_exec(eb)
-	if eb_ready then
-		local base = Core.special(eb, "blast_damage_base", 50)
-		local stat_mult = Core.special(eb, "blast_stat_multiplier", 1)
-		local stats = (Hero.GetStrengthTotal(me) or 0) + (Hero.GetAgilityTotal(me) or 0) + (Hero.GetIntellectTotal(me) or 0)
-		total_magic = total_magic + base + stat_mult * stats
-	end
-	local shiva = Core.get_item(me, "item_shivas_guard")
-	if Core.item_on("item_shivas_guard") and shiva and Core.can_exec(shiva) then
-		total_magic = total_magic + Core.special(shiva, "blast_damage", 0)
-	end
-	local bg = Core.get_item(me, "item_blood_grenade")
-	if Core.item_on("item_blood_grenade") and bg and Core.can_exec(bg) then
-		total_magic = total_magic + Core.special(bg, "impact_damage", 50)
-	end
-	local bs = Core.get_item(me, "item_bloodslinger")
-	if Core.item_on("item_bloodslinger") and bs and Core.can_exec(bs) then
-		total_magic = total_magic + Core.special(bs, "impact_damage", 50)
-	end
-	local meteor = Core.get_item(me, "item_meteor_hammer")
-	if Core.item_on("item_meteor_hammer") and meteor and Core.can_exec(meteor) then
-		total_magic = total_magic + Core.special(meteor, "impact_damage_units", 150)
-	end
-	local starforge = Core.get_item(me, "item_starforge")
-	if Core.item_on("item_starforge") and starforge and Core.can_exec(starforge) then
-		local sf = Core.special(starforge, "impact_damage_units", 150)
-		sf = sf + (Entity.GetMaxHealth(enemy) or 0) * Core.special(starforge, "impact_damage_units_pct_health", 15) / 100
-		total_magic = total_magic + sf
-	end
-	local fsky = Core.get_item(me, "item_fallen_sky")
-	if Core.item_on("item_fallen_sky") and fsky and Core.can_exec(fsky) then
-		total_magic = total_magic + Core.special(fsky, "impact_damage_units", 150)
-	end
-
-	if total_magic <= 0 then return 0 end
-
-	local amp_mul = 1
-	if type(NPC.GetSpellAmplification) == "function" then
-		local raw_amp = NPC.GetSpellAmplification(me)
-		if type(raw_amp) == "number" and raw_amp > 0 then
-			amp_mul = raw_amp
-		end
-	elseif type(NPC.GetBaseSpellAmp) == "function" then
-		amp_mul = 1 + (NPC.GetBaseSpellAmp(me) or 0) / 100
-	end
-
-	local veil_mul = 1
-	local veil = Core.get_item(me, "item_veil_of_discord")
-	if not NPC.HasModifier(enemy, "modifier_item_veil_of_discord_debuff")
-		and Core.item_on("item_veil_of_discord") and veil and Core.can_exec(veil) then
-		veil_mul = 1 + Core.special(veil, "spell_amp", 16) / 100
-	end
-
-	local eb_mul = 1
-	if eb_ready and not Core.is_ethereal(enemy) then
-		eb_mul = 1 + Core.special(eb, "ethereal_damage_bonus", 40) / 100
-	end
-
-	local mres = 0.25
-	if type(NPC.GetMagicalArmorValue) == "function" then
-		mres = Core.clamp(NPC.GetMagicalArmorValue(enemy) or 0.25, -1, 0.99)
-	end
-	if mres >= 0.99 then return 0 end
-
-	local dmg = total_magic * amp_mul * veil_mul * eb_mul * (1 - mres)
-	if type(NPC.GetBarriers) == "function" then
-		local barriers = NPC.GetBarriers(enemy)
-		if barriers then
-			local m_bar = barriers.magic and barriers.magic.current or 0
-			local a_bar = barriers.all and barriers.all.current or 0
-			dmg = dmg - m_bar - a_bar
-		end
-	end
-	return math.max(0, dmg)
-end
-
-function Visuals.draw_lethal_indicator(me)
-	if not ui.enabled:Get() or not ui.lethal_ind:Get() or not me or not Entity.IsAlive(me) then
-		return
-	end
-	local enemies = Core.enemies_in_radius(me, Entity.GetAbsOrigin(me), 1800, true)
-	if #enemies == 0 then return end
-
-	local f_main = Visuals.font("MuseoSansEx", 600)
-	local f_icon = Visuals.font("FontAwesomeEx", 400)
-	local s = Render.ScreenSize().y / 1080
-	local th = Visuals.theme()
-	local lethal_col = ui.lethal_color:Get()
-	local warn_col = ui.warn_color:Get()
-	local font_sz = math.max(10, math.floor(11 * s + 0.5))
-
-	for i = 1, #enemies do
-		local enemy = enemies[i]
-		if enemy and Entity.IsAlive(enemy) and not Entity.IsDormant(enemy) then
-			local e_idx = Entity.GetIndex(enemy)
-			local dmg = Visuals.calc_combo_damage(me, enemy) or 0
-			local hp = Entity.GetHealth(enemy)
-			local max_hp = math.max(1, Entity.GetMaxHealth(enemy))
-			local final_hp = hp - dmg
-			local is_lethal = dmg > 0 and final_hp <= 0
-			local is_warn = (not is_lethal) and dmg > 0 and (final_hp / max_hp) <= 0.25
-			local active = is_lethal or is_warn
-			local st = Visuals.lethal_state[e_idx]
-			if not st then
-				st = { txt = "", lethal = false }
-				Visuals.lethal_state[e_idx] = st
-			end
-			if active then
-				st.lethal = is_lethal
-				st.txt = is_lethal and L("bex_lethal_label") or string.format("-%d", math.floor(dmg + 0.5))
-			end
-			local alpha = Visuals.ease_out_quart(Visuals.animate("lethal_" .. e_idx, active, 7.0, 0, 1))
-			if alpha > 0.02 and st.txt ~= "" then
-				local base_pos = Entity.GetAbsOrigin(enemy)
-				if base_pos then
-					local hbo = NPC.GetHealthBarOffset(enemy, true) or 160
-					local sp, vis = Render.WorldToScreen(base_pos + Vector(0, 0, hbo))
-					if vis then
-						local col = st.lethal and lethal_col or warn_col
-						local draw_col = Color(col.r, col.g, col.b, math.floor(col.a * alpha + 0.5))
-						local bg_col = Color(th.bg.r, th.bg.g, th.bg.b, math.floor(215 * alpha + 0.5))
-						local ts = Render.TextSize(f_main, font_sz, st.txt)
-						local pw = ts.x + 24 * s
-						local ph = ts.y + 6 * s
-						local px = math.floor(sp.x - pw * 0.5 + 0.5)
-						local py = math.floor(sp.y - 54 * s + 0.5)
-						Render.FilledRect(Vec2(px, py), Vec2(px + pw, py + ph), bg_col, 4)
-						Render.Rect(Vec2(px, py), Vec2(px + pw, py + ph), draw_col, 4, Enum.DrawFlags.None, 1)
-						Render.Text(f_icon, font_sz, "\u{f714}", Vec2(px + 5 * s, py + 3 * s), draw_col)
-						Render.Text(f_main, font_sz, st.txt, Vec2(px + 19 * s, py + 3 * s), draw_col)
-					end
-				end
-			end
-		end
-	end
 end
 
 function Visuals.read_panel_bounds(panel)
@@ -3900,8 +3675,6 @@ end
 
 function Visuals.clear()
 	Visuals.destroy_all_particles()
-	Visuals.anim = {}
-	Visuals.lethal_state = {}
 	ui._indicator_hits = {}
 	local hc = Visuals.hud_cache
 	hc.ready = false
@@ -5387,7 +5160,6 @@ function script.OnDraw()
 	if not Core.is_bex_hero(state.hero) then return end
 	Visuals.update_target_particle(state.hero, state.target)
 	Visuals.update_range_displays(state.hero)
-	Visuals.draw_lethal_indicator(state.hero)
 	if not PanoramaInd.ready then
 		Visuals.draw_fallback_indicators(state.hero)
 	end
